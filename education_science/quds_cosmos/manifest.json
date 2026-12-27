@@ -1,0 +1,16 @@
+{
+  "id": "org.quds.cosmos",
+  "name": "Quds Cosmos · Solar System Atlas",
+  "nameAr": "أطلس الكون والمجموعة الشمسية",
+  "version": "1.0.0",
+  "description": "Interactive Solar System Orrery (ui.canvas with real J2000 planetary longitudes and time-travel stepping), 10 detailed celestial bodies (Sun, Moon & 8 planets), live Planet Weight & Orbital Age Calculator, real Synodic Moon Phase Calculator & lunar disk canvas, Arabic-named Stars & Deep-Space Atlas, Astronomy Quiz, PNG cards, 3 themes & Home Screen Widget.",
+  "descriptionAr": "أطلس الكون والمجموعة الشمسية — خريطة مدارية تفاعلية للكواكب الثمانية بمواقعها الفلكية الحقيقية مع السفر عبر الزمن، دليل الأجرام السماوية، حاسبة وزنك وعمرك على كل كوكب، حاسبة طور القمر ونسبة الإضاءة الحية، أطلس النجوم العربية وأعماق الفضاء، اختبار الفلك وودجت طور القمر.",
+  "author": "Quds Runtime Studio",
+  "category": "education_science",
+  "accentColor": "#2E4C9A",
+  "entryPoint": "main.quds",
+  "supportedPlatforms": ["android", "linux", "windows", "macos"],
+  "tags": ["astronomy", "space", "solar-system", "moon-phase", "science", "arabic"],
+  "requiredCapabilities": ["storage"],
+  "optionalCapabilities": ["clipboard.write"]
+}
