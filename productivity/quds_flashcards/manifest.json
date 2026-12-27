@@ -1,0 +1,16 @@
+{
+  "id": "org.quds.flashcards",
+  "name": "Quds Flashcards · SM-2 Spaced Repetition",
+  "nameAr": "بطاقات الذاكرة — التكرار المتباعد",
+  "version": "1.0.0",
+  "description": "True SM-2 Spaced Repetition Flashcards (Anki-style) — preloaded academic, programming & Islamic knowledge decks, custom deck & card creation, interactive flip & 4-level SM-2 rating (Again/Hard/Good/Easy) with live ease-factor & next-interval scheduling, mastery analytics, JSON backup copy, daily OS study reminder, PNG progress cards & Home Screen Widget.",
+  "descriptionAr": "بطاقات المراجعة الذكية بخوارزمية التكرار المتباعد (SM-2) — مجموعات جاهزة وقابلة للتخصيص، تقليب تفاعلي وتقييم ٤ مستويات يحسب موعد المراجعة القادم تلقائياً، إحصائيات الإتقان، تذكير يومي بالنظام، مشاركة التقدم PNG وودجت للشاشة الرئيسية.",
+  "author": "Quds Runtime Studio",
+  "category": "productivity",
+  "accentColor": "#3F48CC",
+  "entryPoint": "main.quds",
+  "supportedPlatforms": ["android", "linux", "windows", "macos"],
+  "tags": ["flashcards", "anki", "sm2", "study", "memory", "productivity", "arabic"],
+  "requiredCapabilities": ["storage", "alarms", "notifications"],
+  "optionalCapabilities": ["clipboard.write"]
+}

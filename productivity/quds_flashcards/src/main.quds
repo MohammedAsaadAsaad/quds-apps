@@ -1,0 +1,711 @@
+# بطاقات الذاكرة — التكرار المتباعد SM-2 — Quds Flashcards v1.0.0
+# خوارزمية SM-2 الأصلية (EF + Interval + Due) + مجموعات مخصصة + تقليب تفاعلي + تذكير يومي بالنظام + ودجت
+use quds:ui as ui
+use quds:storage as storage
+use quds:runtime as rt
+use quds:json as qjson
+
+mkMap(pairs: List) -> Map:
+  var m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    k = "{pairs[i]}"
+    m[k] = pairs[i + 1]
+    i += 2
+  return m
+
+toAr(val: Object?) -> String:
+  s = "{val ?? ''}"
+  return s.replaceAll("0", "٠").replaceAll("1", "١").replaceAll("2", "٢").replaceAll("3", "٣").replaceAll("4", "٤").replaceAll("5", "٥").replaceAll("6", "٦").replaceAll("7", "٧").replaceAll("8", "٨").replaceAll("9", "٩")
+
+todayDay() -> int:
+  return (rt.nowMs() / 86400000).floor()
+
+# =============================================================================
+# SM-2 SPACED REPETITION ALGORITHM
+# quality: 1 = Again, 3 = Hard, 4 = Good, 5 = Easy
+# =============================================================================
+sm2Next(card: Map, quality: int) -> Map:
+  reps = (card["reps"] ?? 0) as int
+  interval = (card["interval"] ?? 0) as int
+  ef = ((card["ef"] ?? 2.5) as num).toDouble()
+
+  var newReps = reps
+  var newInterval = interval
+  var newEf = ef
+
+  if quality < 3:
+    newReps = 0
+    newInterval = 0
+  else:
+    if reps == 0:
+      newInterval = 1
+    else if reps == 1:
+      newInterval = 6
+    else:
+      newInterval = (interval * ef).round()
+    if quality == 3 and newInterval > 1:
+      newInterval = (newInterval * 0.8).round()
+    if quality == 5:
+      newInterval = (newInterval * 1.3).round()
+      if newInterval < 4:
+        newInterval = 4
+    newReps = reps + 1
+    qDiff = 5 - quality
+    newEf = ef + (0.1 - qDiff * (0.08 + qDiff * 0.02))
+    if newEf < 1.3:
+      newEf = 1.3
+
+  due = todayDay() + newInterval
+  return mkMap([
+    "id", card["id"],
+    "deck", card["deck"],
+    "front", card["front"],
+    "back", card["back"],
+    "reps", newReps,
+    "interval", newInterval,
+    "ef", newEf,
+    "due", due
+  ])
+
+# =============================================================================
+# PALETTES & DEFAULT DECKS / CARDS
+# =============================================================================
+getPalette(themeMode: String) -> Map:
+  if themeMode == "dark":
+    return mkMap([
+      "uiTheme", "dark",
+      "bg", "#0C0E1C", "surface", "#15192E", "surfaceAlt", "#1D2340",
+      "border", "#2D365E", "text", "#F2F4FC", "sub", "#9DA6CB",
+      "accent", "#6D7CFF", "accentSoft", "#1D2454",
+      "gold", "#F2C65A", "goldSoft", "#2B2514",
+      "ok", "#2DC48D", "okSoft", "#143A2C",
+      "danger", "#E06C75", "dangerSoft", "#331A1D"
+    ])
+  if themeMode == "parchment":
+    return mkMap([
+      "uiTheme", "light",
+      "bg", "#FAF6EE", "surface", "#FFFFFF", "surfaceAlt", "#F3ECDF",
+      "border", "#E5DAC5", "text", "#1E222E", "sub", "#676B78",
+      "accent", "#3F48CC", "accentSoft", "#E9EBFA",
+      "gold", "#B6832C", "goldSoft", "#FBF2DF",
+      "ok", "#127C56", "okSoft", "#E4F4ED",
+      "danger", "#C2414B", "dangerSoft", "#FCECEE"
+    ])
+  return mkMap([
+    "uiTheme", "light",
+    "bg", "#F5F5FB", "surface", "#FFFFFF", "surfaceAlt", "#ECEEF9",
+    "border", "#D9DDEF", "text", "#161930", "sub", "#5D6282",
+    "accent", "#3F48CC", "accentSoft", "#E8EAFA",
+    "gold", "#B68229", "goldSoft", "#FDF6E6",
+    "ok", "#127C56", "okSoft", "#E4F4ED",
+    "danger", "#C2414B", "dangerSoft", "#FCECEE"
+  ])
+
+defaultDecks() -> List:
+  return [
+    mkMap(["id", "eng", "name", "مفردات إنجليزية أكاديمية", "col", "#3F48CC"]),
+    mkMap(["id", "tech", "name", "مصطلحات برمجية وعلمية", "col", "#0F766E"]),
+    mkMap(["id", "hist", "name", "حقائق إسلامية وتاريخية", "col", "#8C5A2B"])
+  ]
+
+defaultCards() -> List:
+  d = todayDay()
+  return [
+    mkMap(["id", "c1", "deck", "eng", "front", "Ubiquitous", "back", "منتشر في كل مكان (واسع الوجود).", "reps", 0, "interval", 0, "ef", 2.5, "due", d]),
+    mkMap(["id", "c2", "deck", "eng", "front", "Resilient", "back", "مرن وقادر على التعافي السريع من الصعاب.", "reps", 0, "interval", 0, "ef", 2.5, "due", d]),
+    mkMap(["id", "c3", "deck", "eng", "front", "Pragmatic", "back", "عملي وواقعي في معالجة المشكلات.", "reps", 0, "interval", 0, "ef", 2.5, "due", d]),
+    mkMap(["id", "c4", "deck", "eng", "front", "Eloquent", "back", "فصيح وبليغ في التعبير والبيان.", "reps", 0, "interval", 0, "ef", 2.5, "due", d]),
+    mkMap(["id", "c5", "deck", "tech", "front", "Idempotent", "back", "عملية تعطي النتيجة نفسها مهما تكرر تنفيذها (مثل GET و PUT).", "reps", 0, "interval", 0, "ef", 2.5, "due", d]),
+    mkMap(["id", "c6", "deck", "tech", "front", "Big-O · O(log n)", "back", "تعقيد زمني لوغاريتمي يتقلص فيه نطاق البحث للنصف كل خطوة (مثل البحث الثنائي).", "reps", 0, "interval", 0, "ef", 2.5, "due", d]),
+    mkMap(["id", "c7", "deck", "tech", "front", "Immutable Binding", "back", "ربط متغير لا يُعاد تعيينه لمرجع آخر بعد تهيئته.", "reps", 0, "interval", 0, "ef", 2.5, "due", d]),
+    mkMap(["id", "c8", "deck", "hist", "front", "متى أُنشئت مكتبة بيت الحكمة ببغداد؟", "back", "في العصر العباسي (عهد هارون الرشيد وبلغت ذروتها في عهد المأمون).", "reps", 0, "interval", 0, "ef", 2.5, "due", d]),
+    mkMap(["id", "c9", "deck", "hist", "front", "من مؤسس علم الجبر ومؤلف كتاب «الجبر والمقابلة»؟", "back", "العالم المسلم محمد بن موسى الخوارزمي (توفي نحو ٢٣٢ هـ).", "reps", 0, "interval", 0, "ef", 2.5, "due", d]),
+    mkMap(["id", "c10", "deck", "hist", "front", "من مؤلف كتاب «المناظر» ومؤسس علم البصريات الحديث؟", "back", "الحسن بن الهيثم (أبو علي الحسن بن الحسن بن الهيثم).", "reps", 0, "interval", 0, "ef", 2.5, "due", d])
+  ]
+
+hydrateState(raw: Map) -> Map:
+  s = mkMap([])
+  for k in raw.keys:
+    s[k] = raw[k]
+  if s["hydrated"] != true:
+    saved = storage.get("quds_flashcards_v1")
+    if saved != null and saved is Map:
+      p = saved as Map
+      s["theme"] = "{p['theme'] ?? 'light'}"
+      if p["decks"] != null and p["decks"] is List:
+        s["decks"] = p["decks"]
+      if p["cards"] != null and p["cards"] is List:
+        s["cards"] = p["cards"]
+      if p["reviewedTotal"] != null:
+        s["reviewedTotal"] = p["reviewedTotal"]
+      if p["reminderOn"] != null:
+        s["reminderOn"] = p["reminderOn"]
+    s["hydrated"] = true
+
+  if s["tab"] == null:
+    s["tab"] = 0
+  if s["theme"] == null:
+    s["theme"] = "light"
+  if s["decks"] == null:
+    s["decks"] = defaultDecks()
+  if s["cards"] == null:
+    s["cards"] = defaultCards()
+  if s["activeDeck"] == null:
+    s["activeDeck"] = "all"
+  if s["flipped"] == null:
+    s["flipped"] = false
+  if s["reviewedTotal"] == null:
+    s["reviewedTotal"] = 0
+  if s["newDeckName"] == null:
+    s["newDeckName"] = ""
+  if s["newFront"] == null:
+    s["newFront"] = ""
+  if s["newBack"] == null:
+    s["newBack"] = ""
+  if s["newDeckTarget"] == null:
+    s["newDeckTarget"] = "eng"
+  if s["reminderOn"] == null:
+    s["reminderOn"] = false
+  if s["nextSeq"] == null:
+    s["nextSeq"] = 20
+  if s["toast"] == null:
+    s["toast"] = ""
+  return s
+
+persistState(s: Map) -> void:
+  storage.set("quds_flashcards_v1", mkMap([
+    "theme", "{s['theme']}",
+    "decks", s["decks"],
+    "cards", s["cards"],
+    "reviewedTotal", s["reviewedTotal"],
+    "reminderOn", s["reminderOn"]
+  ]))
+
+dueCardsFor(s: Map, deckId: String) -> List:
+  td = todayDay()
+  var out = []
+  for c0 in (s["cards"] as List):
+    c = c0 as Map
+    if deckId != "all" and "{c['deck']}" != deckId:
+      continue
+    due = (c["due"] ?? td) as int
+    if due <= td:
+      out.add(c)
+  return out
+
+pillBtn(lbl: String, action: String, pay: Map, active: bool, pal: Map, iconName: String = "") -> Map:
+  bgCol = if active: "{pal['accent']}" else: "{pal['surfaceAlt']}"
+  fgCol = if active: "#FFFFFF" else: "{pal['text']}"
+  bdCol = if active: "{pal['accent']}" else: "{pal['border']}"
+  var items = []
+  if iconName.isNotEmpty:
+    items.add(ui.icon(iconName, size: 15, color: fgCol))
+  items.add(ui.text(lbl, size: 12, weight: "bold", color: fgCol, maxLines: 1))
+  return ui.box(
+    bg: bgCol, borderColor: bdCol, borderWidth: 1.0, radius: 20, px: 11, py: 7,
+    onTap: action, payload: pay,
+    child: ui.row(gap: 5, mainSize: "min", children: items)
+  )
+
+toastStrip(s: Map, pal: Map) -> Map?:
+  msg = "{s['toast']}".trim()
+  if msg.isEmpty:
+    return null
+  return ui.box(
+    bg: "{pal['accentSoft']}", borderColor: "{pal['accent']}", borderWidth: 0.9,
+    radius: 12, px: 12, py: 8, onTap: "clear_toast",
+    child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(child: ui.text(msg, size: 12, weight: "bold", color: "{pal['accent']}", maxLines: 2)),
+      ui.icon("close", size: 15, color: "{pal['accent']}")
+    ])
+  )
+
+# =============================================================================
+# TAB 0 — DECKS & QUICK CARD CREATOR
+# =============================================================================
+buildDecksTab(s: Map, pal: Map) -> Map:
+  decks = s["decks"] as List
+  allDue = dueCardsFor(s, "all")
+  var deckOpts = []
+  for dk0 in decks:
+    dk = dk0 as Map
+    deckOpts.add(mkMap(["value", "{dk['id']}", "label", "{dk['name']}"]))
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.column(gap: 2, crossAlign: "start", children: [
+          ui.text("بطاقات الذاكرة", size: 21, weight: "bold", color: "{pal['text']}", maxLines: 1),
+          ui.text("التكرار المتباعد SM-2 · مستحق اليوم {toAr(allDue.length)}", size: 12, color: "{pal['sub']}", maxLines: 1)
+        ])
+      ),
+      pillBtn("ابدأ المراجعة", "start_review", mkMap(["deck", "all"]), true, pal, "play_arrow")
+    ])
+  )
+
+  for dk0 in decks:
+    dk = dk0 as Map
+    did = "{dk['id']}"
+    dueList = dueCardsFor(s, did)
+    var totInDeck = 0
+    for c0 in (s["cards"] as List):
+      c = c0 as Map
+      if "{c['deck']}" == did:
+        totInDeck += 1
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+        radius: 16, padding: 14,
+        onTap: "start_review", payload: mkMap(["deck", did]),
+        child: ui.row(gap: 11, mainSize: "max", align: "between", children: [
+          ui.box(width: 10, height: 38, bg: "{dk['col']}", radius: 5),
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text("{dk['name']}", size: 15, weight: "bold", color: "{pal['text']}", maxLines: 1),
+              ui.text("الإجمالي: {toAr(totInDeck)} بطاقة", size: 12, color: "{pal['sub']}", maxLines: 1)
+            ])
+          ),
+          ui.box(
+            bg: if dueList.isNotEmpty: "{pal['accentSoft']}" else: "{pal['okSoft']}",
+            radius: 10, px: 10, py: 4,
+            child: ui.text(if dueList.isNotEmpty: "{toAr(dueList.length)} للمراجعة" else: "منجَز ✓", size: 11.5, weight: "bold", color: if dueList.isNotEmpty: "{pal['accent']}" else: "{pal['ok']}")
+          )
+        ])
+      )
+    )
+
+  # Add Card Box
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 9, crossAlign: "stretch", children: [
+        ui.text("إضافة بطاقة جديدة", size: 14, weight: "bold", color: "{pal['accent']}"),
+        ui.dropdown(
+          key: "fc_deck_dd", title: "المجموعة", value: "{s['newDeckTarget']}", options: deckOpts,
+          icon: "folder", bg: "{pal['surfaceAlt']}", menuColor: "{pal['surface']}",
+          borderColor: "{pal['border']}", accentColor: "{pal['accent']}",
+          textColor: "{pal['text']}", subColor: "{pal['sub']}", radius: 13, dense: true,
+          onChanged: "set_new_deck_target"
+        ),
+        ui.textField(key: "fc_front_in", label: "الوجه الأمامي (السؤال/المصطلح)", value: "{s['newFront']}", onChanged: "set_new_front"),
+        ui.textField(key: "fc_back_in", label: "الوجه الخلفي (الإجابة/المعنى)", value: "{s['newBack']}", onChanged: "set_new_back"),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("حفظ البطاقة", "add_card", mkMap([]), true, pal, "add")
+        ])
+      ])
+    )
+  )
+
+  # Add Deck Box
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 9, crossAlign: "stretch", children: [
+        ui.text("إنشاء مجموعة جديدة", size: 14, weight: "bold", color: "{pal['accent']}"),
+        ui.textField(key: "fc_deck_in", label: "اسم المجموعة", value: "{s['newDeckName']}", onChanged: "set_new_deck_name"),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("إنشاء المجموعة", "add_deck", mkMap([]), false, pal, "create_new_folder")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 1 — INTERACTIVE SM-2 REVIEW SESSION (المراجعة)
+# =============================================================================
+buildReviewTab(s: Map, pal: Map) -> Map:
+  deckId = "{s['activeDeck']}"
+  due = dueCardsFor(s, deckId)
+  flipped = s["flipped"] == true
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.column(gap: 2, crossAlign: "start", children: [
+          ui.text("جلسة المراجعة", size: 20, weight: "bold", color: "{pal['text']}", maxLines: 1),
+          ui.text("متبقي {toAr(due.length)} بطاقة مستحقة", size: 12, color: "{pal['sub']}", maxLines: 1)
+        ])
+      ),
+      pillBtn("كل المجموعات", "start_review", mkMap(["deck", "all"]), deckId == "all", pal)
+    ])
+  )
+
+  if due.isEmpty:
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['ok']}", borderWidth: 1.2,
+        radius: 20, padding: 24,
+        child: ui.column(gap: 10, crossAlign: "center", children: [
+          ui.icon("check_circle", size: 46, color: "{pal['ok']}"),
+          ui.text("أنجزت جميع بطاقاتك المستحقة اليوم!", size: 17, weight: "bold", color: "{pal['text']}"),
+          ui.text("ستعود البطاقات تلقائياً في مواعيدها المحسوبة بخوارزمية SM-2.", size: 13, color: "{pal['sub']}"),
+          pillBtn("مراجعة إضافية (إعادة تفعيل الكل)", "reset_due_today", mkMap([]), false, pal, "refresh")
+        ])
+      )
+    )
+  else:
+    cur = due[0] as Map
+    cid = "{cur['id']}"
+    nxtHard = sm2Next(cur, 3)["interval"] as int
+    nxtGood = sm2Next(cur, 4)["interval"] as int
+    nxtEasy = sm2Next(cur, 5)["interval"] as int
+
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['accent']}", borderWidth: 1.2,
+        radius: 22, padding: 22,
+        onTap: "flip_card",
+        child: ui.column(gap: 14, crossAlign: "center", children: [
+          ui.box(
+            bg: "{pal['accentSoft']}", radius: 10, px: 10, py: 4,
+            child: ui.text(if flipped: "الإجابة" else: "السؤال — اضغط للكشف", size: 12, weight: "bold", color: "{pal['accent']}")
+          ),
+          ui.text("{cur['front']}", size: 22, weight: "bold", color: "{pal['text']}"),
+          if flipped:
+            ui.box(
+              bg: "{pal['goldSoft']}", borderColor: "{pal['gold']}", borderWidth: 0.9,
+              radius: 14, padding: 14,
+              child: ui.text("{cur['back']}", size: 15.5, color: "{pal['text']}")
+            )
+          else:
+            pillBtn("إظهار الإجابة", "flip_card", mkMap([]), true, pal, "visibility")
+        ])
+      )
+    )
+
+    if flipped:
+      cards.add(
+        ui.box(
+          bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+          radius: 16, padding: 14,
+          child: ui.column(gap: 9, crossAlign: "stretch", children: [
+            ui.text("قيّم تذكّرك (يحسب SM-2 الفاصل القادم)", size: 13, weight: "bold", color: "{pal['sub']}"),
+            ui.row(gap: 7, wrap: true, children: [
+              pillBtn("إعادة (الآن)", "rate_card", mkMap(["id", cid, "q", 1]), false, pal),
+              pillBtn("صعب ({toAr(nxtHard)}ي)", "rate_card", mkMap(["id", cid, "q", 3]), false, pal),
+              pillBtn("جيد ({toAr(nxtGood)}ي)", "rate_card", mkMap(["id", cid, "q", 4]), true, pal),
+              pillBtn("سهل ({toAr(nxtEasy)}ي)", "rate_card", mkMap(["id", cid, "q", 5]), false, pal)
+            ])
+          ])
+        )
+      )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 2 — RETENTION STATS & BACKUP
+# =============================================================================
+buildStatsTab(s: Map, pal: Map) -> Map:
+  allCards = s["cards"] as List
+  allDue = dueCardsFor(s, "all")
+  var mastered = 0
+  for c0 in allCards:
+    c = c0 as Map
+    if ((c["interval"] ?? 0) as int) >= 4:
+      mastered += 1
+  revTot = s["reviewedTotal"] as int
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("إحصائيات الذاكرة", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("ملخص الإتقان ومراجعة البطاقات", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.row(gap: 8, wrap: true, children: [
+          ui.box(bg: "{pal['accentSoft']}", radius: 12, px: 12, py: 8, child: ui.text("البطاقات: {toAr(allCards.length)}", size: 13, weight: "bold", color: "{pal['accent']}")),
+          ui.box(bg: "{pal['goldSoft']}", radius: 12, px: 12, py: 8, child: ui.text("مستحقة: {toAr(allDue.length)}", size: 13, weight: "bold", color: "{pal['gold']}")),
+          ui.box(bg: "{pal['okSoft']}", radius: 12, px: 12, py: 8, child: ui.text("متقنة: {toAr(mastered)}", size: 13, weight: "bold", color: "{pal['ok']}")),
+          ui.box(bg: "{pal['surfaceAlt']}", radius: 12, px: 12, py: 8, child: ui.text("مراجعات: {toAr(revTot)}", size: 13, weight: "bold", color: "{pal['text']}"))
+        ]),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("مشاركة الإنجاز PNG", "share_progress_card", mkMap([]), true, pal, "share"),
+          pillBtn("نسخ JSON", "export_json", mkMap([]), false, pal, "copy")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 3 — SETTINGS, OS REMINDER & HOME WIDGET
+# =============================================================================
+buildSettingsTab(s: Map, pal: Map) -> Map:
+  curTheme = "{s['theme']}"
+  remOn = s["reminderOn"] == true
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("الإعدادات والتذكير", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("تذكير يومي بالنظام · السمات · ودجت الشاشة الرئيسية", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+        ui.expanded(
+          child: ui.column(gap: 2, crossAlign: "start", children: [
+            ui.text("تذكير المراجعة اليومي", size: 14, weight: "bold", color: "{pal['text']}", maxLines: 1),
+            ui.text("إشعار يومي عبر النظام لمراجعة بطاقاتك", size: 11.5, color: "{pal['sub']}", maxLines: 1)
+          ])
+        ),
+        pillBtn(if remOn: "مفعّل ✓" else: "تفعيل", "toggle_reminder", mkMap([]), remOn, pal)
+      ])
+    )
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("سمة المظهر والودجت", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("نهاري", "set_theme", mkMap(["theme", "light"]), curTheme == "light", pal),
+          pillBtn("ورق دافئ", "set_theme", mkMap(["theme", "parchment"]), curTheme == "parchment", pal),
+          pillBtn("ليلي", "set_theme", mkMap(["theme", "dark"]), curTheme == "dark", pal)
+        ]),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("تثبيت الودجت", "pin_home_widget", mkMap([]), true, pal, "widgets")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+renderHomeWidget(state: Map, config: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  due = dueCardsFor(s, "all")
+  tot = (s["cards"] as List).length
+  return ui.box(
+    bg: "#1B1F4A", radius: 18, padding: 13,
+    child: ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.row(gap: 6, mainSize: "max", align: "between", children: [
+        ui.expanded(child: ui.text("بطاقات الذاكرة · SM-2", size: 12, weight: "bold", color: "#F2C65A", maxLines: 1)),
+        ui.text("{toAr(due.length)} مستحقة", size: 11.5, weight: "bold", color: "#7CE0B9")
+      ]),
+      ui.text(if due.isNotEmpty: "لديك {toAr(due.length)} بطاقة جاهزة للمراجعة اليوم" else: "أنجزت كل بطاقاتك اليوم ✓", size: 13, weight: "bold", color: "#FFFFFF", maxLines: 2),
+      ui.text("الإجمالي: {toAr(tot)} بطاقة", size: 11.5, color: "#D2D7F5")
+    ])
+  )
+
+navTabItem(lbl: String, ico: String, idx: int, active: bool, pal: Map) -> Map:
+  col = if active: "{pal['accent']}" else: "{pal['sub']}"
+  bgCol = if active: "{pal['accentSoft']}" else: "#00000000"
+  return ui.box(
+    bg: bgCol, radius: 12, px: 4, py: 6,
+    onTap: "set_tab", payload: mkMap(["index", idx]),
+    child: ui.column(gap: 3, crossAlign: "center", children: [
+      ui.icon(ico, size: 20, color: col),
+      ui.text(lbl, size: 10.5, weight: if active: "bold" else: "normal", color: col, maxLines: 1)
+    ])
+  )
+
+render(state: Map) -> Map:
+  s = hydrateState(state)
+  pal = getPalette("{s['theme']}")
+  tab = s["tab"] as int
+  var bodyNode: Map = ui.box(child: ui.text(""))
+  if tab == 0:
+    bodyNode = buildDecksTab(s, pal)
+  else if tab == 1:
+    bodyNode = buildReviewTab(s, pal)
+  else if tab == 2:
+    bodyNode = buildStatsTab(s, pal)
+  else:
+    bodyNode = buildSettingsTab(s, pal)
+
+  bottomBar = ui.box(
+    bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+    px: 4, py: 6,
+    child: ui.row(gap: 4, mainSize: "max", children: [
+      ui.expanded(child: navTabItem("المجموعات", "style", 0, tab == 0, pal)),
+      ui.expanded(child: navTabItem("المراجعة", "school", 1, tab == 1, pal)),
+      ui.expanded(child: navTabItem("الإحصاءات", "bar_chart", 2, tab == 2, pal)),
+      ui.expanded(child: navTabItem("الإعدادات", "settings", 3, tab == 3, pal))
+    ])
+  )
+
+  return ui.page(
+    title: "بطاقات الذاكرة SM-2", rtl: true, theme: "{pal['uiTheme']}",
+    bg: "{pal['bg']}", accentColor: "{pal['accent']}", scroll: true,
+    canPop: tab == 0, onBack: "handle_back", bottomBar: bottomBar,
+    body: ui.transition(routeKey: "tab_{tab}", type: "fadeThrough", durationMs: 220, child: bodyNode)
+  )
+
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  s["toast"] = ""
+  if action == "clear_toast":
+    return s
+  if action == "handle_back":
+    if (s["tab"] as int) != 0:
+      s["tab"] = 0
+    return s
+  if action == "set_tab":
+    s["tab"] = (payload["index"] ?? 0) as int
+    s["flipped"] = false
+    await rt.haptic("selection")
+    return s
+  if action == "start_review":
+    s["activeDeck"] = "{payload['deck'] ?? 'all'}"
+    s["flipped"] = false
+    s["tab"] = 1
+    return s
+  if action == "flip_card":
+    s["flipped"] = not (s["flipped"] == true)
+    await rt.haptic("selection")
+    return s
+  if action == "rate_card":
+    cid = "{payload['id'] ?? ''}"
+    q = (payload["q"] ?? 4) as int
+    var next = []
+    var updatedCard: Map? = null
+    for c0 in (s["cards"] as List):
+      c = c0 as Map
+      if "{c['id']}" == cid:
+        updatedCard = sm2Next(c, q)
+        if q >= 3:
+          next.add(updatedCard as Map)
+      else:
+        next.add(c)
+    if q < 3 and updatedCard != null:
+      next.add(updatedCard as Map)
+    s["cards"] = next
+    s["flipped"] = false
+    s["reviewedTotal"] = (s["reviewedTotal"] as int) + 1
+    persistState(s)
+    await rt.haptic("light")
+    return s
+  if action == "reset_due_today":
+    td = todayDay()
+    var next = []
+    for c0 in (s["cards"] as List):
+      c = c0 as Map
+      next.add(mkMap(["id", c["id"], "deck", c["deck"], "front", c["front"], "back", c["back"], "reps", c["reps"], "interval", c["interval"], "ef", c["ef"], "due", td]))
+    s["cards"] = next
+    s["flipped"] = false
+    persistState(s)
+    s["toast"] = "تمت إعادة تفعيل البطاقات للمراجعة ✓"
+    return s
+  if action == "set_new_deck_target":
+    s["newDeckTarget"] = "{payload['value'] ?? 'eng'}"
+    return s
+  if action == "set_new_front":
+    s["newFront"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_new_back":
+    s["newBack"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "add_card":
+    fr = "{s['newFront']}".trim()
+    bk = "{s['newBack']}".trim()
+    if fr.isNotEmpty and bk.isNotEmpty:
+      seq = (s["nextSeq"] as int) + 1
+      s["nextSeq"] = seq
+      var next = []
+      for c in (s["cards"] as List):
+        next.add(c)
+      next.add(mkMap(["id", "c_{seq}", "deck", "{s['newDeckTarget']}", "front", fr, "back", bk, "reps", 0, "interval", 0, "ef", 2.5, "due", todayDay()]))
+      s["cards"] = next
+      s["newFront"] = ""
+      s["newBack"] = ""
+      persistState(s)
+      s["toast"] = "تمت إضافة البطاقة ✓"
+    return s
+  if action == "set_new_deck_name":
+    s["newDeckName"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "add_deck":
+    nm = "{s['newDeckName']}".trim()
+    if nm.isNotEmpty:
+      seq = (s["nextSeq"] as int) + 1
+      s["nextSeq"] = seq
+      var next = []
+      for dk in (s["decks"] as List):
+        next.add(dk)
+      next.add(mkMap(["id", "dk_{seq}", "name", nm, "col", "#3F48CC"]))
+      s["decks"] = next
+      s["newDeckName"] = ""
+      persistState(s)
+      s["toast"] = "تم إنشاء المجموعة ✓"
+    return s
+  if action == "export_json":
+    await rt.clipboardWrite(qjson.encodeJson(mkMap(["decks", s["decks"], "cards", s["cards"]])))
+    s["toast"] = "تم نسخ البطاقات JSON ✓"
+    return s
+  if action == "share_progress_card":
+    allCards = s["cards"] as List
+    due = dueCardsFor(s, "all")
+    await rt.shareImageCard(mkMap([
+      "title", "تقدمي في بطاقات الذاكرة SM-2",
+      "subtitle", "إجمالي المراجعات: {toAr(s['reviewedTotal'])}",
+      "body", "إجمالي البطاقات: {toAr(allCards.length)}\nمستحقة اليوم: {toAr(due.length)}\nخوارزمية التكرار المتباعد SM-2",
+      "footer", "بطاقات الذاكرة · قدس",
+      "accent", "#3F48CC"
+    ]))
+    s["toast"] = "تم تجهيز بطاقة الإنجاز ✓"
+    return s
+  if action == "toggle_reminder":
+    on = s["reminderOn"] == true
+    if on:
+      await rt.cancelAlarm("flashcards_daily_study")
+      s["reminderOn"] = false
+      s["toast"] = "تم إلغاء تذكير المراجعة"
+    else:
+      await rt.scheduleAlarm("flashcards_daily_study", 3600, "fc_alarm_fired", mkMap([
+        "persistent", true, "repeatDaily", true,
+        "title", "وقت المراجعة · بطاقات الذاكرة", "body", "لديك بطاقات مستحقة للمراجعة اليوم!"
+      ]))
+      s["reminderOn"] = true
+      s["toast"] = "تم تفعيل تذكير المراجعة اليومي ✓"
+    persistState(s)
+    return s
+  if action == "fc_alarm_fired":
+    await rt.notify("بطاقات الذاكرة", "حان وقت مراجعة بطاقاتك المستحقة!")
+    return s
+  if action == "set_theme":
+    s["theme"] = "{payload['theme'] ?? 'light'}"
+    persistState(s)
+    return s
+  if action == "pin_home_widget":
+    await rt.pinHomeWidget(mkMap(["title", "بطاقات الذاكرة · SM-2"]))
+    s["toast"] = "تم إرسال طلب تثبيت الودجت ✓"
+    return s
+  return s
