@@ -1,0 +1,1703 @@
+# السيرة النبوية والتسلسل الزمني — Quds Seerah v1.0.0
+# موسوعة تفاعلية هادئة ومنظمة للسيرة النبوية: الخط الزمني (٣٦ محطة)، الغزوات (١٢)، شجرة النسب والصحابة التفاعلية، والاختبار والمحفوظات
+use quds:ui as ui
+use quds:assets as assets
+use quds:storage as storage
+use quds:runtime as rt
+
+var _dataCache: Map? = null
+
+# =============================================================================
+# 1. HELPERS & DATA LOADER
+# =============================================================================
+mkMap(pairs: List) -> Map:
+  var m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    k = "{pairs[i]}"
+    m[k] = pairs[i + 1]
+    i += 2
+  return m
+
+toAr(val: Object?) -> String:
+  s = "{val ?? ''}"
+  return s.replaceAll("0", "٠").replaceAll("1", "١").replaceAll("2", "٢").replaceAll("3", "٣").replaceAll("4", "٤").replaceAll("5", "٥").replaceAll("6", "٦").replaceAll("7", "٧").replaceAll("8", "٨").replaceAll("9", "٩")
+
+normAr(text: String) -> String:
+  var t = text.trim().toLowerCase()
+  t = t.replaceAll("أ", "ا").replaceAll("إ", "ا").replaceAll("آ", "ا")
+  t = t.replaceAll("ى", "ي").replaceAll("ة", "ه")
+  t = t.replaceAll("ً", "").replaceAll("ٌ", "").replaceAll("ٍ", "").replaceAll("َ", "").replaceAll("ُ", "").replaceAll("ِ", "").replaceAll("ّ", "").replaceAll("ْ", "").replaceAll("ٰ", "")
+  return t
+
+loadSeerahData() -> Map:
+  if _dataCache != null:
+    return _dataCache as Map
+  raw = assets.readJson("assets/seerah_data.json")
+  if raw != null and raw is Map:
+    _dataCache = raw as Map
+    return _dataCache as Map
+  return mkMap(["eras", [], "events", [], "battles", [], "lineageTree", [], "companionsTree", [], "quiz", []])
+
+getEvents() -> List:
+  d = loadSeerahData()
+  return d["events"] as List
+
+getBattles() -> List:
+  d = loadSeerahData()
+  return d["battles"] as List
+
+getEras() -> List:
+  d = loadSeerahData()
+  return d["eras"] as List
+
+getQuiz() -> List:
+  d = loadSeerahData()
+  return d["quiz"] as List
+
+getTreeNodesRaw(treeMode: String) -> List:
+  d = loadSeerahData()
+  if treeMode == "companions":
+    return d["companionsTree"] as List
+  return d["lineageTree"] as List
+
+eraInfo(eraId: String) -> Map:
+  for e0 in getEras():
+    e = e0 as Map
+    if "{e['id']}" == eraId:
+      return e
+  return mkMap(["id", "all", "name", "كل المراحل", "span", "53 ق.هـ – 11 هـ", "color", "#1B6B4F"])
+
+battleKindLabel(kind: String) -> String:
+  if kind == "major":
+    return "غزوات كبرى"
+  if kind == "treaty":
+    return "صلح وفتوح"
+  if kind == "expedition":
+    return "مواجهات وحملات"
+  return "الكل"
+
+findEventIndex(evId: String) -> int:
+  evs = getEvents()
+  var i = 0
+  while i < evs.length:
+    e = evs[i] as Map
+    if "{e['id']}" == evId:
+      return i
+    i += 1
+  return -1
+
+findBattleIndex(btId: String) -> int:
+  bts = getBattles()
+  var i = 0
+  while i < bts.length:
+    b = bts[i] as Map
+    if "{b['id']}" == btId:
+      return i
+    i += 1
+  return -1
+
+findPersonById(treeMode: String, pid: String) -> Map?:
+  nodes = getTreeNodesRaw(treeMode)
+  for n0 in nodes:
+    n = n0 as Map
+    if "{n['id']}" == pid:
+      return n
+  return null
+
+# =============================================================================
+# 2. PALETTES (3 CALM, REFINED THEMES)
+# =============================================================================
+getPalette(themeMode: String) -> Map:
+  if themeMode == "dark":
+    return mkMap([
+      "mode", "dark",
+      "uiTheme", "dark",
+      "bg", "#0B1613",
+      "surface", "#12241F",
+      "surfaceAlt", "#172E28",
+      "border", "#24443B",
+      "text", "#F2F5F3",
+      "sub", "#9BB5AC",
+      "accent", "#34C38F",
+      "accentSoft", "#163A2E",
+      "gold", "#E5B752",
+      "goldSoft", "#2B2414",
+      "danger", "#E06C75",
+      "dangerSoft", "#331A1D",
+      "boardBg", "#081410",
+      "boardDot", "#1C382F"
+    ])
+  if themeMode == "light":
+    return mkMap([
+      "mode", "light",
+      "uiTheme", "light",
+      "bg", "#F4F7F6",
+      "surface", "#FFFFFF",
+      "surfaceAlt", "#ECF2F0",
+      "border", "#DCE6E2",
+      "text", "#15231E",
+      "sub", "#5D7068",
+      "accent", "#0F6E52",
+      "accentSoft", "#E6F4EF",
+      "gold", "#B68229",
+      "goldSoft", "#FDF6E6",
+      "danger", "#C2414B",
+      "dangerSoft", "#FCECEE",
+      "boardBg", "#F4F7F6",
+      "boardDot", "#D1DDD8"
+    ])
+  # Default: warm calm parchment (ورق دافئ)
+  return mkMap([
+    "mode", "parchment",
+    "uiTheme", "light",
+    "bg", "#FAF6EE",
+    "surface", "#FFFFFF",
+    "surfaceAlt", "#F3ECDF",
+    "border", "#E5DAC5",
+    "text", "#1F2622",
+    "sub", "#676D66",
+    "accent", "#1B6B4F",
+    "accentSoft", "#E7F3EE",
+    "gold", "#B6832C",
+    "goldSoft", "#FBF2DF",
+    "danger", "#B8404A",
+    "dangerSoft", "#FBEAEC",
+    "boardBg", "#F7F2E7",
+    "boardDot", "#DCD2BC"
+  ])
+
+# =============================================================================
+# 3. STATE HYDRATION & PERSISTENCE
+# =============================================================================
+hydrateState(raw: Map) -> Map:
+  s = mkMap([])
+  for k in raw.keys:
+    s[k] = raw[k]
+
+  if s["hydrated"] != true:
+    prefs = storage.get("seerah_prefs_v1")
+    if prefs != null and prefs is Map:
+      p = prefs as Map
+      s["theme"] = "{p['theme'] ?? 'parchment'}"
+      if p["bookmarks"] != null and p["bookmarks"] is List:
+        s["bookmarks"] = p["bookmarks"]
+      if p["bestScore"] != null:
+        s["bestScore"] = p["bestScore"]
+    s["hydrated"] = true
+
+  if s["tab"] == null:
+    s["tab"] = 0
+  if s["theme"] == null:
+    s["theme"] = "parchment"
+  if s["eraFilter"] == null:
+    s["eraFilter"] = "all"
+  if s["search"] == null:
+    s["search"] = ""
+  if s["openEventId"] == null:
+    s["openEventId"] = ""
+  if s["battleFilter"] == null:
+    s["battleFilter"] = "all"
+  if s["openBattleId"] == null:
+    s["openBattleId"] = ""
+  if s["treeMode"] == null:
+    s["treeMode"] = "lineage"
+  if s["treeDir"] == null:
+    s["treeDir"] = "vertical"
+  if s["treeSelectedId"] == null:
+    s["treeSelectedId"] = "p_root"
+  if s["treeFocusNonce"] == null:
+    s["treeFocusNonce"] = 0
+  if s["treeExpanded"] == null:
+    s["treeExpanded"] = mkMap(["p_root", true, "l_ancestry", true, "l_wives", true, "l_children", true, "c_root", true, "c_khulafa", true])
+  if s["bioDialogId"] == null:
+    s["bioDialogId"] = ""
+  if s["reviewSub"] == null:
+    s["reviewSub"] = "quiz"
+  if s["quizIdx"] == null:
+    s["quizIdx"] = 0
+  if s["quizScore"] == null:
+    s["quizScore"] = 0
+  if s["quizPicked"] == null:
+    s["quizPicked"] = -1
+  if s["quizDone"] == null:
+    s["quizDone"] = false
+  if s["bestScore"] == null:
+    s["bestScore"] = 0
+  if s["bookmarks"] == null:
+    s["bookmarks"] = []
+  if s["toast"] == null:
+    s["toast"] = ""
+  return s
+
+persistPrefs(s: Map) -> void:
+  storage.set("seerah_prefs_v1", mkMap([
+    "theme", "{s['theme']}",
+    "bookmarks", s["bookmarks"],
+    "bestScore", s["bestScore"]
+  ]))
+
+isBookmarked(s: Map, key: String) -> bool:
+  bms = s["bookmarks"] as List
+  for x in bms:
+    if "{x}" == key:
+      return true
+  return false
+
+toggleBookmarkKey(s: Map, key: String) -> bool:
+  bms = s["bookmarks"] as List
+  var next = []
+  var found = false
+  for x in bms:
+    if "{x}" == key:
+      found = true
+    else:
+      next.add("{x}")
+  if not found:
+    next.add(key)
+  s["bookmarks"] = next
+  persistPrefs(s)
+  return not found
+
+# =============================================================================
+# 4. SMALL CALM UI PRIMITIVES
+# =============================================================================
+pillBtn(lbl: String, action: String, pay: Map, active: bool, pal: Map, iconName: String = "") -> Map:
+  bgCol = if active: "{pal['accent']}" else: "{pal['surfaceAlt']}"
+  fgCol = if active: "#FFFFFF" else: "{pal['text']}"
+  bdCol = if active: "{pal['accent']}" else: "{pal['border']}"
+  var items = []
+  if iconName.isNotEmpty:
+    items.add(ui.icon(iconName, size: 15, color: fgCol))
+  items.add(ui.text(lbl, size: 12, weight: "bold", color: fgCol, maxLines: 1))
+  return ui.box(
+    bg: bgCol,
+    borderColor: bdCol,
+    borderWidth: 1.0,
+    radius: 20,
+    px: 12,
+    py: 7,
+    onTap: action,
+    payload: pay,
+    child: ui.row(gap: 5, mainSize: "min", children: items)
+  )
+
+sectionLabel(title: String, pal: Map) -> Map:
+  return ui.text(title, size: 13, weight: "bold", color: "{pal['accent']}")
+
+toastStrip(s: Map, pal: Map) -> Map?:
+  msg = "{s['toast']}".trim()
+  if msg.isEmpty:
+    return null
+  return ui.box(
+    bg: "{pal['accentSoft']}",
+    borderColor: "{pal['accent']}",
+    borderWidth: 0.9,
+    radius: 12,
+    px: 12,
+    py: 8,
+    onTap: "clear_toast",
+    child: ui.row(mainSize: "max", align: "between", children: [
+      ui.expanded(child: ui.text(msg, size: 12, weight: "bold", color: "{pal['accent']}", maxLines: 2)),
+      ui.icon("close", size: 15, color: "{pal['accent']}")
+    ])
+  )
+
+# =============================================================================
+# 5. TAB 0 — CHRONOLOGICAL TIMELINE & EVENT READER
+# =============================================================================
+buildTimelineList(s: Map, pal: Map) -> Map:
+  eraF = "{s['eraFilter']}"
+  qRaw = "{s['search']}"
+  qNorm = normAr(qRaw)
+  allEvs = getEvents()
+
+  var filtered = []
+  for e0 in allEvs:
+    e = e0 as Map
+    eEra = "{e['era']}"
+    if eraF != "all" and eEra != eraF:
+      continue
+    if qNorm.isNotEmpty:
+      hay = normAr("{e['title']} {e['summary']} {e['location']} {e['hijri']} {e['gregorian']}")
+      if not hay.contains(qNorm):
+        continue
+    filtered.add(e)
+
+  var eraOpts = []
+  for er0 in getEras():
+    er = er0 as Map
+    erId = "{er['id']}"
+    erName = "{er['name']}"
+    erSpan = "{er['span']}"
+    eraOpts.add(mkMap(["value", erId, "label", "{erName} · {toAr(erSpan)}"]))
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  # Calm compact header
+  cards.add(
+    ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.column(gap: 2, crossAlign: "start", children: [
+          ui.text("السيرة النبوية", size: 20, weight: "bold", color: "{pal['text']}", maxLines: 1),
+          ui.text("التسلسل الزمني · {toAr(filtered.length)} محطة", size: 12, color: "{pal['sub']}", maxLines: 1)
+        ])
+      ),
+      ui.box(
+        bg: "{pal['surface']}",
+        borderColor: "{pal['border']}",
+        borderWidth: 1.0,
+        radius: 14,
+        px: 10,
+        py: 8,
+        onTap: "cycle_theme",
+        child: ui.row(gap: 5, mainSize: "min", children: [
+          ui.icon(if "{s['theme']}" == "dark": "light_mode" else: "dark_mode", size: 17, color: "{pal['accent']}"),
+          ui.text("المظهر", size: 12, weight: "bold", color: "{pal['text']}")
+        ])
+      )
+    ])
+  )
+
+  # Clean Era dropdown + Search bar
+  cards.add(
+    ui.dropdown(
+      key: "seerah_era_dd",
+      title: "المرحلة الزمنية",
+      value: eraF,
+      options: eraOpts,
+      icon: "history",
+      bg: "{pal['surface']}",
+      menuColor: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      accentColor: "{pal['accent']}",
+      textColor: "{pal['text']}",
+      subColor: "{pal['sub']}",
+      radius: 14,
+      dense: true,
+      onChanged: "set_era_filter"
+    )
+  )
+
+  cards.add(
+    ui.row(gap: 8, mainSize: "max", children: [
+      ui.expanded(
+        child: ui.textField(
+          key: "seerah_search_input",
+          value: qRaw,
+          hint: "ابحث في أحداث السيرة والأماكن...",
+          prefixIcon: "search",
+          onChanged: "set_search"
+        )
+      ),
+      if qRaw.trim().isNotEmpty:
+        ui.box(
+          bg: "{pal['surfaceAlt']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 1.0,
+          radius: 12,
+          px: 10,
+          py: 10,
+          onTap: "clear_search",
+          child: ui.icon("close", size: 18, color: "{pal['sub']}")
+        )
+    ])
+  )
+
+  if filtered.isEmpty:
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}",
+        borderColor: "{pal['border']}",
+        borderWidth: 1.0,
+        radius: 16,
+        padding: 24,
+        child: ui.column(gap: 8, crossAlign: "center", children: [
+          ui.icon("search", size: 32, color: "{pal['sub']}"),
+          ui.text("لا توجد محطات مطابقة للبحث", size: 14, weight: "bold", color: "{pal['text']}"),
+          pillBtn("عرض الكل", "reset_timeline_filters", mkMap([]), true, pal)
+        ])
+      )
+    )
+  else:
+    var idx = 0
+    while idx < filtered.length:
+      ev = filtered[idx] as Map
+      evId = "{ev['id']}"
+      er = eraInfo("{ev['era']}")
+      erColor = "{er['color']}"
+      erName = "{er['name']}"
+      hijriAr = toAr("{ev['hijri']}")
+      gregAr = toAr("{ev['gregorian']}")
+      bm = isBookmarked(s, "ev:{evId}")
+
+      cards.add(
+        ui.box(
+          bg: "{pal['surface']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 1.0,
+          radius: 16,
+          padding: 14,
+          onTap: "open_event",
+          payload: mkMap(["id", evId]),
+          child: ui.column(gap: 8, crossAlign: "stretch", children: [
+            ui.row(gap: 6, wrap: true, children: [
+              ui.box(
+                bg: erColor,
+                radius: 10,
+                px: 9,
+                py: 3,
+                child: ui.text(hijriAr, size: 11.5, weight: "bold", color: "#FFFFFF")
+              ),
+              ui.text(gregAr, size: 11.5, color: "{pal['sub']}"),
+              ui.box(
+                bg: "{pal['surfaceAlt']}",
+                radius: 8,
+                px: 8,
+                py: 3,
+                child: ui.text(erName, size: 10.5, weight: "bold", color: "{pal['sub']}")
+              ),
+              if bm:
+                ui.icon("bookmark", size: 16, color: "{pal['gold']}")
+            ]),
+            ui.text("{ev['title']}", size: 15.5, weight: "bold", color: "{pal['text']}"),
+            ui.text("{ev['summary']}", size: 13, color: "{pal['sub']}", maxLines: 2),
+            ui.row(gap: 8, mainSize: "max", align: "between", children: [
+              ui.expanded(
+                child: ui.row(gap: 4, mainSize: "max", children: [
+                  ui.icon("location_on", size: 14, color: "{pal['accent']}"),
+                  ui.expanded(child: ui.text("{ev['location']}", size: 11.5, color: "{pal['sub']}", maxLines: 1))
+                ])
+              ),
+              ui.text("التفاصيل ←", size: 12, weight: "bold", color: "{pal['accent']}")
+            ])
+          ])
+        )
+      )
+      idx += 1
+
+  return ui.box(
+    padding: 14,
+    child: ui.column(gap: 12, crossAlign: "stretch", children: cards)
+  )
+
+buildEventDetail(s: Map, pal: Map) -> Map:
+  evId = "{s['openEventId']}"
+  pos = findEventIndex(evId)
+  evs = getEvents()
+  if pos < 0:
+    return buildTimelineList(s, pal)
+  ev = evs[pos] as Map
+  er = eraInfo("{ev['era']}")
+  erColor = "{er['color']}"
+  erName = "{er['name']}"
+  hijriAr = toAr("{ev['hijri']}")
+  gregAr = toAr("{ev['gregorian']}")
+  bm = isBookmarked(s, "ev:{evId}")
+
+  var figChips = []
+  if ev["figures"] is List:
+    for f in (ev["figures"] as List):
+      figChips.add(
+        ui.box(
+          bg: "{pal['surfaceAlt']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 0.9,
+          radius: 14,
+          px: 10,
+          py: 5,
+          child: ui.text("{f}", size: 12, weight: "bold", color: "{pal['text']}")
+        )
+      )
+
+  var lessonRows = []
+  if ev["lessons"] is List:
+    for ls in (ev["lessons"] as List):
+      lessonRows.add(
+        ui.row(gap: 8, crossAlign: "start", mainSize: "max", children: [
+          ui.text("•", size: 15, weight: "bold", color: "{pal['gold']}"),
+          ui.expanded(child: ui.text("{ls}", size: 13.5, color: "{pal['text']}"))
+        ])
+      )
+
+  var body = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    body.add(tBanner as Map)
+
+  # Top Reader Toolbar
+  body.add(
+    ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+      pillBtn("رجوع", "close_event", mkMap([]), false, pal, "arrow_forward"),
+      pillBtn(if bm: "محفوظ" else: "حفظ", "toggle_bookmark", mkMap(["key", "ev:{evId}"]), bm, pal, "bookmark"),
+      pillBtn("مشاركة", "share_event_card", mkMap(["id", evId]), true, pal, "share")
+    ])
+  )
+
+  # Event Title & Metadata Card
+  body.add(
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1.0,
+      radius: 18,
+      padding: 16,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.row(gap: 6, wrap: true, children: [
+          ui.box(
+            bg: erColor,
+            radius: 10,
+            px: 10,
+            py: 4,
+            child: ui.text("{hijriAr} · {gregAr}", size: 12, weight: "bold", color: "#FFFFFF")
+          ),
+          ui.box(
+            bg: "{pal['accentSoft']}",
+            radius: 10,
+            px: 10,
+            py: 4,
+            child: ui.text(erName, size: 12, weight: "bold", color: "{pal['accent']}")
+          )
+        ]),
+        ui.text("{ev['title']}", size: 20, weight: "bold", color: "{pal['text']}"),
+        ui.row(gap: 6, mainSize: "max", children: [
+          ui.icon("location_on", size: 16, color: "{pal['accent']}"),
+          ui.expanded(child: ui.text("{ev['location']}", size: 13, color: "{pal['sub']}"))
+        ])
+      ])
+    )
+  )
+
+  # Full Story Card
+  body.add(
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1.0,
+      radius: 16,
+      padding: 16,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        sectionLabel("الأحداث والتفاصيل", pal),
+        ui.text("{ev['story']}", size: 15, color: "{pal['text']}")
+      ])
+    )
+  )
+
+  # Quranic Verse Highlight Card
+  vTxt = "{ev['verse'] ?? ''}".trim()
+  if vTxt.isNotEmpty:
+    body.add(
+      ui.box(
+        bg: "{pal['goldSoft']}",
+        borderColor: "{pal['gold']}",
+        borderWidth: 1.1,
+        radius: 16,
+        padding: 15,
+        child: ui.column(gap: 6, crossAlign: "stretch", children: [
+          ui.text("﴿ {vTxt} ﴾", size: 16, weight: "bold", color: "{pal['text']}"),
+          ui.text("{ev['verseRef'] ?? ''}", size: 12, weight: "bold", color: "{pal['gold']}")
+        ])
+      )
+    )
+
+  # Key Figures Card
+  if figChips.isNotEmpty:
+    body.add(
+      ui.box(
+        bg: "{pal['surface']}",
+        borderColor: "{pal['border']}",
+        borderWidth: 1.0,
+        radius: 16,
+        padding: 15,
+        child: ui.column(gap: 10, crossAlign: "stretch", children: [
+          sectionLabel("أبرز الشخصيات", pal),
+          ui.row(gap: 7, wrap: true, children: figChips)
+        ])
+      )
+    )
+
+  # Authentic Lessons Card
+  if lessonRows.isNotEmpty:
+    body.add(
+      ui.box(
+        bg: "{pal['surface']}",
+        borderColor: "{pal['border']}",
+        borderWidth: 1.0,
+        radius: 16,
+        padding: 15,
+        child: ui.column(gap: 10, crossAlign: "stretch", children: [
+          sectionLabel("الدروس والعبر", pal),
+          ui.column(gap: 7, crossAlign: "stretch", children: lessonRows)
+        ])
+      )
+    )
+
+  # Copy + Prev / Next Navigation
+  var navItems = []
+  if pos > 0:
+    prevEv = evs[pos - 1] as Map
+    navItems.add(pillBtn("السابق", "open_event", mkMap(["id", "{prevEv['id']}"]), false, pal))
+  navItems.add(pillBtn("نسخ النص", "copy_event", mkMap(["id", evId]), false, pal, "copy"))
+  if pos + 1 < evs.length:
+    nextEv = evs[pos + 1] as Map
+    navItems.add(pillBtn("التالي", "open_event", mkMap(["id", "{nextEv['id']}"]), true, pal))
+
+  body.add(ui.row(gap: 8, wrap: true, mainSize: "max", align: "between", children: navItems))
+
+  return ui.box(
+    padding: 14,
+    child: ui.column(gap: 12, crossAlign: "stretch", children: body)
+  )
+
+# =============================================================================
+# 6. TAB 1 — BATTLES & EXPEDITIONS (الغزوات والفتوح)
+# =============================================================================
+buildBattlesList(s: Map, pal: Map) -> Map:
+  bf = "{s['battleFilter']}"
+  bts = getBattles()
+  var filtered = []
+  for b0 in bts:
+    b = b0 as Map
+    if bf == "all" or "{b['kind']}" == bf:
+      filtered.add(b)
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("الغزوات والفتوح", size: 22, weight: "bold", color: "{pal['text']}"),
+      ui.text("أبرز المعارك والمواقف الفاصلة · {toAr(filtered.length)} محطة", size: 12.5, color: "{pal['sub']}")
+    ])
+  )
+
+  cards.add(
+    ui.row(gap: 7, wrap: true, children: [
+      pillBtn("الكل", "set_battle_filter", mkMap(["kind", "all"]), bf == "all", pal),
+      pillBtn("غزوات كبرى", "set_battle_filter", mkMap(["kind", "major"]), bf == "major", pal),
+      pillBtn("صلح وفتوح", "set_battle_filter", mkMap(["kind", "treaty"]), bf == "treaty", pal),
+      pillBtn("حملات كبرى", "set_battle_filter", mkMap(["kind", "expedition"]), bf == "expedition", pal)
+    ])
+  )
+
+  for b0 in filtered:
+    b = b0 as Map
+    bId = "{b['id']}"
+    hijriAr = toAr("{b['hijri']}")
+    gregAr = toAr("{b['gregorian']}")
+    bm = isBookmarked(s, "bt:{bId}")
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}",
+        borderColor: "{pal['border']}",
+        borderWidth: 1.0,
+        radius: 16,
+        padding: 14,
+        onTap: "open_battle",
+        payload: mkMap(["id", bId]),
+        child: ui.column(gap: 8, crossAlign: "stretch", children: [
+          ui.row(gap: 6, wrap: true, children: [
+            ui.box(
+              bg: "{pal['accentSoft']}",
+              radius: 10,
+              px: 9,
+              py: 3,
+              child: ui.text("{hijriAr} · {gregAr}", size: 11.5, weight: "bold", color: "{pal['accent']}")
+            ),
+            ui.text(battleKindLabel("{b['kind']}"), size: 11, color: "{pal['sub']}"),
+            if bm:
+              ui.icon("bookmark", size: 16, color: "{pal['gold']}")
+          ]),
+          ui.text("{b['title']}", size: 16, weight: "bold", color: "{pal['text']}"),
+          ui.text("{b['story']}", size: 13, color: "{pal['sub']}", maxLines: 2),
+          ui.row(gap: 8, mainSize: "max", align: "between", children: [
+            ui.expanded(
+              child: ui.row(gap: 4, mainSize: "max", children: [
+                ui.icon("location_on", size: 14, color: "{pal['gold']}"),
+                ui.expanded(child: ui.text("{b['location']}", size: 11.5, color: "{pal['sub']}", maxLines: 1))
+              ])
+            ),
+            ui.text("التفاصيل ←", size: 12, weight: "bold", color: "{pal['accent']}")
+          ])
+        ])
+      )
+    )
+
+  return ui.box(
+    padding: 14,
+    child: ui.column(gap: 12, crossAlign: "stretch", children: cards)
+  )
+
+buildBattleDetail(s: Map, pal: Map) -> Map:
+  btId = "{s['openBattleId']}"
+  pos = findBattleIndex(btId)
+  bts = getBattles()
+  if pos < 0:
+    return buildBattlesList(s, pal)
+  b = bts[pos] as Map
+  hijriAr = toAr("{b['hijri']}")
+  gregAr = toAr("{b['gregorian']}")
+  bm = isBookmarked(s, "bt:{btId}")
+
+  var body = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    body.add(tBanner as Map)
+
+  body.add(
+    ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+      pillBtn("رجوع", "close_battle", mkMap([]), false, pal, "arrow_forward"),
+      pillBtn(if bm: "محفوظ" else: "حفظ", "toggle_bookmark", mkMap(["key", "bt:{btId}"]), bm, pal, "bookmark"),
+      pillBtn("مشاركة", "share_battle_card", mkMap(["id", btId]), true, pal, "share")
+    ])
+  )
+
+  body.add(
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1.0,
+      radius: 18,
+      padding: 16,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.box(
+          bg: "{pal['accent']}",
+          radius: 10,
+          px: 10,
+          py: 4,
+          child: ui.text("{hijriAr} · {gregAr}", size: 12, weight: "bold", color: "#FFFFFF")
+        ),
+        ui.text("{b['title']}", size: 20, weight: "bold", color: "{pal['text']}"),
+        ui.row(gap: 5, mainSize: "max", children: [
+          ui.icon("location_on", size: 15, color: "{pal['gold']}"),
+          ui.expanded(child: ui.text("{b['location']}", size: 13, color: "{pal['sub']}"))
+        ]),
+        ui.text("{b['story']}", size: 14.5, color: "{pal['text']}")
+      ])
+    )
+  )
+
+  # Forces Comparison
+  body.add(
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1.0,
+      radius: 16,
+      padding: 15,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        sectionLabel("موازين القوى والقيادة", pal),
+        ui.box(
+          bg: "{pal['accentSoft']}",
+          radius: 12,
+          padding: 11,
+          child: ui.column(gap: 3, crossAlign: "stretch", children: [
+            ui.text("صف المسلمين", size: 11.5, weight: "bold", color: "{pal['accent']}"),
+            ui.text("{b['muslims']}", size: 13.5, color: "{pal['text']}")
+          ])
+        ),
+        ui.box(
+          bg: "{pal['surfaceAlt']}",
+          radius: 12,
+          padding: 11,
+          child: ui.column(gap: 3, crossAlign: "stretch", children: [
+            ui.text("الطرف المقابل / السياق", size: 11.5, weight: "bold", color: "{pal['sub']}"),
+            ui.text("{b['opponents']}", size: 13.5, color: "{pal['text']}")
+          ])
+        ),
+        ui.text("الأعلام والقادة: {b['commanders']}", size: 13, color: "{pal['sub']}")
+      ])
+    )
+  )
+
+  # Turning point & outcome
+  body.add(
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1.0,
+      radius: 16,
+      padding: 15,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        sectionLabel("نقطة التحول", pal),
+        ui.text("{b['turningPoint']}", size: 14, color: "{pal['text']}"),
+        sectionLabel("النتيجة والأثر", pal),
+        ui.text("{b['outcome']}", size: 14, color: "{pal['text']}")
+      ])
+    )
+  )
+
+  # Surah & Lessons
+  body.add(
+    ui.box(
+      bg: "{pal['goldSoft']}",
+      borderColor: "{pal['gold']}",
+      borderWidth: 1.0,
+      radius: 16,
+      padding: 15,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text("الشاهد القرآني: {b['surah']}", size: 13, weight: "bold", color: "{pal['gold']}"),
+        ui.text("الدروس المستفادة: {b['lessons']}", size: 13.5, color: "{pal['text']}")
+      ])
+    )
+  )
+
+  var navItems = []
+  if pos > 0:
+    prevB = bts[pos - 1] as Map
+    navItems.add(pillBtn("السابقة", "open_battle", mkMap(["id", "{prevB['id']}"]), false, pal))
+  navItems.add(pillBtn("نسخ", "copy_battle", mkMap(["id", btId]), false, pal, "copy"))
+  if pos + 1 < bts.length:
+    nextB = bts[pos + 1] as Map
+    navItems.add(pillBtn("التالية", "open_battle", mkMap(["id", "{nextB['id']}"]), true, pal))
+
+  body.add(ui.row(gap: 8, wrap: true, mainSize: "max", align: "between", children: navItems))
+
+  return ui.box(
+    padding: 14,
+    child: ui.column(gap: 12, crossAlign: "stretch", children: body)
+  )
+
+# =============================================================================
+# 7. TAB 2 — INTERACTIVE PROPHETIC LINEAGE & COMPANIONS TREE (ui.graphBoard)
+# =============================================================================
+countDirectChildren(rawNodes: List, pid: String) -> int:
+  var c = 0
+  for n0 in rawNodes:
+    n = n0 as Map
+    if "{n['parentId'] ?? ''}" == pid:
+      c += 1
+  return c
+
+isVisibleInTree(rawNodes: List, expandedMap: Map, node: Map) -> bool:
+  var cur = node
+  var guard = 0
+  while guard < 12:
+    pId = "{cur['parentId'] ?? ''}"
+    if pId.isEmpty:
+      return true
+    if expandedMap[pId] != true:
+      return false
+    var foundParent: Map? = null
+    for n0 in rawNodes:
+      nm = n0 as Map
+      if "{nm['id']}" == pId:
+        foundParent = nm
+        break
+    if foundParent == null:
+      return true
+    cur = foundParent as Map
+    guard += 1
+  return true
+
+buildTreeTab(s: Map, pal: Map) -> Map:
+  treeMode = "{s['treeMode']}"
+  treeDir = "{s['treeDir']}"
+  selId = "{s['treeSelectedId']}"
+  focusNonce = s["treeFocusNonce"] as int
+  expMap = s["treeExpanded"] as Map
+  rawNodes = getTreeNodesRaw(treeMode)
+
+  var boardNodes = []
+  var selPerson: Map? = null
+  for n0 in rawNodes:
+    n = n0 as Map
+    nid = "{n['id']}"
+    if nid == selId:
+      selPerson = n
+    if not isVisibleInTree(rawNodes, expMap, n):
+      continue
+    chCount = countDirectChildren(rawNodes, nid)
+    isExp = expMap[nid] == true
+    isRoot = "{n['kind']}" == "root"
+    isSel = nid == selId
+    chLabel = if chCount > 0: "+{toAr(chCount)}" else: ""
+    boardNodes.add(mkMap([
+      "id", nid,
+      "parentId", n["parentId"],
+      "kind", "{n['kind']}",
+      "title", "{n['title']}",
+      "subtitle", "{n['subtitle']}",
+      "badge", toAr("{n['badge']}"),
+      "meta", "{n['meta']}",
+      "expandable", chCount > 0,
+      "expanded", isExp,
+      "childCountLabel", chLabel,
+      "edgeActive", isSel or isRoot,
+      "borderColor", if isSel: "{pal['gold']}" else: (if isRoot: "{pal['gold']}" else: "{pal['border']}"),
+      "accentColor", "{pal['accent']}",
+      "payload", mkMap(["id", nid])
+    ]))
+
+  if selPerson == null and rawNodes.isNotEmpty:
+    selPerson = rawNodes[0] as Map
+
+  topBar = ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['border']}",
+    borderWidth: 0.9,
+    px: 12,
+    py: 9,
+    child: ui.column(gap: 8, crossAlign: "stretch", children: [
+      ui.row(gap: 6, mainSize: "max", align: "between", children: [
+        ui.expanded(child: ui.text("الشجرة التفاعلية", size: 16, weight: "bold", color: "{pal['text']}", maxLines: 1)),
+        ui.row(gap: 6, mainSize: "min", children: [
+          pillBtn(if treeDir == "vertical": "أفقي" else: "عمودي", "toggle_tree_dir", mkMap([]), false, pal),
+          pillBtn("توسيع", "expand_all_tree", mkMap([]), false, pal)
+        ])
+      ]),
+      ui.row(gap: 7, wrap: true, children: [
+        pillBtn("النسب وآل البيت", "set_tree_mode", mkMap(["mode", "lineage"]), treeMode == "lineage", pal),
+        pillBtn("الخلفاء والصحابة", "set_tree_mode", mkMap(["mode", "companions"]), treeMode == "companions", pal)
+      ])
+    ])
+  )
+
+  board = ui.expanded(
+    child: ui.graphBoard(
+      key: "seerah_tree_{treeMode}_{treeDir}",
+      bg: "{pal['boardBg']}",
+      dotColor: "{pal['boardDot']}",
+      rtl: true,
+      direction: treeDir,
+      nodeWidth: 204,
+      nodeHeight: 84,
+      levelGap: 62,
+      siblingGap: 18,
+      selectedId: selId,
+      focusNonce: focusNonce,
+      nodes: boardNodes,
+      onNodeTap: "tree_node_tap",
+      onExpandTap: "tree_node_expand",
+      showControls: true,
+      emptyText: "لا توجد عناصر"
+    )
+  )
+
+  sp = selPerson as Map
+  spId = "{sp['id']}"
+  dock = ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['border']}",
+    borderWidth: 0.9,
+    px: 14,
+    py: 10,
+    child: ui.row(mainSize: "max", align: "between", gap: 10, children: [
+      ui.expanded(
+        child: ui.column(gap: 2, crossAlign: "start", children: [
+          ui.text("{sp['title']}", size: 14.5, weight: "bold", color: "{pal['text']}", maxLines: 1),
+          ui.text("{sp['relation']} · {sp['subtitle']}", size: 11.5, color: "{pal['sub']}", maxLines: 1)
+        ])
+      ),
+      pillBtn("الترجمة", "open_bio_dialog", mkMap(["id", spId]), true, pal, "info")
+    ])
+  )
+
+  return ui.column(gap: 0, crossAlign: "stretch", children: [
+    topBar,
+    board,
+    dock
+  ])
+
+# =============================================================================
+# 8. TAB 3 — REVIEW (QUIZ · BOOKMARKS · THEMES & WIDGET)
+# =============================================================================
+buildReviewTab(s: Map, pal: Map) -> Map:
+  sub = "{s['reviewSub']}"
+  bms = s["bookmarks"] as List
+  var cards = []
+
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("المراجعة والمحفوظات", size: 22, weight: "bold", color: "{pal['text']}"),
+      ui.text("اختبر معلوماتك · محفوظاتك · إعدادات المظهر والودجت", size: 12.5, color: "{pal['sub']}")
+    ])
+  )
+
+  cards.add(
+    ui.row(gap: 7, wrap: true, children: [
+      pillBtn("اختبار السيرة", "set_review_sub", mkMap(["sub", "quiz"]), sub == "quiz", pal),
+      pillBtn("المحفوظات ({toAr(bms.length)})", "set_review_sub", mkMap(["sub", "bookmarks"]), sub == "bookmarks", pal),
+      pillBtn("المظهر والودجت", "set_review_sub", mkMap(["sub", "settings"]), sub == "settings", pal)
+    ])
+  )
+
+  if sub == "quiz":
+    qs = getQuiz()
+    qIdx = s["quizIdx"] as int
+    qScore = s["quizScore"] as int
+    qPicked = s["quizPicked"] as int
+    qDone = s["quizDone"] == true
+    bestSc = s["bestScore"] as int
+
+    if qDone or qIdx >= qs.length:
+      pct = if qs.length > 0: ((qScore * 100) / qs.length).round() else: 0
+      cards.add(
+        ui.box(
+          bg: "{pal['surface']}",
+          borderColor: "{pal['gold']}",
+          borderWidth: 1.2,
+          radius: 18,
+          padding: 20,
+          child: ui.column(gap: 12, crossAlign: "center", children: [
+            ui.icon("emoji_events", size: 42, color: "{pal['gold']}"),
+            ui.text("أتممت اختبار السيرة النبوية!", size: 18, weight: "bold", color: "{pal['text']}"),
+            ui.text("نتيجتك: {toAr(qScore)} من {toAr(qs.length)} ({toAr(pct)}٪)", size: 15, weight: "bold", color: "{pal['accent']}"),
+            ui.text("أعلى نتيجة سابقة: {toAr(bestSc)} من {toAr(qs.length)}", size: 12.5, color: "{pal['sub']}"),
+            pillBtn("إعادة الاختبار", "restart_quiz", mkMap([]), true, pal, "refresh")
+          ])
+        )
+      )
+    else:
+      qObj = qs[qIdx] as Map
+      opts = qObj["options"] as List
+      ansIdx = qObj["ans"] as int
+      prog = (qIdx + 1) / qs.length
+
+      cards.add(
+        ui.box(
+          bg: "{pal['surface']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 1.0,
+          radius: 16,
+          padding: 14,
+          child: ui.column(gap: 8, crossAlign: "stretch", children: [
+            ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+              ui.text("السؤال {toAr(qIdx + 1)} من {toAr(qs.length)}", size: 12.5, weight: "bold", color: "{pal['sub']}"),
+              ui.text("النقاط: {toAr(qScore)} · الأعلى: {toAr(bestSc)}", size: 12.5, weight: "bold", color: "{pal['accent']}")
+            ]),
+            ui.progress(value: prog, color: "{pal['accent']}", bg: "{pal['surfaceAlt']}", height: 6)
+          ])
+        )
+      )
+
+      var optWidgets = []
+      var oi = 0
+      while oi < opts.length:
+        optText = "{opts[oi]}"
+        var obg = "{pal['surfaceAlt']}"
+        var obd = "{pal['border']}"
+        var ofg = "{pal['text']}"
+        if qPicked >= 0:
+          if oi == ansIdx:
+            obg = "{pal['accentSoft']}"
+            obd = "{pal['accent']}"
+            ofg = "{pal['accent']}"
+          else if oi == qPicked:
+            obg = "{pal['dangerSoft']}"
+            obd = "{pal['danger']}"
+            ofg = "{pal['danger']}"
+
+        optWidgets.add(
+          ui.box(
+            bg: obg,
+            borderColor: obd,
+            borderWidth: 1.1,
+            radius: 13,
+            px: 13,
+            py: 12,
+            onTap: "pick_quiz_option",
+            payload: mkMap(["idx", oi]),
+            child: ui.text(optText, size: 14, weight: "bold", color: ofg)
+          )
+        )
+        oi += 1
+
+      cards.add(
+        ui.box(
+          bg: "{pal['surface']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 1.0,
+          radius: 18,
+          padding: 16,
+          child: ui.column(gap: 12, crossAlign: "stretch", children: [
+            ui.text("{qObj['q']}", size: 16.5, weight: "bold", color: "{pal['text']}"),
+            ui.column(gap: 8, crossAlign: "stretch", children: optWidgets)
+          ])
+        )
+      )
+
+      if qPicked >= 0:
+        isRight = qPicked == ansIdx
+        cards.add(
+          ui.box(
+            bg: if isRight: "{pal['accentSoft']}" else: "{pal['goldSoft']}",
+            borderColor: if isRight: "{pal['accent']}" else: "{pal['gold']}",
+            borderWidth: 1.0,
+            radius: 16,
+            padding: 14,
+            child: ui.column(gap: 10, crossAlign: "stretch", children: [
+              ui.text(if isRight: "إجابة صحيحة ✓" else: "المعلومة الصحيحة:", size: 13.5, weight: "bold", color: if isRight: "{pal['accent']}" else: "{pal['gold']}"),
+              ui.text("{qObj['exp']}", size: 13.5, color: "{pal['text']}"),
+              ui.row(mainSize: "max", align: "end", children: [
+                pillBtn(if qIdx + 1 < qs.length: "السؤال التالي" else: "عرض النتيجة", "next_quiz_question", mkMap([]), true, pal)
+              ])
+            ])
+          )
+        )
+
+  else if sub == "bookmarks":
+    if bms.isEmpty:
+      cards.add(
+        ui.box(
+          bg: "{pal['surface']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 1.0,
+          radius: 16,
+          padding: 24,
+          child: ui.column(gap: 8, crossAlign: "center", children: [
+            ui.icon("bookmark_border", size: 36, color: "{pal['sub']}"),
+            ui.text("لا توجد محفوظات بعد", size: 15, weight: "bold", color: "{pal['text']}"),
+            ui.text("احفظ أي محطة أو غزوة للرجوع إليها سريعاً من هنا.", size: 12.5, color: "{pal['sub']}")
+          ])
+        )
+      )
+    else:
+      for k0 in bms:
+        key = "{k0}"
+        if key.startsWith("ev:"):
+          eid = key.substring(3)
+          epos = findEventIndex(eid)
+          if epos >= 0:
+            ev = getEvents()[epos] as Map
+            cards.add(
+              ui.box(
+                bg: "{pal['surface']}",
+                borderColor: "{pal['border']}",
+                borderWidth: 1.0,
+                radius: 14,
+                padding: 13,
+                onTap: "jump_event",
+                payload: mkMap(["id", eid]),
+                child: ui.row(mainSize: "max", align: "between", gap: 8, children: [
+                  ui.expanded(
+                    child: ui.column(gap: 3, crossAlign: "start", children: [
+                      ui.text("{ev['title']}", size: 14.5, weight: "bold", color: "{pal['text']}", maxLines: 1),
+                      ui.text("محطة زمنية · {toAr(ev['hijri'])}", size: 12, color: "{pal['sub']}")
+                    ])
+                  ),
+                  ui.box(
+                    bg: "{pal['surfaceAlt']}",
+                    radius: 10,
+                    padding: 7,
+                    onTap: "toggle_bookmark",
+                    payload: mkMap(["key", key]),
+                    child: ui.icon("delete_outline", size: 18, color: "{pal['danger']}")
+                  )
+                ])
+              )
+            )
+        else if key.startsWith("bt:"):
+          bid = key.substring(3)
+          bpos = findBattleIndex(bid)
+          if bpos >= 0:
+            bt = getBattles()[bpos] as Map
+            cards.add(
+              ui.box(
+                bg: "{pal['surface']}",
+                borderColor: "{pal['border']}",
+                borderWidth: 1.0,
+                radius: 14,
+                padding: 13,
+                onTap: "jump_battle",
+                payload: mkMap(["id", bid]),
+                child: ui.row(mainSize: "max", align: "between", gap: 8, children: [
+                  ui.expanded(
+                    child: ui.column(gap: 3, crossAlign: "start", children: [
+                      ui.text("{bt['title']}", size: 14.5, weight: "bold", color: "{pal['text']}", maxLines: 1),
+                      ui.text("غزوة · {toAr(bt['hijri'])}", size: 12, color: "{pal['sub']}")
+                    ])
+                  ),
+                  ui.box(
+                    bg: "{pal['surfaceAlt']}",
+                    radius: 10,
+                    padding: 7,
+                    onTap: "toggle_bookmark",
+                    payload: mkMap(["key", key]),
+                    child: ui.icon("delete_outline", size: 18, color: "{pal['danger']}")
+                  )
+                ])
+              )
+            )
+
+  else:
+    # Appearance & Home Widget
+    curTheme = "{s['theme']}"
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}",
+        borderColor: "{pal['border']}",
+        borderWidth: 1.0,
+        radius: 16,
+        padding: 15,
+        child: ui.column(gap: 10, crossAlign: "stretch", children: [
+          sectionLabel("سمة القراءة", pal),
+          ui.row(gap: 8, wrap: true, children: [
+            pillBtn("ورق دافئ", "set_theme", mkMap(["theme", "parchment"]), curTheme == "parchment", pal),
+            pillBtn("نهاري", "set_theme", mkMap(["theme", "light"]), curTheme == "light", pal),
+            pillBtn("ليلي", "set_theme", mkMap(["theme", "dark"]), curTheme == "dark", pal)
+          ])
+        ])
+      )
+    )
+
+    todayEv = getTodayEvent()
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}",
+        borderColor: "{pal['border']}",
+        borderWidth: 1.0,
+        radius: 16,
+        padding: 15,
+        child: ui.column(gap: 10, crossAlign: "stretch", children: [
+          sectionLabel("ودجت الشاشة الرئيسية", pal),
+          ui.text("يعرض يومياً محطة متجددة من السيرة النبوية على شاشة جهازك.", size: 13, color: "{pal['sub']}"),
+          ui.box(
+            bg: "#0F2B23",
+            radius: 14,
+            padding: 13,
+            child: ui.column(gap: 5, crossAlign: "stretch", children: [
+              ui.row(gap: 6, mainSize: "max", align: "between", children: [
+                ui.expanded(child: ui.text("محطة من السيرة النبوية", size: 11.5, weight: "bold", color: "#F2C96B", maxLines: 1)),
+                ui.text(toAr("{todayEv['hijri']}"), size: 11.5, weight: "bold", color: "#7CE0B9")
+              ]),
+              ui.text("{todayEv['title']}", size: 14, weight: "bold", color: "#FFFFFF"),
+              ui.text("{todayEv['summary']}", size: 12, color: "#D5EAE2", maxLines: 2)
+            ])
+          ),
+          ui.row(mainSize: "max", align: "start", children: [
+            pillBtn("تثبيت الودجت", "pin_home_widget", mkMap([]), true, pal, "widgets")
+          ])
+        ])
+      )
+    )
+
+  return ui.box(
+    padding: 14,
+    child: ui.column(gap: 12, crossAlign: "stretch", children: cards)
+  )
+
+# =============================================================================
+# 9. BIOGRAPHY DIALOG & HOME WIDGET
+# =============================================================================
+buildBioDialog(s: Map, pal: Map) -> Map?:
+  bid = "{s['bioDialogId']}".trim()
+  if bid.isEmpty:
+    return null
+  treeMode = "{s['treeMode']}"
+  var p = findPersonById(treeMode, bid)
+  if p == null:
+    otherMode = if treeMode == "lineage": "companions" else: "lineage"
+    p = findPersonById(otherMode, bid)
+  if p == null:
+    return null
+  pm = p as Map
+  return ui.dialog(
+    key: "seerah_bio_dlg",
+    title: "{pm['title']}",
+    subtitle: "{pm['relation']} · {toAr(pm['badge'])}",
+    onDismiss: "close_bio_dialog",
+    content: ui.column(gap: 10, crossAlign: "stretch", children: [
+      ui.text("{pm['bio']}", size: 14, color: "{pal['text']}"),
+      ui.box(
+        bg: "{pal['goldSoft']}",
+        borderColor: "{pal['gold']}",
+        borderWidth: 0.9,
+        radius: 12,
+        padding: 11,
+        child: ui.column(gap: 4, crossAlign: "stretch", children: [
+          ui.text("من المناقب والفضائل", size: 12, weight: "bold", color: "{pal['gold']}"),
+          ui.text("{pm['virtues']}", size: 13, color: "{pal['text']}")
+        ])
+      )
+    ]),
+    actions: [
+      pillBtn("إغلاق", "close_bio_dialog", mkMap([]), true, pal)
+    ]
+  )
+
+getTodayEvent() -> Map:
+  evs = getEvents()
+  if evs.isEmpty:
+    return mkMap(["title", "السيرة النبوية", "hijri", "1 هـ", "summary", "التسلسل الزمني الموثق للسيرة النبوية."])
+  dayNum = (rt.nowMs() / 86400000).floor()
+  idx = dayNum % evs.length
+  return evs[idx] as Map
+
+renderHomeWidget(state: Map, config: Map) async -> Future<Map>:
+  ev = getTodayEvent()
+  hijriAr = toAr("{ev['hijri']}")
+  gregAr = toAr("{ev['gregorian']}")
+  return ui.box(
+    bg: "#0F2B23",
+    radius: 18,
+    padding: 13,
+    child: ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.row(gap: 6, mainSize: "max", align: "between", children: [
+        ui.expanded(child: ui.text("محطة من السيرة النبوية", size: 12, weight: "bold", color: "#F2C96B", maxLines: 1)),
+        ui.text("{hijriAr} · {gregAr}", size: 11, weight: "bold", color: "#7CE0B9")
+      ]),
+      ui.text("{ev['title']}", size: 14.5, weight: "bold", color: "#FFFFFF", maxLines: 2),
+      ui.text("{ev['summary']}", size: 12, color: "#D6ECE4", maxLines: 2)
+    ])
+  )
+
+# =============================================================================
+# 10. MAIN RENDER ENTRYPOINT
+# =============================================================================
+render(state: Map) -> Map:
+  s = hydrateState(state)
+  pal = getPalette("{s['theme']}")
+  tab = s["tab"] as int
+  openEv = "{s['openEventId']}".trim()
+  openBt = "{s['openBattleId']}".trim()
+  bioId = "{s['bioDialogId']}".trim()
+
+  var screenBody: Map = ui.box(child: ui.text(""))
+  var routeKey = "tab_{tab}"
+  var allowScroll = true
+
+  if tab == 0:
+    if openEv.isNotEmpty:
+      screenBody = buildEventDetail(s, pal)
+      routeKey = "ev_{openEv}"
+    else:
+      screenBody = buildTimelineList(s, pal)
+  else if tab == 1:
+    if openBt.isNotEmpty:
+      screenBody = buildBattleDetail(s, pal)
+      routeKey = "bt_{openBt}"
+    else:
+      screenBody = buildBattlesList(s, pal)
+  else if tab == 2:
+    screenBody = buildTreeTab(s, pal)
+    allowScroll = false
+    routeKey = "tree_{s['treeMode']}"
+  else:
+    screenBody = buildReviewTab(s, pal)
+    routeKey = "review_{s['reviewSub']}"
+
+  canPopNow = bioId.isEmpty and openEv.isEmpty and openBt.isEmpty and tab == 0
+
+  bottomBar = ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['border']}",
+    borderWidth: 0.9,
+    px: 4,
+    py: 6,
+    child: ui.row(gap: 4, mainSize: "max", children: [
+      ui.expanded(child: navTabItem("الخط الزمني", "timeline", 0, tab == 0, pal)),
+      ui.expanded(child: navTabItem("الغزوات", "shield", 1, tab == 1, pal)),
+      ui.expanded(child: navTabItem("الشجرة", "account_tree", 2, tab == 2, pal)),
+      ui.expanded(child: navTabItem("المراجعة", "quiz", 3, tab == 3, pal))
+    ])
+  )
+
+  return ui.page(
+    title: "السيرة النبوية",
+    rtl: true,
+    theme: "{pal['uiTheme']}",
+    bg: "{pal['bg']}",
+    accentColor: "{pal['accent']}",
+    scroll: allowScroll,
+    canPop: canPopNow,
+    onBack: "handle_back",
+    dialog: buildBioDialog(s, pal),
+    bottomBar: bottomBar,
+    body: if allowScroll: ui.transition(routeKey: routeKey, type: "fadeThrough", durationMs: 220, child: screenBody) else: screenBody
+  )
+
+navTabItem(lbl: String, ico: String, idx: int, active: bool, pal: Map) -> Map:
+  col = if active: "{pal['accent']}" else: "{pal['sub']}"
+  bgCol = if active: "{pal['accentSoft']}" else: "#00000000"
+  return ui.box(
+    bg: bgCol,
+    radius: 12,
+    px: 4,
+    py: 6,
+    onTap: "set_tab",
+    payload: mkMap(["index", idx]),
+    child: ui.column(gap: 3, crossAlign: "center", children: [
+      ui.icon(ico, size: 20, color: col),
+      ui.text(lbl, size: 10.5, weight: if active: "bold" else: "normal", color: col, maxLines: 1)
+    ])
+  )
+
+# =============================================================================
+# 11. ACTION HANDLER
+# =============================================================================
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  s["toast"] = ""
+
+  if action == "clear_toast":
+    return s
+
+  if action == "handle_back":
+    if "{s['bioDialogId']}".isNotEmpty:
+      s["bioDialogId"] = ""
+      return s
+    if "{s['openEventId']}".isNotEmpty:
+      s["openEventId"] = ""
+      return s
+    if "{s['openBattleId']}".isNotEmpty:
+      s["openBattleId"] = ""
+      return s
+    if (s["tab"] as int) != 0:
+      s["tab"] = 0
+      return s
+    return s
+
+  if action == "set_tab":
+    idx = (payload["index"] ?? 0) as int
+    s["tab"] = idx
+    await rt.haptic("selection")
+    return s
+
+  if action == "set_era_filter":
+    s["eraFilter"] = "{payload['value'] ?? 'all'}"
+    return s
+
+  if action == "set_search":
+    s["search"] = "{payload['value'] ?? ''}"
+    return s
+
+  if action == "clear_search":
+    s["search"] = ""
+    return s
+
+  if action == "reset_timeline_filters":
+    s["eraFilter"] = "all"
+    s["search"] = ""
+    return s
+
+  if action == "open_event":
+    s["openEventId"] = "{payload['id'] ?? ''}"
+    await rt.haptic("selection")
+    return s
+
+  if action == "close_event":
+    s["openEventId"] = ""
+    return s
+
+  if action == "jump_event":
+    s["tab"] = 0
+    s["openEventId"] = "{payload['id'] ?? ''}"
+    return s
+
+  if action == "set_battle_filter":
+    s["battleFilter"] = "{payload['kind'] ?? 'all'}"
+    return s
+
+  if action == "open_battle":
+    s["openBattleId"] = "{payload['id'] ?? ''}"
+    await rt.haptic("selection")
+    return s
+
+  if action == "close_battle":
+    s["openBattleId"] = ""
+    return s
+
+  if action == "jump_battle":
+    s["tab"] = 1
+    s["openBattleId"] = "{payload['id'] ?? ''}"
+    return s
+
+  if action == "toggle_bookmark":
+    key = "{payload['key'] ?? ''}"
+    if key.isNotEmpty:
+      added = toggleBookmarkKey(s, key)
+      s["toast"] = if added: "تمت الإضافة إلى المحفوظات ✓" else: "تمت الإزالة من المحفوظات"
+      await rt.haptic("light")
+    return s
+
+  if action == "copy_event":
+    pos = findEventIndex("{payload['id'] ?? ''}")
+    if pos >= 0:
+      ev = getEvents()[pos] as Map
+      txt = "{ev['title']} ({ev['hijri']} / {ev['gregorian']})\nالموقع: {ev['location']}\n\n{ev['story']}"
+      await rt.clipboardWrite(txt)
+      s["toast"] = "تم نسخ تفاصيل المحطة ✓"
+    return s
+
+  if action == "share_event_card":
+    pos = findEventIndex("{payload['id'] ?? ''}")
+    if pos >= 0:
+      ev = getEvents()[pos] as Map
+      hijriAr = toAr("{ev['hijri']}")
+      gregAr = toAr("{ev['gregorian']}")
+      await rt.shareImageCard(mkMap([
+        "title", "{ev['title']}",
+        "subtitle", "{hijriAr} · {gregAr} · {ev['location']}",
+        "body", "{ev['story']}",
+        "footer", "موسوعة السيرة النبوية والتسلسل الزمني · قدس",
+        "accent", "#1B6B4F"
+      ]))
+      s["toast"] = "تم تجهيز بطاقة المشاركة ✓"
+    return s
+
+  if action == "copy_battle":
+    pos = findBattleIndex("{payload['id'] ?? ''}")
+    if pos >= 0:
+      b = getBattles()[pos] as Map
+      txt = "{b['title']} ({b['hijri']} / {b['gregorian']})\nالموقع: {b['location']}\n\n{b['story']}\nالنتيجة: {b['outcome']}"
+      await rt.clipboardWrite(txt)
+      s["toast"] = "تم نسخ تفاصيل الغزوة ✓"
+    return s
+
+  if action == "share_battle_card":
+    pos = findBattleIndex("{payload['id'] ?? ''}")
+    if pos >= 0:
+      b = getBattles()[pos] as Map
+      hijriAr = toAr("{b['hijri']}")
+      gregAr = toAr("{b['gregorian']}")
+      await rt.shareImageCard(mkMap([
+        "title", "{b['title']}",
+        "subtitle", "{hijriAr} · {gregAr} · {b['location']}",
+        "body", "{b['story']}\n\nالنتيجة: {b['outcome']}",
+        "footer", "الغزوات والفتوح · السيرة النبوية · قدس",
+        "accent", "#8B3A2B"
+      ]))
+      s["toast"] = "تم تجهيز بطاقة الغزوة ✓"
+    return s
+
+  if action == "set_tree_mode":
+    m = "{payload['mode'] ?? 'lineage'}"
+    s["treeMode"] = m
+    s["treeSelectedId"] = if m == "companions": "c_root" else: "p_root"
+    s["treeFocusNonce"] = (s["treeFocusNonce"] as int) + 1
+    return s
+
+  if action == "toggle_tree_dir":
+    s["treeDir"] = if "{s['treeDir']}" == "vertical": "horizontal" else: "vertical"
+    s["treeFocusNonce"] = (s["treeFocusNonce"] as int) + 1
+    return s
+
+  if action == "expand_all_tree":
+    expMap = mkMap([])
+    oldExp = s["treeExpanded"] as Map
+    for k in oldExp.keys:
+      expMap[k] = oldExp[k]
+    nodes = getTreeNodesRaw("{s['treeMode']}")
+    for n0 in nodes:
+      n = n0 as Map
+      expMap["{n['id']}"] = true
+    s["treeExpanded"] = expMap
+    s["treeFocusNonce"] = (s["treeFocusNonce"] as int) + 1
+    return s
+
+  if action == "tree_node_tap":
+    nid = "{payload['id'] ?? ''}"
+    if nid.isNotEmpty:
+      s["treeSelectedId"] = nid
+      nodes = getTreeNodesRaw("{s['treeMode']}")
+      chCount = countDirectChildren(nodes, nid)
+      if chCount > 0:
+        expMap = mkMap([])
+        oldExp = s["treeExpanded"] as Map
+        for k in oldExp.keys:
+          expMap[k] = oldExp[k]
+        expMap[nid] = not (oldExp[nid] == true)
+        s["treeExpanded"] = expMap
+      else:
+        s["bioDialogId"] = nid
+      s["treeFocusNonce"] = (s["treeFocusNonce"] as int) + 1
+      await rt.haptic("selection")
+    return s
+
+  if action == "tree_node_expand":
+    nid = "{payload['id'] ?? ''}"
+    if nid.isNotEmpty:
+      s["treeSelectedId"] = nid
+      expMap = mkMap([])
+      oldExp = s["treeExpanded"] as Map
+      for k in oldExp.keys:
+        expMap[k] = oldExp[k]
+      expMap[nid] = not (oldExp[nid] == true)
+      s["treeExpanded"] = expMap
+      s["treeFocusNonce"] = (s["treeFocusNonce"] as int) + 1
+    return s
+
+  if action == "open_bio_dialog":
+    s["bioDialogId"] = "{payload['id'] ?? ''}"
+    return s
+
+  if action == "close_bio_dialog":
+    s["bioDialogId"] = ""
+    return s
+
+  if action == "set_review_sub":
+    s["reviewSub"] = "{payload['sub'] ?? 'quiz'}"
+    return s
+
+  if action == "pick_quiz_option":
+    if (s["quizPicked"] as int) >= 0:
+      return s
+    picked = (payload["idx"] ?? -1) as int
+    qs = getQuiz()
+    qIdx = s["quizIdx"] as int
+    if qIdx < qs.length and picked >= 0:
+      qObj = qs[qIdx] as Map
+      ansIdx = qObj["ans"] as int
+      s["quizPicked"] = picked
+      if picked == ansIdx:
+        newScore = (s["quizScore"] as int) + 1
+        s["quizScore"] = newScore
+        if newScore > (s["bestScore"] as int):
+          s["bestScore"] = newScore
+          persistPrefs(s)
+        await rt.haptic("light")
+      else:
+        await rt.haptic("medium")
+    return s
+
+  if action == "next_quiz_question":
+    qs = getQuiz()
+    nxt = (s["quizIdx"] as int) + 1
+    s["quizPicked"] = -1
+    if nxt >= qs.length:
+      s["quizDone"] = true
+    else:
+      s["quizIdx"] = nxt
+    return s
+
+  if action == "restart_quiz":
+    s["quizIdx"] = 0
+    s["quizScore"] = 0
+    s["quizPicked"] = -1
+    s["quizDone"] = false
+    return s
+
+  if action == "set_theme":
+    s["theme"] = "{payload['theme'] ?? 'parchment'}"
+    persistPrefs(s)
+    return s
+
+  if action == "cycle_theme":
+    cur = "{s['theme']}"
+    if cur == "parchment":
+      s["theme"] = "light"
+    else if cur == "light":
+      s["theme"] = "dark"
+    else:
+      s["theme"] = "parchment"
+    persistPrefs(s)
+    return s
+
+  if action == "pin_home_widget":
+    await rt.pinHomeWidget(mkMap(["title", "محطة من السيرة النبوية"]))
+    s["toast"] = "تم إرسال طلب تثبيت الودجت ✓"
+    return s
+
+  return s

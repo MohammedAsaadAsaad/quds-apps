@@ -1,0 +1,16 @@
+{
+  "id": "org.quds.seerah",
+  "name": "Quds Seerah · Prophetic Timeline",
+  "nameAr": "السيرة النبوية والتسلسل الزمني",
+  "version": "1.0.0",
+  "description": "Calm, structured Prophetic Biography & Chronological Timeline (36 verified milestones from 53 BH to 11 AH, 12 major Ghazawat & expeditions, interactive Prophetic lineage & companions graphBoard trees with biographies, 15-question Seerah quiz, bookmarks, PNG share cards, 3 reading themes & Home Screen Widget).",
+  "descriptionAr": "موسوعة السيرة النبوية والتسلسل الزمني — ٣٦ محطة موثّقة من عام الفيل إلى حجة الوداع، ١٢ غزوة وفتح، شجرة تفاعلية للنسب الشريف وآل البيت والصحابة مع التراجم، اختبار تفاعلي ومحفوظات وبطاقات مشاركة وودجت للشاشة الرئيسية.",
+  "author": "Quds Runtime Studio",
+  "category": "islamic",
+  "accentColor": "#1B6B4F",
+  "entryPoint": "main.quds",
+  "supportedPlatforms": ["android", "linux", "windows", "macos"],
+  "tags": ["seerah", "islamic", "timeline", "history", "arabic"],
+  "requiredCapabilities": ["storage"],
+  "optionalCapabilities": ["clipboard.write"]
+}
