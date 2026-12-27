@@ -1,0 +1,1203 @@
+# الجدول الدوري ومختبر الكيمياء — Quds Chem Lab v1.0.0
+# ١١٨ عنصراً (IUPAC) + نموذج بور الذري (ui.canvas) + محلل الصيغ والكتلة المولية + مقياس pH + تفاعلات + اختبار + ودجت
+use quds:ui as ui
+use quds:assets as assets
+use quds:storage as storage
+use quds:runtime as rt
+use quds:math as qmath
+
+var _chemCache: Map? = null
+var _symMapCache: Map? = null
+
+# =============================================================================
+# 1. HELPERS & DATA
+# =============================================================================
+mkMap(pairs: List) -> Map:
+  var m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    k = "{pairs[i]}"
+    m[k] = pairs[i + 1]
+    i += 2
+  return m
+
+toAr(val: Object?) -> String:
+  s = "{val ?? ''}"
+  return s.replaceAll("0", "٠").replaceAll("1", "١").replaceAll("2", "٢").replaceAll("3", "٣").replaceAll("4", "٤").replaceAll("5", "٥").replaceAll("6", "٦").replaceAll("7", "٧").replaceAll("8", "٨").replaceAll("9", "٩")
+
+fmtFixed(v: double, decs: int) -> String:
+  var scale = 1.0
+  var k = 0
+  while k < decs:
+    scale = scale * 10.0
+    k += 1
+  n = (v * scale).round()
+  sInt = scale.round()
+  w = (n / sInt).floor()
+  rem = n % sInt
+  if decs == 0:
+    return "{w}"
+  var rStr = "{rem}"
+  while rStr.length < decs:
+    rStr = "0{rStr}"
+  return "{w}.{rStr}"
+
+parseDouble(raw: Object?) -> double:
+  var s = "{raw ?? ''}".trim()
+  s = s.replaceAll("٠", "0").replaceAll("١", "1").replaceAll("٢", "2").replaceAll("٣", "3").replaceAll("٤", "4").replaceAll("٥", "5").replaceAll("٦", "6").replaceAll("٧", "7").replaceAll("٨", "8").replaceAll("٩", "9")
+  if s.isEmpty:
+    return 0.0
+  var intP = 0.0
+  var fracP = 0.0
+  var sc = 1.0
+  var dot = false
+  var i = 0
+  while i < s.length:
+    ch = s[i]
+    if ch == ".":
+      dot = true
+    else:
+      d = digitOf(ch)
+      if d >= 0:
+        if dot:
+          sc = sc * 10.0
+          fracP = fracP + (d / sc)
+        else:
+          intP = intP * 10.0 + d
+    i += 1
+  return intP + fracP
+
+digitOf(ch: String) -> int:
+  if ch == "0":
+    return 0
+  if ch == "1":
+    return 1
+  if ch == "2":
+    return 2
+  if ch == "3":
+    return 3
+  if ch == "4":
+    return 4
+  if ch == "5":
+    return 5
+  if ch == "6":
+    return 6
+  if ch == "7":
+    return 7
+  if ch == "8":
+    return 8
+  if ch == "9":
+    return 9
+  return -1
+
+isUpper(ch: String) -> bool:
+  return "ABCDEFGHIJKLMNOPQRSTUVWXYZ".contains(ch)
+
+isLower(ch: String) -> bool:
+  return "abcdefghijklmnopqrstuvwxyz".contains(ch)
+
+loadChemData() -> Map:
+  if _chemCache != null:
+    return _chemCache as Map
+  raw = assets.readJson("assets/chem_data.json")
+  if raw != null and raw is Map:
+    _chemCache = raw as Map
+    return _chemCache as Map
+  return mkMap(["elements", [], "reactions", [], "quiz", []])
+
+getElements() -> List:
+  d = loadChemData()
+  return d["elements"] as List
+
+getReactions() -> List:
+  d = loadChemData()
+  return d["reactions"] as List
+
+getQuiz() -> List:
+  d = loadChemData()
+  return d["quiz"] as List
+
+getSymMap() -> Map:
+  if _symMapCache != null:
+    return _symMapCache as Map
+  m = mkMap([])
+  for e0 in getElements():
+    e = e0 as Map
+    m["{e['sym']}"] = e
+  _symMapCache = m
+  return m
+
+findElementByZ(zVal: int) -> Map?:
+  for e0 in getElements():
+    e = e0 as Map
+    if (e["z"] as int) == zVal:
+      return e
+  return null
+
+catNameAr(cat: String) -> String:
+  if cat == "nonmetal":
+    return "لافلز"
+  if cat == "noble":
+    return "غاز نبيل"
+  if cat == "alkali":
+    return "فلز قلوي"
+  if cat == "alkaline":
+    return "فلز قلوي ترابي"
+  if cat == "metalloid":
+    return "شبه فلز"
+  if cat == "halogen":
+    return "هالوجين"
+  if cat == "transition":
+    return "فلز انتقالي"
+  if cat == "post":
+    return "فلز بعد انتقالي"
+  if cat == "lanthanide":
+    return "لانثانيد"
+  if cat == "actinide":
+    return "أكتينيد"
+  return "الكل"
+
+catColor(cat: String) -> String:
+  if cat == "nonmetal":
+    return "#148F77"
+  if cat == "noble":
+    return "#6C5CE7"
+  if cat == "alkali":
+    return "#D65A31"
+  if cat == "alkaline":
+    return "#C98A2B"
+  if cat == "metalloid":
+    return "#2E86AB"
+  if cat == "halogen":
+    return "#008B8B"
+  if cat == "transition":
+    return "#1D5E96"
+  if cat == "post":
+    return "#546E7A"
+  if cat == "lanthanide":
+    return "#9B59B6"
+  if cat == "actinide":
+    return "#A93226"
+  return "#1D5E96"
+
+# =============================================================================
+# 2. CHEMICAL FORMULA PARSER (SUPPORTS NESTED PARENTHESES!)
+# =============================================================================
+parseFormula(formulaRaw: String) -> Map:
+  f = formulaRaw.trim().replaceAll(" ", "")
+  if f.isEmpty:
+    return mkMap(["ok", false, "err", "أدخل صيغة كيميائية مثل H2SO4 أو Ca(OH)2"])
+  symMap = getSymMap()
+  # Stack of maps for nested parentheses
+  var stack = [mkMap([])]
+  var i = 0
+  while i < f.length:
+    ch = f[i]
+    if ch == "(" or ch == "[":
+      stack.add(mkMap([]))
+      i += 1
+    else if ch == ")" or ch == "]":
+      if stack.length <= 1:
+        return mkMap(["ok", false, "err", "قوس إغلاق غير متطابق في الصيغة"])
+      i += 1
+      var mult = 0
+      while i < f.length and digitOf(f[i]) >= 0:
+        mult = mult * 10 + digitOf(f[i])
+        i += 1
+      if mult == 0:
+        mult = 1
+      top = stack[stack.length - 1] as Map
+      stack.removeAt(stack.length - 1)
+      parent = stack[stack.length - 1] as Map
+      for k in top.keys:
+        prev = if parent[k] == null: 0 else: (parent[k] as int)
+        parent[k] = prev + (top[k] as int) * mult
+    else if isUpper(ch):
+      var sym = ch
+      i += 1
+      while i < f.length and isLower(f[i]):
+        sym = "{sym}{f[i]}"
+        i += 1
+      if symMap[sym] == null:
+        return mkMap(["ok", false, "err", "رمز كيميائي غير معروف: {sym}"])
+      var cnt = 0
+      while i < f.length and digitOf(f[i]) >= 0:
+        cnt = cnt * 10 + digitOf(f[i])
+        i += 1
+      if cnt == 0:
+        cnt = 1
+      cur = stack[stack.length - 1] as Map
+      prev = if cur[sym] == null: 0 else: (cur[sym] as int)
+      cur[sym] = prev + cnt
+    else:
+      return mkMap(["ok", false, "err", "رمز غير متوقع في الصيغة: {ch}"])
+
+  if stack.length != 1:
+    return mkMap(["ok", false, "err", "يوجد قوس مفتوح لم يُغلق"])
+
+  counts = stack[0] as Map
+  var totalMass = 0.0
+  var totalAtoms = 0
+  var parts = []
+  for sym in counts.keys:
+    cnt = counts[sym] as int
+    el = symMap[sym] as Map
+    m = (el["mass"] as num).toDouble()
+    subM = m * cnt
+    totalMass = totalMass + subM
+    totalAtoms += cnt
+    parts.add(mkMap(["sym", sym, "ar", "{el['ar']}", "count", cnt, "atomMass", m, "subMass", subM]))
+
+  if totalMass <= 0.0:
+    return mkMap(["ok", false, "err", "صيغة فارغة"])
+
+  var enriched = []
+  for p0 in parts:
+    p = p0 as Map
+    sm = p["subMass"] as double
+    p["pct"] = (sm / totalMass) * 100.0
+    enriched.add(p)
+
+  return mkMap(["ok", true, "formula", f, "mass", totalMass, "atoms", totalAtoms, "parts", enriched])
+
+# =============================================================================
+# 3. PALETTES & STATE
+# =============================================================================
+getPalette(themeMode: String) -> Map:
+  if themeMode == "dark":
+    return mkMap([
+      "uiTheme", "dark",
+      "bg", "#0A141E", "surface", "#112131", "surfaceAlt", "#172C40",
+      "border", "#24405A", "text", "#F0F5FA", "sub", "#95AFC7",
+      "accent", "#3AB8A8", "accentSoft", "#13353A",
+      "gold", "#E8B954", "goldSoft", "#2B2514",
+      "danger", "#E06C75", "dangerSoft", "#331A1D",
+      "canvasBg", "#071018"
+    ])
+  if themeMode == "parchment":
+    return mkMap([
+      "uiTheme", "light",
+      "bg", "#FAF7F0", "surface", "#FFFFFF", "surfaceAlt", "#F1ECE1",
+      "border", "#E2D9C7", "text", "#1A242D", "sub", "#616E78",
+      "accent", "#1D5E96", "accentSoft", "#E6F0F8",
+      "gold", "#B6832C", "goldSoft", "#FBF2DF",
+      "danger", "#C2414B", "dangerSoft", "#FCECEE",
+      "canvasBg", "#0D1B2A"
+    ])
+  return mkMap([
+    "uiTheme", "light",
+    "bg", "#F4F8FB", "surface", "#FFFFFF", "surfaceAlt", "#EAF1F6",
+    "border", "#D5E2EC", "text", "#132230", "sub", "#5A6E7F",
+    "accent", "#1D5E96", "accentSoft", "#E5F0F9",
+    "gold", "#B68229", "goldSoft", "#FDF6E6",
+    "danger", "#C2414B", "dangerSoft", "#FCECEE",
+    "canvasBg", "#0D1B2A"
+  ])
+
+hydrateState(raw: Map) -> Map:
+  s = mkMap([])
+  for k in raw.keys:
+    s[k] = raw[k]
+
+  if s["hydrated"] != true:
+    saved = storage.get("quds_chem_v1")
+    if saved != null and saved is Map:
+      p = saved as Map
+      s["theme"] = "{p['theme'] ?? 'light'}"
+      if p["bestScore"] != null:
+        s["bestScore"] = p["bestScore"]
+    s["hydrated"] = true
+
+  if s["tab"] == null:
+    s["tab"] = 0
+  if s["theme"] == null:
+    s["theme"] = "light"
+  if s["catFilter"] == null:
+    s["catFilter"] = "all"
+  if s["search"] == null:
+    s["search"] = ""
+  if s["openZ"] == null:
+    s["openZ"] = 0
+  if s["formula"] == null:
+    s["formula"] = "H2SO4"
+  if s["gramsStr"] == null:
+    s["gramsStr"] = "100"
+  if s["phVal"] == null:
+    s["phVal"] = 7.0
+  if s["quizIdx"] == null:
+    s["quizIdx"] = 0
+  if s["quizScore"] == null:
+    s["quizScore"] = 0
+  if s["quizPicked"] == null:
+    s["quizPicked"] = -1
+  if s["quizDone"] == null:
+    s["quizDone"] = false
+  if s["bestScore"] == null:
+    s["bestScore"] = 0
+  if s["toast"] == null:
+    s["toast"] = ""
+  return s
+
+persistPrefs(s: Map) -> void:
+  storage.set("quds_chem_v1", mkMap([
+    "theme", "{s['theme']}",
+    "bestScore", s["bestScore"]
+  ]))
+
+# =============================================================================
+# 4. UI PRIMITIVES & BOHR ATOM CANVAS
+# =============================================================================
+pillBtn(lbl: String, action: String, pay: Map, active: bool, pal: Map, iconName: String = "") -> Map:
+  bgCol = if active: "{pal['accent']}" else: "{pal['surfaceAlt']}"
+  fgCol = if active: "#FFFFFF" else: "{pal['text']}"
+  bdCol = if active: "{pal['accent']}" else: "{pal['border']}"
+  var items = []
+  if iconName.isNotEmpty:
+    items.add(ui.icon(iconName, size: 15, color: fgCol))
+  items.add(ui.text(lbl, size: 12, weight: "bold", color: fgCol, maxLines: 1))
+  return ui.box(
+    bg: bgCol, borderColor: bdCol, borderWidth: 1.0, radius: 20, px: 11, py: 7,
+    onTap: action, payload: pay,
+    child: ui.row(gap: 5, mainSize: "min", children: items)
+  )
+
+toastStrip(s: Map, pal: Map) -> Map?:
+  msg = "{s['toast']}".trim()
+  if msg.isEmpty:
+    return null
+  return ui.box(
+    bg: "{pal['accentSoft']}", borderColor: "{pal['accent']}", borderWidth: 0.9,
+    radius: 12, px: 12, py: 8, onTap: "clear_toast",
+    child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(child: ui.text(msg, size: 12, weight: "bold", color: "{pal['accent']}", maxLines: 2)),
+      ui.icon("close", size: 15, color: "{pal['accent']}")
+    ])
+  )
+
+buildBohrCanvas(el: Map, pal: Map) -> Map:
+  shells = el["shells"] as List
+  col = catColor("{el['cat']}")
+  var shapes = []
+  # Nucleus glow
+  shapes.add(mkMap([
+    "type", "circle", "x", 0.0, "y", 0.0, "r", 1.15,
+    "fill", col, "color", "#FFFFFF", "strokeWidth", 1.5, "glow", true, "glowRadius", 22.0
+  ]))
+  shapes.add(mkMap([
+    "type", "label", "x", 0.0, "y", 0.0, "text", "{el['sym']}",
+    "color", "#FFFFFF", "size", 14.0
+  ]))
+
+  maxR = 7.4
+  nShells = shells.length
+  stepR = if nShells > 0: (maxR - 2.0) / nShells else: 1.5
+  var si = 0
+  while si < nShells:
+    r = 2.0 + (si + 1) * stepR
+    eCount = shells[si] as int
+    shapes.add(mkMap([
+      "type", "circle", "x", 0.0, "y", 0.0, "r", r,
+      "color", "#4D7DA8", "strokeWidth", 1.1
+    ]))
+    # Draw orbiting electrons along shell circumference
+    var ei = 0
+    while ei < eCount:
+      ang = (2.0 * 3.1415926535 * ei) / eCount + (si * 0.45)
+      ex = r * qmath.cos(ang)
+      ey = r * qmath.sin(ang)
+      shapes.add(mkMap([
+        "type", "circle", "x", ex, "y", ey, "r", 0.28,
+        "fill", "#5CE1E6", "color", "#FFFFFF", "strokeWidth", 0.8, "glow", true, "glowRadius", 6.0
+      ]))
+      ei += 1
+    si += 1
+
+  return ui.canvas(
+    key: "bohr_{el['z']}",
+    height: 230,
+    bg: "{pal['canvasBg']}",
+    xMin: -9.5, xMax: 9.5, yMin: -8.5, yMax: 8.5,
+    showGrid: false,
+    showAxes: false,
+    interactive: false,
+    showControls: false,
+    lockAspect: true,
+    shapes: shapes
+  )
+
+# =============================================================================
+# 5. TAB 0 — 118-ELEMENT PERIODIC TABLE & ELEMENT DETAIL
+# =============================================================================
+buildElementsList(s: Map, pal: Map) -> Map:
+  catF = "{s['catFilter']}"
+  qRaw = "{s['search']}".trim()
+  qLow = qRaw.toLowerCase()
+  allEls = getElements()
+
+  var filtered = []
+  for e0 in allEls:
+    e = e0 as Map
+    if catF != "all" and "{e['cat']}" != catF:
+      continue
+    if qLow.isNotEmpty:
+      hay = "{e['ar']} {e['en']} {e['sym']} {e['z']}".toLowerCase()
+      if not hay.contains(qLow):
+        continue
+    filtered.add(e)
+
+  catOpts = [
+    mkMap(["value", "all", "label", "كل العناصر (١١٨)"]),
+    mkMap(["value", "nonmetal", "label", "اللافلزات"]),
+    mkMap(["value", "noble", "label", "الغازات النبيلة"]),
+    mkMap(["value", "alkali", "label", "الفلزات القلوية"]),
+    mkMap(["value", "alkaline", "label", "الفلزات القلوية الترابية"]),
+    mkMap(["value", "metalloid", "label", "أشباه الفلزات"]),
+    mkMap(["value", "halogen", "label", "الهالوجينات"]),
+    mkMap(["value", "transition", "label", "الفلزات الانتقالية"]),
+    mkMap(["value", "post", "label", "الفلزات بعد الانتقالية"]),
+    mkMap(["value", "lanthanide", "label", "اللانثانيدات"]),
+    mkMap(["value", "actinide", "label", "الأكتينيدات"])
+  ]
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.column(gap: 2, crossAlign: "start", children: [
+          ui.text("الجدول الدوري", size: 20, weight: "bold", color: "{pal['text']}", maxLines: 1),
+          ui.text("١١٨ عنصراً (IUPAC) · معروض {toAr(filtered.length)}", size: 12, color: "{pal['sub']}", maxLines: 1)
+        ])
+      ),
+      pillBtn("المظهر", "cycle_theme", mkMap([]), false, pal, "palette")
+    ])
+  )
+
+  cards.add(
+    ui.dropdown(
+      key: "chem_cat_dd",
+      title: "الفئة الكيميائية",
+      value: catF,
+      options: catOpts,
+      icon: "science",
+      bg: "{pal['surface']}",
+      menuColor: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      accentColor: "{pal['accent']}",
+      textColor: "{pal['text']}",
+      subColor: "{pal['sub']}",
+      radius: 14,
+      dense: true,
+      onChanged: "set_cat_filter"
+    )
+  )
+
+  cards.add(
+    ui.row(gap: 8, mainSize: "max", children: [
+      ui.expanded(
+        child: ui.textField(
+          key: "chem_search_in",
+          value: qRaw,
+          hint: "ابحث بالاسم أو الرمز (Fe, الحديد, 26)...",
+          prefixIcon: "search",
+          onChanged: "set_search"
+        )
+      ),
+      if qRaw.isNotEmpty:
+        ui.box(
+          bg: "{pal['surfaceAlt']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+          radius: 12, px: 10, py: 10, onTap: "clear_search",
+          child: ui.icon("close", size: 18, color: "{pal['sub']}")
+        )
+    ])
+  )
+
+  if filtered.isEmpty:
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+        radius: 16, padding: 20,
+        child: ui.column(gap: 8, crossAlign: "center", children: [
+          ui.text("لا توجد عناصر مطابقة للبحث", size: 14, weight: "bold", color: "{pal['text']}"),
+          pillBtn("عرض الكل", "reset_filters", mkMap([]), true, pal)
+        ])
+      )
+    )
+  else:
+    var shown = 0
+    for e0 in filtered:
+      if shown >= 45 and qLow.isEmpty and catF == "all":
+        break
+      e = e0 as Map
+      z = e["z"] as int
+      col = catColor("{e['cat']}")
+      massStr = fmtFixed((e["mass"] as num).toDouble(), 3)
+      cards.add(
+        ui.box(
+          bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+          radius: 15, padding: 12,
+          onTap: "open_element", payload: mkMap(["z", z]),
+          child: ui.row(gap: 11, mainSize: "max", align: "between", children: [
+            ui.box(
+              width: 52, height: 52, bg: col, radius: 13,
+              child: ui.column(gap: 1, mainAlign: "center", crossAlign: "center", children: [
+                ui.text("{z}", size: 10, weight: "bold", color: "#DCEEFB"),
+                ui.text("{e['sym']}", size: 18, weight: "bold", color: "#FFFFFF")
+              ])
+            ),
+            ui.expanded(
+              child: ui.column(gap: 2, crossAlign: "start", children: [
+                ui.text("{e['ar']} · {e['en']}", size: 14.5, weight: "bold", color: "{pal['text']}", maxLines: 1),
+                ui.text("{catNameAr(e['cat'])} · الكتلة {massStr}", size: 12, color: "{pal['sub']}", maxLines: 1)
+              ])
+            ),
+            ui.text("←", size: 14, weight: "bold", color: "{pal['accent']}")
+          ])
+        )
+      )
+      shown += 1
+
+    if filtered.length > shown:
+      cards.add(
+        ui.box(
+          bg: "{pal['accentSoft']}", radius: 13, padding: 11,
+          child: ui.text("يتم عرض أول ٤٥ عنصراً لتسريع التصفح — اختر فئة أو ابحث بالاسم/الرمز/العدد الذري للوصول لأي من الـ ١١٨ عنصراً فوراً.", size: 12, color: "{pal['accent']}")
+        )
+      )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+buildElementDetail(s: Map, pal: Map) -> Map:
+  zVal = s["openZ"] as int
+  elOpt = findElementByZ(zVal)
+  if elOpt == null:
+    return buildElementsList(s, pal)
+  el = elOpt as Map
+  col = catColor("{el['cat']}")
+  massStr = fmtFixed((el["mass"] as num).toDouble(), 4)
+  enegVal = (el["eneg"] as num).toDouble()
+  enegStr = if enegVal > 0.0: fmtFixed(enegVal, 2) else: "غير محددة"
+  shells = el["shells"] as List
+  var shTxt = ""
+  for sh in shells:
+    shTxt = if shTxt.isEmpty: toAr(sh) else: "{shTxt} ، {toAr(sh)}"
+
+  var body = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    body.add(tBanner as Map)
+
+  body.add(
+    ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+      pillBtn("رجوع", "close_element", mkMap([]), false, pal, "arrow_forward"),
+      pillBtn("مشاركة بطاقة", "share_element_card", mkMap(["z", zVal]), true, pal, "share")
+    ])
+  )
+
+  # Hero Header
+  body.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: col, borderWidth: 1.3,
+      radius: 18, padding: 16,
+      child: ui.row(gap: 14, mainSize: "max", children: [
+        ui.box(
+          width: 68, height: 68, bg: col, radius: 16,
+          child: ui.column(gap: 2, mainAlign: "center", crossAlign: "center", children: [
+            ui.text("{zVal}", size: 12, weight: "bold", color: "#E6F4FF"),
+            ui.text("{el['sym']}", size: 24, weight: "bold", color: "#FFFFFF")
+          ])
+        ),
+        ui.expanded(
+          child: ui.column(gap: 4, crossAlign: "start", children: [
+            ui.text("{el['ar']}", size: 20, weight: "bold", color: "{pal['text']}"),
+            ui.text("{el['en']} · {catNameAr(el['cat'])}", size: 13, color: "{pal['sub']}"),
+            ui.text("الكتلة الذرية: {massStr} u", size: 13, weight: "bold", color: "{pal['accent']}")
+          ])
+        )
+      ])
+    )
+  )
+
+  # Live Bohr Atomic Model Canvas
+  body.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 12,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text("نموذج بور للمدارات الإلكترونية ({shTxt})", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        buildBohrCanvas(el, pal)
+      ])
+    )
+  )
+
+  # Properties & Real-World Uses
+  body.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text("الخواص الفيزيائية والكيميائية", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        ui.row(gap: 7, wrap: true, children: [
+          ui.box(bg: "{pal['surfaceAlt']}", radius: 10, px: 10, py: 6, child: ui.text("الدورة: {toAr(el['period'])}", size: 12.5, weight: "bold", color: "{pal['text']}")),
+          ui.box(bg: "{pal['surfaceAlt']}", radius: 10, px: 10, py: 6, child: ui.text("المجموعة: {toAr(el['group'])}", size: 12.5, weight: "bold", color: "{pal['text']}")),
+          ui.box(bg: "{pal['surfaceAlt']}", radius: 10, px: 10, py: 6, child: ui.text("الحالة: {el['phase']}", size: 12.5, weight: "bold", color: "{pal['text']}")),
+          ui.box(bg: "{pal['surfaceAlt']}", radius: 10, px: 10, py: 6, child: ui.text("السالبية: {enegStr}", size: 12.5, weight: "bold", color: "{pal['text']}"))
+        ]),
+        ui.text("الاستخدامات والأهمية", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        ui.text("{el['use']}", size: 14, color: "{pal['text']}")
+      ])
+    )
+  )
+
+  # Prev / Next element navigation
+  var nav = []
+  if zVal > 1:
+    nav.add(pillBtn("العنصر السابق", "open_element", mkMap(["z", zVal - 1]), false, pal))
+  if zVal < 118:
+    nav.add(pillBtn("العنصر التالي", "open_element", mkMap(["z", zVal + 1]), true, pal))
+  body.add(ui.row(gap: 8, wrap: true, mainSize: "max", align: "between", children: nav))
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: body))
+
+# =============================================================================
+# 6. TAB 1 — MOLAR MASS & CHEMICAL FORMULA CALCULATOR
+# =============================================================================
+buildMolarTab(s: Map, pal: Map) -> Map:
+  formula = "{s['formula']}"
+  grams = parseDouble(s["gramsStr"])
+  parsed = parseFormula(formula)
+  ok = parsed["ok"] == true
+
+  presets = ["H2O", "H2SO4", "NaCl", "C6H12O6", "Ca(OH)2", "Fe2(SO4)3", "NaHCO3", "KMnO4"]
+  var pChips = []
+  for pr in presets:
+    pChips.add(pillBtn(pr, "set_formula", mkMap(["value", pr]), formula == pr, pal))
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("حاسبة الكتلة المولية", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("تحليل الصيغ والأقواس المتداخلة وتحويل الغرامات إلى مولات", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.textField(
+          key: "chem_formula_in",
+          label: "الصيغة الكيميائية (مثال: Ca(OH)2 أو Fe2(SO4)3)",
+          value: formula,
+          onChanged: "set_formula"
+        ),
+        ui.row(gap: 6, wrap: true, children: pChips),
+        ui.textField(
+          key: "chem_grams_in",
+          label: "كتلة العينة بالغرام (g) لحساب عدد المولات",
+          value: "{s['gramsStr']}",
+          keyboard: "number",
+          onChanged: "set_grams"
+        )
+      ])
+    )
+  )
+
+  if not ok:
+    cards.add(
+      ui.box(
+        bg: "{pal['dangerSoft']}", borderColor: "{pal['danger']}", borderWidth: 1.0,
+        radius: 15, padding: 14,
+        child: ui.text("{parsed['err']}", size: 13.5, weight: "bold", color: "{pal['danger']}")
+      )
+    )
+  else:
+    molarMass = parsed["mass"] as double
+    moles = if molarMass > 0.0: grams / molarMass else: 0.0
+    parts = parsed["parts"] as List
+
+    var pRows = []
+    for p0 in parts:
+      p = p0 as Map
+      pct = p["pct"] as double
+      pRows.add(
+        ui.box(
+          bg: "{pal['surfaceAlt']}", radius: 12, padding: 11,
+          child: ui.column(gap: 5, crossAlign: "stretch", children: [
+            ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+              ui.text("{p['ar']} ({p['sym']}) × {toAr(p['count'])}", size: 13.5, weight: "bold", color: "{pal['text']}"),
+              ui.text("{fmtFixed(p['subMass'] as double, 3)} g ({fmtFixed(pct, 1)}%)", size: 12.5, weight: "bold", color: "{pal['accent']}")
+            ]),
+            ui.progress(value: pct / 100.0, color: "{pal['accent']}", bg: "{pal['surface']}", height: 5)
+          ])
+        )
+      )
+
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['accent']}", borderWidth: 1.2,
+        radius: 18, padding: 15,
+        child: ui.column(gap: 10, crossAlign: "stretch", children: [
+          ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+            ui.text("الكتلة المولية لـ {parsed['formula']}", size: 14, weight: "bold", color: "{pal['sub']}"),
+            ui.text("{toAr(parsed['atoms'])} ذرات", size: 12, weight: "bold", color: "{pal['gold']}")
+          ]),
+          ui.text("{fmtFixed(molarMass, 3)} g/mol", size: 24, weight: "bold", color: "{pal['accent']}"),
+          ui.box(
+            bg: "{pal['accentSoft']}", radius: 12, padding: 11,
+            child: ui.text("عدد المولات في {fmtFixed(grams, 2)} g = {fmtFixed(moles, 4)} mol", size: 13.5, weight: "bold", color: "{pal['accent']}")
+          ),
+          ui.column(gap: 7, crossAlign: "stretch", children: pRows),
+          ui.row(gap: 7, wrap: true, children: [
+            pillBtn("مشاركة التحليل PNG", "share_formula_card", mkMap([]), true, pal, "share"),
+            pillBtn("نسخ", "copy_formula", mkMap([]), false, pal, "copy")
+          ])
+        ])
+      )
+    )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# 7. TAB 2 — INTERACTIVE pH SCALE & BALANCED REACTIONS
+# =============================================================================
+phInfo(ph: double) -> Map:
+  if ph < 3.0:
+    return mkMap(["cls", "حمض قوي", "col", "#D63031", "ex", "حمض المعدة، حمض البطاريات، عصير الليمون"])
+  if ph < 6.5:
+    return mkMap(["cls", "حمض ضعيف", "col", "#E67E22", "ex", "الخل، القهوة، ماء المطر، الحليب"])
+  if ph <= 7.5:
+    return mkMap(["cls", "متعادل", "col", "#1B8A5A", "ex", "الماء النقي (٧.٠)، دم الإنسان (٧.٤)"])
+  if ph < 11.0:
+    return mkMap(["cls", "قاعدة ضعيفة", "col", "#2E86AB", "ex", "مياه البحر، صودا الخبز، الصابون"])
+  return mkMap(["cls", "قاعدة قوية", "col", "#6C5CE7", "ex", "الأمونيا، المبيّضات، هيدروكسيد الصوديوم"])
+
+buildLabTab(s: Map, pal: Map) -> Map:
+  ph = (s["phVal"] as num).toDouble()
+  info = phInfo(ph)
+  poh = 14.0 - ph
+  rxns = getReactions()
+
+  var cards = []
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("المختبر والتفاعلات", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("مقياس pH التفاعلي وأشهر المعادلات الكيميائية الموزونة", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  # Interactive pH Explorer Card
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{info['col']}", borderWidth: 1.3,
+      radius: 18, padding: 15,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+          ui.text("مقياس الأس الهيدروجيني (pH)", size: 15, weight: "bold", color: "{pal['text']}"),
+          ui.box(
+            bg: "{info['col']}", radius: 10, px: 10, py: 4,
+            child: ui.text("pH {fmtFixed(ph, 1)} · {info['cls']}", size: 12, weight: "bold", color: "#FFFFFF")
+          )
+        ]),
+        ui.slider(
+          key: "ph_slider",
+          value: ph,
+          min: 0.0,
+          max: 14.0,
+          divisions: 28,
+          activeColor: "{info['col']}",
+          onChanged: "set_ph"
+        ),
+        ui.text("pOH = {fmtFixed(poh, 1)} · [H⁺] = 10⁻{fmtFixed(ph, 1)} M", size: 13, weight: "bold", color: "{pal['accent']}"),
+        ui.text("أمثلة حقيقية: {info['ex']}", size: 13, color: "{pal['sub']}")
+      ])
+    )
+  )
+
+  cards.add(ui.text("تفاعلات كيميائية موزونة ({toAr(rxns.length)})", size: 15, weight: "bold", color: "{pal['text']}"))
+
+  for r0 in rxns:
+    r = r0 as Map
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+        radius: 15, padding: 14,
+        child: ui.column(gap: 7, crossAlign: "stretch", children: [
+          ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+            ui.text("{r['title']}", size: 14.5, weight: "bold", color: "{pal['text']}"),
+            ui.box(
+              bg: "{pal['accentSoft']}", radius: 9, px: 8, py: 3,
+              child: ui.text("{r['kind']}", size: 11, weight: "bold", color: "{pal['accent']}")
+            )
+          ]),
+          ui.box(
+            bg: "{pal['surfaceAlt']}", radius: 11, padding: 10,
+            child: ui.text("{r['eq']}", size: 13.5, weight: "bold", color: "{pal['accent']}")
+          ),
+          ui.text("{r['desc']}", size: 12.5, color: "{pal['sub']}")
+        ])
+      )
+    )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# 8. TAB 3 — CHEMISTRY QUIZ, THEMES & HOME WIDGET
+# =============================================================================
+buildQuizTab(s: Map, pal: Map) -> Map:
+  qs = getQuiz()
+  qIdx = s["quizIdx"] as int
+  qScore = s["quizScore"] as int
+  qPicked = s["quizPicked"] as int
+  qDone = s["quizDone"] == true
+  bestSc = s["bestScore"] as int
+  curTheme = "{s['theme']}"
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("اختبار الكيمياء والإعدادات", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("اختبر معلوماتك في العناصر والتفاعلات · المظهر والودجت", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  if qDone or qIdx >= qs.length:
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['gold']}", borderWidth: 1.2,
+        radius: 18, padding: 20,
+        child: ui.column(gap: 10, crossAlign: "center", children: [
+          ui.icon("emoji_events", size: 40, color: "{pal['gold']}"),
+          ui.text("أنهيت اختبار الكيمياء!", size: 17, weight: "bold", color: "{pal['text']}"),
+          ui.text("نتيجتك: {toAr(qScore)} من {toAr(qs.length)} (الأعلى: {toAr(bestSc)})", size: 14, weight: "bold", color: "{pal['accent']}"),
+          pillBtn("إعادة الاختبار", "restart_quiz", mkMap([]), true, pal, "refresh")
+        ])
+      )
+    )
+  else:
+    qObj = qs[qIdx] as Map
+    opts = qObj["opts"] as List
+    ansIdx = qObj["ans"] as int
+    var optWidgets = []
+    var oi = 0
+    while oi < opts.length:
+      var obg = "{pal['surfaceAlt']}"
+      var obd = "{pal['border']}"
+      var ofg = "{pal['text']}"
+      if qPicked >= 0:
+        if oi == ansIdx:
+          obg = "{pal['accentSoft']}"
+          obd = "{pal['accent']}"
+          ofg = "{pal['accent']}"
+        else if oi == qPicked:
+          obg = "{pal['dangerSoft']}"
+          obd = "{pal['danger']}"
+          ofg = "{pal['danger']}"
+      optWidgets.add(
+        ui.box(
+          bg: obg, borderColor: obd, borderWidth: 1.1, radius: 13, px: 13, py: 11,
+          onTap: "pick_quiz", payload: mkMap(["idx", oi]),
+          child: ui.text("{opts[oi]}", size: 14, weight: "bold", color: ofg)
+        )
+      )
+      oi += 1
+
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+        radius: 18, padding: 15,
+        child: ui.column(gap: 11, crossAlign: "stretch", children: [
+          ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+            ui.text("السؤال {toAr(qIdx + 1)} من {toAr(qs.length)}", size: 12.5, weight: "bold", color: "{pal['sub']}"),
+            ui.text("النقاط: {toAr(qScore)} · الأعلى: {toAr(bestSc)}", size: 12.5, weight: "bold", color: "{pal['accent']}")
+          ]),
+          ui.progress(value: (qIdx + 1) / qs.length, color: "{pal['accent']}", bg: "{pal['surfaceAlt']}", height: 6),
+          ui.text("{qObj['q']}", size: 16, weight: "bold", color: "{pal['text']}"),
+          ui.column(gap: 8, crossAlign: "stretch", children: optWidgets)
+        ])
+      )
+    )
+
+    if qPicked >= 0:
+      isRight = qPicked == ansIdx
+      cards.add(
+        ui.box(
+          bg: if isRight: "{pal['accentSoft']}" else: "{pal['goldSoft']}",
+          borderColor: if isRight: "{pal['accent']}" else: "{pal['gold']}",
+          borderWidth: 1.0, radius: 15, padding: 14,
+          child: ui.column(gap: 9, crossAlign: "stretch", children: [
+            ui.text(if isRight: "إجابة صحيحة ✓" else: "الشرح العلمي:", size: 13.5, weight: "bold", color: if isRight: "{pal['accent']}" else: "{pal['gold']}"),
+            ui.text("{qObj['exp']}", size: 13.5, color: "{pal['text']}"),
+            ui.row(mainSize: "max", align: "end", children: [
+              pillBtn(if qIdx + 1 < qs.length: "التالي" else: "النتيجة", "next_quiz", mkMap([]), true, pal)
+            ])
+          ])
+        )
+      )
+
+  # Themes & Home Widget Card
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("سمة التطبيق وودجت عنصر اليوم", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("نهاري", "set_theme", mkMap(["theme", "light"]), curTheme == "light", pal),
+          pillBtn("ورق دافئ", "set_theme", mkMap(["theme", "parchment"]), curTheme == "parchment", pal),
+          pillBtn("ليلي", "set_theme", mkMap(["theme", "dark"]), curTheme == "dark", pal)
+        ]),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("تثبيت الودجت", "pin_home_widget", mkMap([]), true, pal, "widgets")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# 9. HOME WIDGET & MAIN RENDER
+# =============================================================================
+renderHomeWidget(state: Map, config: Map) async -> Future<Map>:
+  els = getElements()
+  var pick = mkMap(["z", 79, "sym", "Au", "ar", "الذهب", "en", "Gold", "mass", 196.97, "use", "فلز نفيس مقاوم للتأكسد."])
+  if els.isNotEmpty:
+    idx = ((rt.nowMs() / 86400000).floor()) % els.length
+    pick = els[idx] as Map
+  return ui.box(
+    bg: "#0D2438", radius: 18, padding: 13,
+    child: ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.row(gap: 6, mainSize: "max", align: "between", children: [
+        ui.expanded(child: ui.text("عنصر اليوم · الكيمياء", size: 12, weight: "bold", color: "#5CE1E6", maxLines: 1)),
+        ui.text("Z = {pick['z']} · {pick['sym']}", size: 11.5, weight: "bold", color: "#F2C96B")
+      ]),
+      ui.text("{pick['ar']} ({pick['en']})", size: 15, weight: "bold", color: "#FFFFFF", maxLines: 1),
+      ui.text("{pick['use']}", size: 12, color: "#D2E4F3", maxLines: 2)
+    ])
+  )
+
+navTabItem(lbl: String, ico: String, idx: int, active: bool, pal: Map) -> Map:
+  col = if active: "{pal['accent']}" else: "{pal['sub']}"
+  bgCol = if active: "{pal['accentSoft']}" else: "#00000000"
+  return ui.box(
+    bg: bgCol, radius: 12, px: 4, py: 6,
+    onTap: "set_tab", payload: mkMap(["index", idx]),
+    child: ui.column(gap: 3, crossAlign: "center", children: [
+      ui.icon(ico, size: 20, color: col),
+      ui.text(lbl, size: 10.5, weight: if active: "bold" else: "normal", color: col, maxLines: 1)
+    ])
+  )
+
+render(state: Map) -> Map:
+  s = hydrateState(state)
+  pal = getPalette("{s['theme']}")
+  tab = s["tab"] as int
+  openZ = s["openZ"] as int
+
+  var bodyNode: Map = ui.box(child: ui.text(""))
+  var routeKey = "tab_{tab}"
+  if tab == 0:
+    if openZ > 0:
+      bodyNode = buildElementDetail(s, pal)
+      routeKey = "el_{openZ}"
+    else:
+      bodyNode = buildElementsList(s, pal)
+  else if tab == 1:
+    bodyNode = buildMolarTab(s, pal)
+  else if tab == 2:
+    bodyNode = buildLabTab(s, pal)
+  else:
+    bodyNode = buildQuizTab(s, pal)
+
+  canPopNow = openZ == 0 and tab == 0
+
+  bottomBar = ui.box(
+    bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+    px: 4, py: 6,
+    child: ui.row(gap: 4, mainSize: "max", children: [
+      ui.expanded(child: navTabItem("العناصر", "grid_view", 0, tab == 0, pal)),
+      ui.expanded(child: navTabItem("المولية", "calculate", 1, tab == 1, pal)),
+      ui.expanded(child: navTabItem("المختبر", "science", 2, tab == 2, pal)),
+      ui.expanded(child: navTabItem("الاختبار", "quiz", 3, tab == 3, pal))
+    ])
+  )
+
+  return ui.page(
+    title: "الجدول الدوري ومختبر الكيمياء",
+    rtl: true,
+    theme: "{pal['uiTheme']}",
+    bg: "{pal['bg']}",
+    accentColor: "{pal['accent']}",
+    scroll: true,
+    canPop: canPopNow,
+    onBack: "handle_back",
+    bottomBar: bottomBar,
+    body: ui.transition(routeKey: routeKey, type: "fadeThrough", durationMs: 220, child: bodyNode)
+  )
+
+# =============================================================================
+# 10. ACTION HANDLER
+# =============================================================================
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  s["toast"] = ""
+
+  if action == "clear_toast":
+    return s
+
+  if action == "handle_back":
+    if (s["openZ"] as int) > 0:
+      s["openZ"] = 0
+      return s
+    if (s["tab"] as int) != 0:
+      s["tab"] = 0
+      return s
+    return s
+
+  if action == "set_tab":
+    s["tab"] = (payload["index"] ?? 0) as int
+    await rt.haptic("selection")
+    return s
+
+  if action == "set_cat_filter":
+    s["catFilter"] = "{payload['value'] ?? 'all'}"
+    return s
+
+  if action == "set_search":
+    s["search"] = "{payload['value'] ?? ''}"
+    return s
+
+  if action == "clear_search":
+    s["search"] = ""
+    return s
+
+  if action == "reset_filters":
+    s["catFilter"] = "all"
+    s["search"] = ""
+    return s
+
+  if action == "open_element":
+    s["openZ"] = (payload["z"] ?? 0) as int
+    await rt.haptic("selection")
+    return s
+
+  if action == "close_element":
+    s["openZ"] = 0
+    return s
+
+  if action == "share_element_card":
+    elOpt = findElementByZ((payload["z"] ?? 0) as int)
+    if elOpt != null:
+      el = elOpt as Map
+      await rt.shareImageCard(mkMap([
+        "title", "{el['ar']} ({el['sym']}) — Z = {el['z']}",
+        "subtitle", "{el['en']} · {catNameAr(el['cat'])} · {fmtFixed((el['mass'] as num).toDouble(), 3)} u",
+        "body", "{el['use']}",
+        "footer", "الجدول الدوري ومختبر الكيمياء · قدس",
+        "accent", catColor("{el['cat']}")
+      ]))
+      s["toast"] = "تم تجهيز بطاقة العنصر ✓"
+    return s
+
+  if action == "set_formula":
+    s["formula"] = "{payload['value'] ?? ''}"
+    return s
+
+  if action == "set_grams":
+    s["gramsStr"] = "{payload['value'] ?? ''}"
+    return s
+
+  if action == "copy_formula":
+    p = parseFormula("{s['formula']}")
+    if p["ok"] == true:
+      await rt.clipboardWrite("الصيغة: {p['formula']}\nالكتلة المولية: {fmtFixed(p['mass'] as double, 3)} g/mol")
+      s["toast"] = "تم نسخ التحليل المولي ✓"
+    return s
+
+  if action == "share_formula_card":
+    p = parseFormula("{s['formula']}")
+    if p["ok"] == true:
+      var bLines = "الكتلة المولية: {fmtFixed(p['mass'] as double, 3)} g/mol\n"
+      for pt0 in (p["parts"] as List):
+        pt = pt0 as Map
+        bLines = "{bLines}• {pt['ar']} ({pt['sym']}) × {pt['count']}: {fmtFixed(pt['pct'] as double, 1)}%\n"
+      await rt.shareImageCard(mkMap([
+        "title", "تحليل الصيغة: {p['formula']}",
+        "subtitle", "{fmtFixed(p['mass'] as double, 3)} g/mol",
+        "body", bLines,
+        "footer", "مختبر الكيمياء · قدس",
+        "accent", "#1D5E96"
+      ]))
+      s["toast"] = "تم تجهيز بطاقة الصيغة ✓"
+    return s
+
+  if action == "set_ph":
+    s["phVal"] = (payload["value"] ?? 7.0) as num
+    return s
+
+  if action == "pick_quiz":
+    if (s["quizPicked"] as int) >= 0:
+      return s
+    picked = (payload["idx"] ?? -1) as int
+    qs = getQuiz()
+    qIdx = s["quizIdx"] as int
+    if qIdx < qs.length and picked >= 0:
+      qObj = qs[qIdx] as Map
+      s["quizPicked"] = picked
+      if picked == (qObj["ans"] as int):
+        ns = (s["quizScore"] as int) + 1
+        s["quizScore"] = ns
+        if ns > (s["bestScore"] as int):
+          s["bestScore"] = ns
+          persistPrefs(s)
+    return s
+
+  if action == "next_quiz":
+    qs = getQuiz()
+    nxt = (s["quizIdx"] as int) + 1
+    s["quizPicked"] = -1
+    if nxt >= qs.length:
+      s["quizDone"] = true
+    else:
+      s["quizIdx"] = nxt
+    return s
+
+  if action == "restart_quiz":
+    s["quizIdx"] = 0
+    s["quizScore"] = 0
+    s["quizPicked"] = -1
+    s["quizDone"] = false
+    return s
+
+  if action == "set_theme":
+    s["theme"] = "{payload['theme'] ?? 'light'}"
+    persistPrefs(s)
+    return s
+
+  if action == "cycle_theme":
+    cur = "{s['theme']}"
+    s["theme"] = if cur == "light": "parchment" else: (if cur == "parchment": "dark" else: "light")
+    persistPrefs(s)
+    return s
+
+  if action == "pin_home_widget":
+    await rt.pinHomeWidget(mkMap(["title", "عنصر اليوم · الكيمياء"]))
+    s["toast"] = "تم إرسال طلب تثبيت الودجت ✓"
+    return s
+
+  return s

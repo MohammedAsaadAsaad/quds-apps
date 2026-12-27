@@ -1,0 +1,16 @@
+{
+  "id": "org.quds.chem_lab",
+  "name": "Quds Chem Lab · Periodic Table",
+  "nameAr": "الجدول الدوري ومختبر الكيمياء",
+  "version": "1.0.0",
+  "description": "Complete 118-element IUPAC Interactive Periodic Table with live Bohr Atomic Shell visualization (ui.canvas), real chemical formula parser & Molar Mass Calculator (supporting nested parentheses like Ca(OH)2 and Fe2(SO4)3), interactive pH & Acid-Base Explorer, iconic balanced reactions, 10-question Chemistry Quiz, PNG share cards, 3 themes & Home Screen Widget.",
+  "descriptionAr": "الجدول الدوري الكامل (١١٨ عنصراً) ومختبر الكيمياء التفاعلي — نموذج بور الذري الحيّ لكل عنصر، حاسبة الكتلة المولية للصيغ الكيميائية والأقواس المتداخلة مع نسب العناصر وتحويل المولات، مقياس pH التفاعلي والتفاعلات الموزونة، اختبار الكيمياء وودجت عنصر اليوم.",
+  "author": "Quds Runtime Studio",
+  "category": "education_science",
+  "accentColor": "#1D5E96",
+  "entryPoint": "main.quds",
+  "supportedPlatforms": ["android", "linux", "windows", "macos"],
+  "tags": ["chemistry", "periodic-table", "science", "molar-mass", "education", "arabic"],
+  "requiredCapabilities": ["storage"],
+  "optionalCapabilities": ["clipboard.write"]
+}
