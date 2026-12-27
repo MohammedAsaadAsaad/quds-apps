@@ -13,6 +13,7 @@
 | [`quds_hadith`](islamic/quds_hadith/) | **موسوعة الكتب التسعة والأسانيد** | `v6.1.0` | `677.3 KB` | [`.qapp`](islamic/quds_hadith/dist/quds_hadith_v6.1.0.qapp) |
 | [`quds_prayer_times`](islamic/quds_prayer_times/) | **مواقيت الصلاة والأذان برو** | `v6.0.0` | `5823.5 KB` | [`.qapp`](islamic/quds_prayer_times/dist/quds_prayer_times_v6.0.0.qapp) |
 | [`quds_seerah`](islamic/quds_seerah/) | **السيرة النبوية والتسلسل الزمني** | `v1.0.0` | `453.3 KB` | [`.qapp`](islamic/quds_seerah/dist/quds_seerah_v1.0.0.qapp) |
+| [`quds_mirath_zakat`](islamic/quds_mirath_zakat/) | **حاسبة المواريث والزكاة** | `v1.0.0` | `406.4 KB` | [`.qapp`](islamic/quds_mirath_zakat/dist/quds_mirath_zakat_v1.0.0.qapp) |
 
 ## 2. الإنتاجية والأدوات الذكية (`productivity/`)
 | المشروع | الاسم | الإصدار | الحجم | الحزمة الجاهزة |

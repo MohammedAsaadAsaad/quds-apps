@@ -1,0 +1,1711 @@
+# حاسبة المواريث والزكاة — Quds Mirath & Zakat v1.0.0
+# محرك فرائض دقيق بالكسور الشرعية (أصل المسألة، العول، الرد، الحجب، التعصيب، العمريتين)
+# + حاسبة الزكاة الشاملة (نقد، ذهب 24/21/18، فضة، تجارة، ديون، نصاب) + شجرة التوزيع التفاعلية + دليل فقهي
+use quds:ui as ui
+use quds:storage as storage
+use quds:runtime as rt
+
+# =============================================================================
+# 1. HELPERS & EXACT FRACTION ARITHMETIC
+# =============================================================================
+mkMap(pairs: List) -> Map:
+  var m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    k = "{pairs[i]}"
+    m[k] = pairs[i + 1]
+    i += 2
+  return m
+
+toAr(val: Object?) -> String:
+  s = "{val ?? ''}"
+  return s.replaceAll("0", "٠").replaceAll("1", "١").replaceAll("2", "٢").replaceAll("3", "٣").replaceAll("4", "٤").replaceAll("5", "٥").replaceAll("6", "٦").replaceAll("7", "٧").replaceAll("8", "٨").replaceAll("9", "٩")
+
+parseNum(raw: Object?) -> double:
+  var s = "{raw ?? ''}".trim()
+  s = s.replaceAll("٠", "0").replaceAll("١", "1").replaceAll("٢", "2").replaceAll("٣", "3").replaceAll("٤", "4").replaceAll("٥", "5").replaceAll("٦", "6").replaceAll("٧", "7").replaceAll("٨", "8").replaceAll("٩", "9")
+  s = s.replaceAll(",", "").replaceAll("٬", "").replaceAll(" ", "")
+  if s.isEmpty:
+    return 0.0
+  var sign = 1.0
+  if s.startsWith("-"):
+    sign = -1.0
+    s = s.substring(1)
+  var intPart = 0.0
+  var fracPart = 0.0
+  var fracScale = 1.0
+  var seenDot = false
+  var i = 0
+  while i < s.length:
+    ch = s[i]
+    if ch == "." or ch == "٫":
+      if not seenDot:
+        seenDot = true
+    else:
+      d = digitVal(ch)
+      if d >= 0:
+        if seenDot:
+          fracScale = fracScale * 10.0
+          fracPart = fracPart + (d / fracScale)
+        else:
+          intPart = intPart * 10.0 + d
+    i += 1
+  return sign * (intPart + fracPart)
+
+digitVal(ch: String) -> int:
+  if ch == "0":
+    return 0
+  if ch == "1":
+    return 1
+  if ch == "2":
+    return 2
+  if ch == "3":
+    return 3
+  if ch == "4":
+    return 4
+  if ch == "5":
+    return 5
+  if ch == "6":
+    return 6
+  if ch == "7":
+    return 7
+  if ch == "8":
+    return 8
+  if ch == "9":
+    return 9
+  return -1
+
+fmtMoney(v: double, cur: String) -> String:
+  if v < 0.0:
+    return "٠ {cur}"
+  cents = (v * 100.0).round()
+  whole = (cents / 100).floor()
+  rem = cents % 100
+  var wStr = "{whole}"
+  var grouped = ""
+  var count = 0
+  var i = wStr.length - 1
+  while i >= 0:
+    if count > 0 and count % 3 == 0:
+      grouped = "٬{grouped}"
+    grouped = "{wStr[i]}{grouped}"
+    count += 1
+    i -= 1
+  if rem == 0:
+    return "{toAr(grouped)} {cur}"
+  remStr = if rem < 10: "0{rem}" else: "{rem}"
+  return "{toAr(grouped)}.{toAr(remStr)} {cur}"
+
+fmtPct(v: double) -> String:
+  p10 = (v * 1000.0).round()
+  w = (p10 / 10).floor()
+  d = p10 % 10
+  if d == 0:
+    return "{toAr(w)}٪"
+  return "{toAr(w)}.{toAr(d)}٪"
+
+gcdInt(a0: int, b0: int) -> int:
+  var a = if a0 < 0: -a0 else: a0
+  var b = if b0 < 0: -b0 else: b0
+  while b != 0:
+    t = a % b
+    a = b
+    b = t
+  if a == 0:
+    return 1
+  return a
+
+lcmInt(a: int, b: int) -> int:
+  if a == 0 or b == 0:
+    return 1
+  g = gcdInt(a, b)
+  return ((a / g).floor()) * b
+
+mkFrac(n0: int, d0: int) -> Map:
+  if n0 == 0 or d0 == 0:
+    return mkMap(["n", 0, "d", 1])
+  var n = n0
+  var d = d0
+  if d < 0:
+    n = -n
+    d = -d
+  g = gcdInt(n, d)
+  return mkMap(["n", (n / g).floor(), "d", (d / g).floor()])
+
+fAdd(a: Map, b: Map) -> Map:
+  an = a["n"] as int
+  ad = a["d"] as int
+  bn = b["n"] as int
+  bd = b["d"] as int
+  return mkFrac(an * bd + bn * ad, ad * bd)
+
+fSub(a: Map, b: Map) -> Map:
+  an = a["n"] as int
+  ad = a["d"] as int
+  bn = b["n"] as int
+  bd = b["d"] as int
+  return mkFrac(an * bd - bn * ad, ad * bd)
+
+fMul(a: Map, b: Map) -> Map:
+  an = a["n"] as int
+  ad = a["d"] as int
+  bn = b["n"] as int
+  bd = b["d"] as int
+  return mkFrac(an * bn, ad * bd)
+
+fDiv(a: Map, b: Map) -> Map:
+  an = a["n"] as int
+  ad = a["d"] as int
+  bn = b["n"] as int
+  bd = b["d"] as int
+  if bn == 0:
+    return mkFrac(0, 1)
+  return mkFrac(an * bd, ad * bn)
+
+fToDouble(a: Map) -> double:
+  an = a["n"] as int
+  ad = a["d"] as int
+  if ad == 0:
+    return 0.0
+  return an / ad
+
+fLabel(a: Map) -> String:
+  an = a["n"] as int
+  ad = a["d"] as int
+  if an == 0:
+    return "٠"
+  if ad == 1:
+    return toAr(an)
+  return "{toAr(an)}/{toAr(ad)}"
+
+# =============================================================================
+# 2. PALETTES & STATE HYDRATION
+# =============================================================================
+getPalette(themeMode: String) -> Map:
+  if themeMode == "dark":
+    return mkMap([
+      "mode", "dark", "uiTheme", "dark",
+      "bg", "#0B1613", "surface", "#12241F", "surfaceAlt", "#18302A",
+      "border", "#24443B", "text", "#F2F5F3", "sub", "#9BB5AC",
+      "accent", "#34C38F", "accentSoft", "#163A2E",
+      "gold", "#E5B752", "goldSoft", "#2B2414",
+      "danger", "#E06C75", "dangerSoft", "#331A1D",
+      "boardBg", "#081410", "boardDot", "#1C382F"
+    ])
+  if themeMode == "light":
+    return mkMap([
+      "mode", "light", "uiTheme", "light",
+      "bg", "#F4F7F6", "surface", "#FFFFFF", "surfaceAlt", "#ECF2F0",
+      "border", "#DCE6E2", "text", "#15231E", "sub", "#5D7068",
+      "accent", "#0F6E52", "accentSoft", "#E6F4EF",
+      "gold", "#B68229", "goldSoft", "#FDF6E6",
+      "danger", "#C2414B", "dangerSoft", "#FCECEE",
+      "boardBg", "#F4F7F6", "boardDot", "#D1DDD8"
+    ])
+  return mkMap([
+    "mode", "parchment", "uiTheme", "light",
+    "bg", "#FAF6EE", "surface", "#FFFFFF", "surfaceAlt", "#F3ECDF",
+    "border", "#E5DAC5", "text", "#1F2622", "sub", "#676D66",
+    "accent", "#1B6B4F", "accentSoft", "#E7F3EE",
+    "gold", "#B6832C", "goldSoft", "#FBF2DF",
+    "danger", "#B8404A", "dangerSoft", "#FBEAEC",
+    "boardBg", "#F7F2E7", "boardDot", "#DCD2BC"
+  ])
+
+hydrateState(raw: Map) -> Map:
+  s = mkMap([])
+  for k in raw.keys:
+    s[k] = raw[k]
+
+  if s["hydrated"] != true:
+    prefs = storage.get("mirath_zakat_prefs_v1")
+    if prefs != null and prefs is Map:
+      p = prefs as Map
+      s["theme"] = "{p['theme'] ?? 'parchment'}"
+      s["currency"] = "{p['currency'] ?? 'ر.س'}"
+      if p["goldPrice"] != null:
+        s["goldPrice"] = "{p['goldPrice']}"
+      if p["silverPrice"] != null:
+        s["silverPrice"] = "{p['silverPrice']}"
+    s["hydrated"] = true
+
+  if s["tab"] == null:
+    s["tab"] = 0
+  if s["theme"] == null:
+    s["theme"] = "parchment"
+  if s["currency"] == null:
+    s["currency"] = "ر.س"
+  if s["deceased"] == null:
+    s["deceased"] = "male"
+  if s["estateStr"] == null:
+    s["estateStr"] = "120000"
+  if s["debtStr"] == null:
+    s["debtStr"] = "0"
+  if s["willStr"] == null:
+    s["willStr"] = "0"
+
+  # Heirs default: Wife(1), Father(1), Mother(1), Son(1), Daughter(2) — classic realistic family
+  if s["h_husband"] == null:
+    s["h_husband"] = 0
+  if s["h_wife"] == null:
+    s["h_wife"] = 1
+  if s["h_father"] == null:
+    s["h_father"] = 1
+  if s["h_mother"] == null:
+    s["h_mother"] = 1
+  if s["h_grandfather"] == null:
+    s["h_grandfather"] = 0
+  if s["h_grandmother"] == null:
+    s["h_grandmother"] = 0
+  if s["h_son"] == null:
+    s["h_son"] = 1
+  if s["h_daughter"] == null:
+    s["h_daughter"] = 2
+  if s["h_gson"] == null:
+    s["h_gson"] = 0
+  if s["h_gdaughter"] == null:
+    s["h_gdaughter"] = 0
+  if s["h_fbro"] == null:
+    s["h_fbro"] = 0
+  if s["h_fsis"] == null:
+    s["h_fsis"] = 0
+  if s["h_pbro"] == null:
+    s["h_pbro"] = 0
+  if s["h_psis"] == null:
+    s["h_psis"] = 0
+  if s["h_msib"] == null:
+    s["h_msib"] = 0
+
+  # Zakat inputs
+  if s["nisabStd"] == null:
+    s["nisabStd"] = "gold"
+  if s["goldPrice"] == null:
+    s["goldPrice"] = "330"
+  if s["silverPrice"] == null:
+    s["silverPrice"] = "4"
+  if s["z_cash"] == null:
+    s["z_cash"] = "45000"
+  if s["z_gold24"] == null:
+    s["z_gold24"] = "0"
+  if s["z_gold21"] == null:
+    s["z_gold21"] = "50"
+  if s["z_gold18"] == null:
+    s["z_gold18"] = "0"
+  if s["z_silver"] == null:
+    s["z_silver"] = "0"
+  if s["z_trade"] == null:
+    s["z_trade"] = "15000"
+  if s["z_debt"] == null:
+    s["z_debt"] = "5000"
+
+  # Tree & Dialog & Guide
+  if s["treeDir"] == null:
+    s["treeDir"] = "vertical"
+  if s["treeSel"] == null:
+    s["treeSel"] = "m_root"
+  if s["treeNonce"] == null:
+    s["treeNonce"] = 0
+  if s["detailDlg"] == null:
+    s["detailDlg"] = ""
+  if s["guideSub"] == null:
+    s["guideSub"] = "faraid"
+  if s["toast"] == null:
+    s["toast"] = ""
+  return s
+
+persistPrefs(s: Map) -> void:
+  storage.set("mirath_zakat_prefs_v1", mkMap([
+    "theme", "{s['theme']}",
+    "currency", "{s['currency']}",
+    "goldPrice", "{s['goldPrice']}",
+    "silverPrice", "{s['silverPrice']}"
+  ]))
+
+# =============================================================================
+# 3. SHARIAH INHERITANCE ENGINE (علم الفرائض — EXACT FRACTIONS)
+# =============================================================================
+computeMirath(s: Map) -> Map:
+  deceased = "{s['deceased']}"
+  husband = if deceased == "female": (s["h_husband"] as int) else: 0
+  wife = if deceased == "male": (s["h_wife"] as int) else: 0
+  father = s["h_father"] as int
+  mother = s["h_mother"] as int
+  grandfather = s["h_grandfather"] as int
+  grandmother = s["h_grandmother"] as int
+  son = s["h_son"] as int
+  daughter = s["h_daughter"] as int
+  gson = s["h_gson"] as int
+  gdaughter = s["h_gdaughter"] as int
+  fbro = s["h_fbro"] as int
+  fsis = s["h_fsis"] as int
+  pbro = s["h_pbro"] as int
+  psis = s["h_psis"] as int
+  msib = s["h_msib"] as int
+
+  gross = parseNum(s["estateStr"])
+  debts = parseNum(s["debtStr"])
+  willRaw = parseNum(s["willStr"])
+  afterDebts = if gross > debts: gross - debts else: 0.0
+  maxWill = afterDebts / 3.0
+  willApplied = if willRaw > maxWill: maxWill else: (if willRaw > 0.0: willRaw else: 0.0)
+  willCapped = willRaw > maxWill and maxWill > 0.0
+  netEstate = if afterDebts > willApplied: afterDebts - willApplied else: 0.0
+
+  hasMaleDesc = son > 0 or gson > 0
+  hasFemaleDesc = daughter > 0 or gdaughter > 0
+  hasDesc = hasMaleDesc or hasFemaleDesc
+  totalSibs = fbro + fsis + pbro + psis + msib
+
+  var shares = []
+  var blocked = []
+  var isUmariyyah = false
+
+  # Check Umariyyatayn (Spouse + Father + Mother ONLY, no descendants, no siblings)
+  onlySpouseParents = (husband > 0 or wife > 0) and father > 0 and mother > 0 and (not hasDesc) and totalSibs == 0 and grandfather == 0 and grandmother == 0
+
+  # 1) Husband / Wife
+  var spouseFrac = mkFrac(0, 1)
+  if husband > 0:
+    spouseFrac = if hasDesc: mkFrac(1, 4) else: mkFrac(1, 2)
+    hReason = if hasDesc: "الربع فرضاً لوجود الفرع الوارث (سورة النساء: ١٢)" else: "النصف فرضاً لعدم وجود الفرع الوارث (سورة النساء: ١٢)"
+    shares.add(mkMap(["id", "husband", "name", "الزوج", "count", 1, "frac", spouseFrac, "kind", "فرض", "isSpouse", true, "reason", hReason]))
+  if wife > 0:
+    spouseFrac = if hasDesc: mkFrac(1, 8) else: mkFrac(1, 4)
+    wName = if wife == 1: "الزوجة" else: "الزوجات ({toAr(wife)})"
+    wReason = if hasDesc: "الثمن فرضاً لوجود الفرع الوارث (يشتركن فيه بالتساوي)" else: "الربع فرضاً لعدم وجود الفرع الوارث (يشتركن فيه بالتساوي)"
+    shares.add(mkMap(["id", "wife", "name", wName, "count", wife, "frac", spouseFrac, "kind", "فرض", "isSpouse", true, "reason", wReason]))
+
+  # 2) Mother
+  if mother > 0:
+    if onlySpouseParents:
+      isUmariyyah = true
+      remAfterSpouse = fSub(mkFrac(1, 1), spouseFrac)
+      mFrac = fMul(remAfterSpouse, mkFrac(1, 3))
+      shares.add(mkMap(["id", "mother", "name", "الأم", "count", 1, "frac", mFrac, "kind", "فرض (العمرية)", "isSpouse", false, "reason", "ثلث الباقي بعد فرض أحد الزوجين (المسألة العمرية؛ قضاء عمر وزيد بن ثابت رضي الله عنهما)"]))
+    else:
+      mFrac = if (hasDesc or totalSibs >= 2): mkFrac(1, 6) else: mkFrac(1, 3)
+      mReason = if hasDesc: "السدس فرضاً لوجود الفرع الوارث (سورة النساء: ١١)" else: (if totalSibs >= 2: "السدس فرضاً لوجود جمع من الإخوة (اثنين فأكثر)" else: "الثلث فرضاً لعدم الفرع الوارث وعدم جمع من الإخوة")
+      shares.add(mkMap(["id", "mother", "name", "الأم", "count", 1, "frac", mFrac, "kind", "فرض", "isSpouse", false, "reason", mReason]))
+
+  # 3) Grandmother
+  if grandmother > 0:
+    if mother > 0:
+      blocked.add(mkMap(["id", "grandmother", "name", "الجدة", "count", 1, "reason", "محجوبة بالأم حجب حرمان بالإجماع"]))
+    else:
+      shares.add(mkMap(["id", "grandmother", "name", "الجدة", "count", 1, "frac", mkFrac(1, 6), "kind", "فرض", "isSpouse", false, "reason", "السدس فرضاً لعدم وجود الأم (قضاء النبي ﷺ)"]))
+
+  # 4) Father & Grandfather fixed shares (asabah added below if remaining)
+  var fatherAsabah = false
+  var gfAsabah = false
+  if father > 0:
+    if hasMaleDesc:
+      shares.add(mkMap(["id", "father", "name", "الأب", "count", 1, "frac", mkFrac(1, 6), "kind", "فرض", "isSpouse", false, "reason", "السدس فرضاً فقط لوجود الفرع الوارث المذكر"]))
+    else if hasFemaleDesc:
+      shares.add(mkMap(["id", "father", "name", "الأب", "count", 1, "frac", mkFrac(1, 6), "kind", "فرض وتعصيب", "isSpouse", false, "reason", "السدس فرضاً + الباقي تعصيباً لوجود الفرع المؤنث دون المذكر"]))
+      fatherAsabah = true
+    else:
+      fatherAsabah = true
+  if grandfather > 0:
+    if father > 0:
+      blocked.add(mkMap(["id", "grandfather", "name", "الجد لأب", "count", 1, "reason", "محجوب بالأب الأقرب منه درجة"]))
+    else:
+      if hasMaleDesc:
+        shares.add(mkMap(["id", "grandfather", "name", "الجد لأب", "count", 1, "frac", mkFrac(1, 6), "kind", "فرض", "isSpouse", false, "reason", "السدس فرضاً لعدم الأب ووجود الفرع المذكر"]))
+      else if hasFemaleDesc:
+        shares.add(mkMap(["id", "grandfather", "name", "الجد لأب", "count", 1, "frac", mkFrac(1, 6), "kind", "فرض وتعصيب", "isSpouse", false, "reason", "السدس فرضاً + الباقي تعصيباً عند عدم الأب"]))
+        gfAsabah = true
+      else:
+        gfAsabah = true
+
+  # 5) Daughters (when no sons)
+  if daughter > 0 and son == 0:
+    dFrac = if daughter == 1: mkFrac(1, 2) else: mkFrac(2, 3)
+    dName = if daughter == 1: "البنت" else: "البنات ({toAr(daughter)})"
+    dReason = if daughter == 1: "النصف فرضاً لانفرادها وعدم وجود المعصّب (سورة النساء: ١١)" else: "الثلثان فرضاً لتعددهن وعدم وجود المعصّب (سورة النساء: ١١)"
+    shares.add(mkMap(["id", "daughter", "name", dName, "count", daughter, "frac", dFrac, "kind", "فرض", "isSpouse", false, "reason", dReason]))
+
+  # 6) Son's daughters & Son's sons
+  if gson > 0 and son > 0:
+    blocked.add(mkMap(["id", "gson", "name", "أبناء الابن ({toAr(gson)})", "count", gson, "reason", "محجوبون بالابن الأقرب درجة"]))
+  if gdaughter > 0:
+    if son > 0:
+      blocked.add(mkMap(["id", "gdaughter", "name", "بنات الابن ({toAr(gdaughter)})", "count", gdaughter, "reason", "محجوبات بالابن الأقرب درجة"]))
+    else if gson == 0:
+      if daughter == 0:
+        gdFrac = if gdaughter == 1: mkFrac(1, 2) else: mkFrac(2, 3)
+        gdName = if gdaughter == 1: "بنت الابن" else: "بنات الابن ({toAr(gdaughter)})"
+        shares.add(mkMap(["id", "gdaughter", "name", gdName, "count", gdaughter, "frac", gdFrac, "kind", "فرض", "isSpouse", false, "reason", "تقوم مقام البنت عند عدم وجود البنت والابن"]))
+      else if daughter == 1:
+        gdName = if gdaughter == 1: "بنت الابن" else: "بنات الابن ({toAr(gdaughter)})"
+        shares.add(mkMap(["id", "gdaughter", "name", gdName, "count", gdaughter, "frac", mkFrac(1, 6), "kind", "فرض", "isSpouse", false, "reason", "السدس تكملة للثلثين مع البنت الواحدة (قضاء النبي ﷺ)"]))
+      else:
+        blocked.add(mkMap(["id", "gdaughter", "name", "بنات الابن ({toAr(gdaughter)})", "count", gdaughter, "reason", "محجوبات لاستغراق البنات الثلثين وعدم وجود ابن ابن يعصبهن"]))
+
+  # 7) Maternal siblings (الإخوة لأم)
+  if msib > 0:
+    if father > 0 or grandfather > 0 or hasDesc:
+      mBlk = if hasDesc: "محجوبون بالفرع الوارث" else: "محجوبون بالأصل الذكر (الأب أو الجد)"
+      blocked.add(mkMap(["id", "msib", "name", "الإخوة لأم ({toAr(msib)})", "count", msib, "reason", mBlk]))
+    else:
+      msFrac = if msib == 1: mkFrac(1, 6) else: mkFrac(1, 3)
+      msName = if msib == 1: "الأخ/الأخت لأم" else: "الإخوة لأم ({toAr(msib)})"
+      shares.add(mkMap(["id", "msib", "name", msName, "count", msib, "frac", msFrac, "kind", "فرض", "isSpouse", false, "reason", "السدس للواحد والثلث للاثنين فأكثر بالتساوي بين الذكر والأنثى (سورة النساء: ١٢)"]))
+
+  # 8) Full sisters / Paternal sisters fixed shares & sibling blocking
+  var sibBlockedBy = ""
+  if hasMaleDesc:
+    sibBlockedBy = "الفرع الوارث المذكر (الابن أو ابن الابن)"
+  else if father > 0:
+    sibBlockedBy = "الأب"
+  else if grandfather > 0:
+    sibBlockedBy = "الجد لأب (وفق المذهب الحنفي المبسّط)"
+
+  var fsisAsabahWithGirls = false
+  var psisAsabahWithGirls = false
+
+  if sibBlockedBy.isNotEmpty:
+    if fbro > 0:
+      blocked.add(mkMap(["id", "fbro", "name", "الإخوة الأشقاء ({toAr(fbro)})", "count", fbro, "reason", "محجوبون بـ{sibBlockedBy}"]))
+    if fsis > 0:
+      blocked.add(mkMap(["id", "fsis", "name", "الأخوات الشقيقات ({toAr(fsis)})", "count", fsis, "reason", "محجوبات بـ{sibBlockedBy}"]))
+    if pbro > 0:
+      blocked.add(mkMap(["id", "pbro", "name", "الإخوة لأب ({toAr(pbro)})", "count", pbro, "reason", "محجوبون بـ{sibBlockedBy}"]))
+    if psis > 0:
+      blocked.add(mkMap(["id", "psis", "name", "الأخوات لأب ({toAr(psis)})", "count", psis, "reason", "محجوبات بـ{sibBlockedBy}"]))
+  else:
+    # Full sisters fixed share if no full brother and no female descendant
+    if fsis > 0 and fbro == 0:
+      if hasFemaleDesc:
+        fsisAsabahWithGirls = true
+      else:
+        fsFrac = if fsis == 1: mkFrac(1, 2) else: mkFrac(2, 3)
+        fsName = if fsis == 1: "الأخت الشقيقة" else: "الأخوات الشقيقات ({toAr(fsis)})"
+        shares.add(mkMap(["id", "fsis", "name", fsName, "count", fsis, "frac", fsFrac, "kind", "فرض", "isSpouse", false, "reason", "فرض الكلالة: النصف للواحدة والثلثان للاثنتين فأكثر (سورة النساء: ١٧٦)"]))
+
+    # Paternal siblings blocked by full brother OR full sister asabah-with-girls
+    if fbro > 0 or fsisAsabahWithGirls:
+      blkBy = if fbro > 0: "الأخ الشقيق" else: "الأخت الشقيقة العصبة مع الغير"
+      if pbro > 0:
+        blocked.add(mkMap(["id", "pbro", "name", "الإخوة لأب ({toAr(pbro)})", "count", pbro, "reason", "محجوبون بـ{blkBy}"]))
+      if psis > 0:
+        blocked.add(mkMap(["id", "psis", "name", "الأخوات لأب ({toAr(psis)})", "count", psis, "reason", "محجوبات بـ{blkBy}"]))
+    else if psis > 0 and pbro == 0:
+      if hasFemaleDesc:
+        psisAsabahWithGirls = true
+      else if fsis == 0:
+        psFrac = if psis == 1: mkFrac(1, 2) else: mkFrac(2, 3)
+        psName = if psis == 1: "الأخت لأب" else: "الأخوات لأب ({toAr(psis)})"
+        shares.add(mkMap(["id", "psis", "name", psName, "count", psis, "frac", psFrac, "kind", "فرض", "isSpouse", false, "reason", "النصف للواحدة والثلثان للاثنتين فأكثر عند عدم الشقيقات"]))
+      else if fsis == 1:
+        psName = if psis == 1: "الأخت لأب" else: "الأخوات لأب ({toAr(psis)})"
+        shares.add(mkMap(["id", "psis", "name", psName, "count", psis, "frac", mkFrac(1, 6), "kind", "فرض", "isSpouse", false, "reason", "السدس تكملة للثلثين مع الأخت الشقيقة الواحدة"]))
+      else:
+        blocked.add(mkMap(["id", "psis", "name", "الأخوات لأب ({toAr(psis)})", "count", psis, "reason", "محجوبات لاستغراق الشقيقات الثلثين وعدم المعصّب"]))
+
+  # Sum fixed shares
+  var sumFixed = mkFrac(0, 1)
+  var baseAsl = 1
+  for sh0 in shares:
+    sh = sh0 as Map
+    fr = sh["frac"] as Map
+    sumFixed = fAdd(sumFixed, fr)
+    baseAsl = lcmInt(baseAsl, fr["d"] as int)
+
+  var caseType = "عادلة"
+  var finalAsl = baseAsl
+  sumN = sumFixed["n"] as int
+  sumD = sumFixed["d"] as int
+
+  if sumN > sumD:
+    # AWL (العول) — scale all fixed shares proportionally by sumD / sumN
+    caseType = "عائلة (عول)"
+    scale = mkFrac(sumD, sumN)
+    finalAsl = ((baseAsl * sumN) / sumD).floor()
+    var i = 0
+    while i < shares.length:
+      sh = shares[i] as Map
+      sh["frac"] = fMul(sh["frac"] as Map, scale)
+      sh["kind"] = "فرض (بعد العول)"
+      i += 1
+  else:
+    rem = fSub(mkFrac(1, 1), sumFixed)
+    remN = rem["n"] as int
+    var asabahAssigned = false
+
+    if remN > 0:
+      # Asabah priority order:
+      # (1) Sons (+ Daughters 2:1)
+      if son > 0:
+        parts = son * 2 + daughter
+        sonShare = fMul(rem, mkFrac(son * 2, parts))
+        sName = if son == 1: "الابن" else: "الأبناء ({toAr(son)})"
+        sReason = if daughter > 0: "الباقي تعصيباً مع البنات (للذكر مثل حظ الأنثيين)" else: "الباقي تعصيباً بالنفس"
+        shares.add(mkMap(["id", "son", "name", sName, "count", son, "frac", sonShare, "kind", "تعصيب", "isSpouse", false, "reason", sReason]))
+        if daughter > 0:
+          dauShare = fMul(rem, mkFrac(daughter, parts))
+          dName = if daughter == 1: "البنت" else: "البنات ({toAr(daughter)})"
+          shares.add(mkMap(["id", "daughter", "name", dName, "count", daughter, "frac", dauShare, "kind", "تعصيب بالغير", "isSpouse", false, "reason", "عصبة بالابن للذكر مثل حظ الأنثيين (سورة النساء: ١١)"]))
+        asabahAssigned = true
+      # (2) Son's sons (+ Son's daughters 2:1)
+      else if gson > 0:
+        parts = gson * 2 + gdaughter
+        gsShare = fMul(rem, mkFrac(gson * 2, parts))
+        gsName = if gson == 1: "ابن الابن" else: "أبناء الابن ({toAr(gson)})"
+        shares.add(mkMap(["id", "gson", "name", gsName, "count", gson, "frac", gsShare, "kind", "تعصيب", "isSpouse", false, "reason", "الباقي تعصيباً لعدم وجود الابن"]))
+        if gdaughter > 0:
+          gdShare = fMul(rem, mkFrac(gdaughter, parts))
+          gdName = if gdaughter == 1: "بنت الابن" else: "بنات الابن ({toAr(gdaughter)})"
+          shares.add(mkMap(["id", "gdaughter", "name", gdName, "count", gdaughter, "frac", gdShare, "kind", "تعصيب بالغير", "isSpouse", false, "reason", "عصبة بابن الابن للذكر مثل حظ الأنثيين"]))
+        asabahAssigned = true
+      # (3) Father asabah
+      else if fatherAsabah:
+        var foundF = false
+        var fi = 0
+        while fi < shares.length:
+          sh = shares[fi] as Map
+          if "{sh['id']}" == "father":
+            sh["frac"] = fAdd(sh["frac"] as Map, rem)
+            foundF = true
+          fi += 1
+        if not foundF:
+          fReason = if isUmariyyah: "الباقي تعصيباً بعد فرض الزوج/الزوجة وثلث الباقي للأم (العمرية)" else: "الباقي تعصيباً بالنفس لعدم وجود الفرع الوارث"
+          shares.add(mkMap(["id", "father", "name", "الأب", "count", 1, "frac", rem, "kind", "تعصيب", "isSpouse", false, "reason", fReason]))
+        asabahAssigned = true
+      # (4) Grandfather asabah
+      else if gfAsabah:
+        var foundG = false
+        var gi = 0
+        while gi < shares.length:
+          sh = shares[gi] as Map
+          if "{sh['id']}" == "grandfather":
+            sh["frac"] = fAdd(sh["frac"] as Map, rem)
+            foundG = true
+          gi += 1
+        if not foundG:
+          shares.add(mkMap(["id", "grandfather", "name", "الجد لأب", "count", 1, "frac", rem, "kind", "تعصيب", "isSpouse", false, "reason", "الباقي تعصيباً بالنفس لعدم الأب والفرع"]))
+        asabahAssigned = true
+      # (5) Full brothers (+ Full sisters 2:1)
+      else if sibBlockedBy.isEmpty and fbro > 0:
+        parts = fbro * 2 + fsis
+        fbShare = fMul(rem, mkFrac(fbro * 2, parts))
+        fbName = if fbro == 1: "الأخ الشقيق" else: "الإخوة الأشقاء ({toAr(fbro)})"
+        shares.add(mkMap(["id", "fbro", "name", fbName, "count", fbro, "frac", fbShare, "kind", "تعصيب", "isSpouse", false, "reason", "الباقي تعصيباً بالنفس (ومع الشقيقات للذكر مثل حظ الأنثيين)"]))
+        if fsis > 0:
+          fsShare = fMul(rem, mkFrac(fsis, parts))
+          fsName = if fsis == 1: "الأخت الشقيقة" else: "الأخوات الشقيقات ({toAr(fsis)})"
+          shares.add(mkMap(["id", "fsis", "name", fsName, "count", fsis, "frac", fsShare, "kind", "تعصيب بالغير", "isSpouse", false, "reason", "عصبة بالأخ الشقيق للذكر مثل حظ الأنثيين"]))
+        asabahAssigned = true
+      # (6) Full sisters asabah مع الغير
+      else if fsisAsabahWithGirls:
+        fsName = if fsis == 1: "الأخت الشقيقة" else: "الأخوات الشقيقات ({toAr(fsis)})"
+        shares.add(mkMap(["id", "fsis", "name", fsName, "count", fsis, "frac", rem, "kind", "تعصيب مع الغير", "isSpouse", false, "reason", "اجعلوا الأخوات مع البنات عصبة (الباقي بعد الفروض)"]))
+        asabahAssigned = true
+      # (7) Paternal brothers (+ Paternal sisters 2:1)
+      else if sibBlockedBy.isEmpty and fbro == 0 and (not fsisAsabahWithGirls) and pbro > 0:
+        parts = pbro * 2 + psis
+        pbShare = fMul(rem, mkFrac(pbro * 2, parts))
+        pbName = if pbro == 1: "الأخ لأب" else: "الإخوة لأب ({toAr(pbro)})"
+        shares.add(mkMap(["id", "pbro", "name", pbName, "count", pbro, "frac", pbShare, "kind", "تعصيب", "isSpouse", false, "reason", "الباقي تعصيباً لعدم الأشقاء والأب والفرع المذكر"]))
+        if psis > 0:
+          psShare = fMul(rem, mkFrac(psis, parts))
+          psName = if psis == 1: "الأخت لأب" else: "الأخوات لأب ({toAr(psis)})"
+          shares.add(mkMap(["id", "psis", "name", psName, "count", psis, "frac", psShare, "kind", "تعصيب بالغير", "isSpouse", false, "reason", "عصبة بالأخ لأب للذكر مثل حظ الأنثيين"]))
+        asabahAssigned = true
+      # (8) Paternal sisters asabah مع الغير
+      else if psisAsabahWithGirls:
+        psName = if psis == 1: "الأخت لأب" else: "الأخوات لأب ({toAr(psis)})"
+        shares.add(mkMap(["id", "psis", "name", psName, "count", psis, "frac", rem, "kind", "تعصيب مع الغير", "isSpouse", false, "reason", "عصبة مع البنات لعدم الشقيقات والإخوة"]))
+        asabahAssigned = true
+
+    # RADD (الرد) — if still remaining and no asabah, redistribute to non-spouse fixed heirs
+    if remN > 0 and (not asabahAssigned):
+      var nonSpouseSum = mkFrac(0, 1)
+      for sh0 in shares:
+        sh = sh0 as Map
+        if sh["isSpouse"] != true:
+          nonSpouseSum = fAdd(nonSpouseSum, sh["frac"] as Map)
+      if (nonSpouseSum["n"] as int) > 0:
+        caseType = "ردّية (رد)"
+        var ri = 0
+        while ri < shares.length:
+          sh = shares[ri] as Map
+          if sh["isSpouse"] != true:
+            curF = sh["frac"] as Map
+            addF = fMul(rem, fDiv(curF, nonSpouseSum))
+            sh["frac"] = fAdd(curF, addF)
+            sh["kind"] = "فرض + رد"
+          ri += 1
+      else if shares.isNotEmpty:
+        caseType = "تبقّي لبيت المال"
+
+  if isUmariyyah:
+    caseType = "المسألة العمرية"
+
+  # Compute final LCM & money amounts
+  var finalDen = 1
+  for sh0 in shares:
+    sh = sh0 as Map
+    fr = sh["frac"] as Map
+    finalDen = lcmInt(finalDen, fr["d"] as int)
+  if finalDen > finalAsl and caseType != "عائلة (عول)":
+    finalAsl = finalDen
+
+  var enriched = []
+  for sh0 in shares:
+    sh = sh0 as Map
+    fr = sh["frac"] as Map
+    cnt = sh["count"] as int
+    pct = fToDouble(fr)
+    amt = netEstate * pct
+    perEach = if cnt > 0: amt / cnt else: 0.0
+    perFrac = fDiv(fr, mkFrac(cnt, 1))
+    sh["pct"] = pct
+    sh["amount"] = amt
+    sh["perEach"] = perEach
+    sh["perFrac"] = perFrac
+    enriched.add(sh)
+
+  return mkMap([
+    "gross", gross,
+    "debts", debts,
+    "willApplied", willApplied,
+    "willCapped", willCapped,
+    "netEstate", netEstate,
+    "baseAsl", baseAsl,
+    "finalAsl", finalAsl,
+    "caseType", caseType,
+    "shares", enriched,
+    "blocked", blocked
+  ])
+
+# =============================================================================
+# 4. COMPREHENSIVE ZAKAT CALCULATOR
+# =============================================================================
+computeZakat(s: Map) -> Map:
+  gp = parseNum(s["goldPrice"])
+  sp = parseNum(s["silverPrice"])
+  std = "{s['nisabStd']}"
+  cash = parseNum(s["z_cash"])
+  g24 = parseNum(s["z_gold24"])
+  g21 = parseNum(s["z_gold21"])
+  g18 = parseNum(s["z_gold18"])
+  silv = parseNum(s["z_silver"])
+  trade = parseNum(s["z_trade"])
+  debt = parseNum(s["z_debt"])
+
+  pureGoldGrams = g24 + (g21 * 21.0 / 24.0) + (g18 * 18.0 / 24.0)
+  goldVal = pureGoldGrams * gp
+  silverVal = silv * sp
+  totalAssets = cash + goldVal + silverVal + trade
+  netWealth = if totalAssets > debt: totalAssets - debt else: 0.0
+
+  goldNisab = 85.0 * gp
+  silverNisab = 595.0 * sp
+  activeNisab = if std == "silver": silverNisab else: goldNisab
+  isDue = activeNisab > 0.0 and netWealth >= activeNisab
+  zakatDue = if isDue: netWealth * 0.025 else: 0.0
+
+  return mkMap([
+    "pureGoldGrams", pureGoldGrams,
+    "goldVal", goldVal,
+    "silverVal", silverVal,
+    "totalAssets", totalAssets,
+    "debt", debt,
+    "netWealth", netWealth,
+    "goldNisab", goldNisab,
+    "silverNisab", silverNisab,
+    "activeNisab", activeNisab,
+    "isDue", isDue,
+    "zakatDue", zakatDue
+  ])
+
+# =============================================================================
+# 5. SHARED CALM UI PRIMITIVES
+# =============================================================================
+pillBtn(lbl: String, action: String, pay: Map, active: bool, pal: Map, iconName: String = "") -> Map:
+  bgCol = if active: "{pal['accent']}" else: "{pal['surfaceAlt']}"
+  fgCol = if active: "#FFFFFF" else: "{pal['text']}"
+  bdCol = if active: "{pal['accent']}" else: "{pal['border']}"
+  var items = []
+  if iconName.isNotEmpty:
+    items.add(ui.icon(iconName, size: 15, color: fgCol))
+  items.add(ui.text(lbl, size: 12, weight: "bold", color: fgCol, maxLines: 1))
+  return ui.box(
+    bg: bgCol, borderColor: bdCol, borderWidth: 1.0, radius: 20, px: 11, py: 7,
+    onTap: action, payload: pay,
+    child: ui.row(gap: 5, mainSize: "min", children: items)
+  )
+
+sectionTitle(txt: String, pal: Map) -> Map:
+  return ui.text(txt, size: 13.5, weight: "bold", color: "{pal['accent']}")
+
+toastStrip(s: Map, pal: Map) -> Map?:
+  msg = "{s['toast']}".trim()
+  if msg.isEmpty:
+    return null
+  return ui.box(
+    bg: "{pal['accentSoft']}", borderColor: "{pal['accent']}", borderWidth: 0.9,
+    radius: 12, px: 12, py: 8, onTap: "clear_toast",
+    child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(child: ui.text(msg, size: 12, weight: "bold", color: "{pal['accent']}", maxLines: 2)),
+      ui.icon("close", size: 15, color: "{pal['accent']}")
+    ])
+  )
+
+heirStepper(lbl: String, keyName: String, val: int, maxVal: int, pal: Map) -> Map:
+  return ui.box(
+    bg: if val > 0: "{pal['accentSoft']}" else: "{pal['surfaceAlt']}",
+    borderColor: if val > 0: "{pal['accent']}" else: "{pal['border']}",
+    borderWidth: 1.0,
+    radius: 13,
+    px: 11,
+    py: 8,
+    child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(child: ui.text(lbl, size: 13.5, weight: "bold", color: "{pal['text']}", maxLines: 1)),
+      ui.row(gap: 8, mainSize: "min", children: [
+        ui.box(
+          bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+          radius: 9, px: 9, py: 4,
+          onTap: "step_heir", payload: mkMap(["k", keyName, "delta", -1, "max", maxVal]),
+          child: ui.text("−", size: 15, weight: "bold", color: "{pal['text']}")
+        ),
+        ui.text(toAr(val), size: 14, weight: "bold", color: if val > 0: "{pal['accent']}" else: "{pal['sub']}"),
+        ui.box(
+          bg: "{pal['accent']}", radius: 9, px: 9, py: 4,
+          onTap: "step_heir", payload: mkMap(["k", keyName, "delta", 1, "max", maxVal]),
+          child: ui.text("+", size: 15, weight: "bold", color: "#FFFFFF")
+        )
+      ])
+    ])
+  )
+
+# =============================================================================
+# 6. TAB 0 — SHARIAH INHERITANCE CALCULATOR (المواريث)
+# =============================================================================
+buildMirathTab(s: Map, pal: Map) -> Map:
+  res = computeMirath(s)
+  cur = "{s['currency']}"
+  dec = "{s['deceased']}"
+  shares = res["shares"] as List
+  blocked = res["blocked"] as List
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  # Clean Header
+  cards.add(
+    ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.column(gap: 2, crossAlign: "start", children: [
+          ui.text("حاسبة المواريث", size: 20, weight: "bold", color: "{pal['text']}", maxLines: 1),
+          ui.text("علم الفرائض بالكسور الشرعية الدقيقة", size: 12, color: "{pal['sub']}", maxLines: 1)
+        ])
+      ),
+      pillBtn("تصفير", "reset_mirath", mkMap([]), false, pal, "refresh")
+    ])
+  )
+
+  # Quick classical examples strip
+  cards.add(
+    ui.row(gap: 6, wrap: true, children: [
+      pillBtn("عائلة قياسية", "preset_mirath", mkMap(["p", "standard"]), false, pal),
+      pillBtn("مثال العول", "preset_mirath", mkMap(["p", "awl"]), false, pal),
+      pillBtn("مثال الرد", "preset_mirath", mkMap(["p", "radd"]), false, pal),
+      pillBtn("العمرية", "preset_mirath", mkMap(["p", "umariyyah"]), false, pal)
+    ])
+  )
+
+  # Estate & Deceased Card
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        sectionTitle("بيانات المتوفى والتركة", pal),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("المتوفى: ذكر", "set_deceased", mkMap(["d", "male"]), dec == "male", pal),
+          pillBtn("المتوفاة: أنثى", "set_deceased", mkMap(["d", "female"]), dec == "female", pal)
+        ]),
+        ui.textField(
+          key: "m_estate_in",
+          label: "إجمالي التركة ({cur})",
+          value: "{s['estateStr']}",
+          keyboard: "number",
+          onChanged: "set_field",
+          onSubmit: "set_field"
+        ),
+        ui.row(gap: 8, mainSize: "max", children: [
+          ui.expanded(
+            child: ui.textField(
+              key: "m_debt_in",
+              label: "الديون",
+              value: "{s['debtStr']}",
+              keyboard: "number",
+              onChanged: "set_debt"
+            )
+          ),
+          ui.expanded(
+            child: ui.textField(
+              key: "m_will_in",
+              label: "الوصية (≤ الثلث)",
+              value: "{s['willStr']}",
+              keyboard: "number",
+              onChanged: "set_will"
+            )
+          )
+        ]),
+        if res["willCapped"] == true:
+          ui.text("تنبيه شرعي: حُدّت الوصية بالثلث كحد أقصى إلا بإجازة الورثة.", size: 11.5, weight: "bold", color: "{pal['gold']}")
+      ])
+    )
+  )
+
+  # Heirs Selection Card
+  var heirRows = []
+  heirRows.add(sectionTitle("الزوجية والأصول", pal))
+  if dec == "male":
+    heirRows.add(heirStepper("الزوجات (٠–٤)", "h_wife", s["h_wife"] as int, 4, pal))
+  else:
+    heirRows.add(heirStepper("الزوج (٠–١)", "h_husband", s["h_husband"] as int, 1, pal))
+  heirRows.add(heirStepper("الأب", "h_father", s["h_father"] as int, 1, pal))
+  heirRows.add(heirStepper("الأم", "h_mother", s["h_mother"] as int, 1, pal))
+  heirRows.add(heirStepper("الجد لأب", "h_grandfather", s["h_grandfather"] as int, 1, pal))
+  heirRows.add(heirStepper("الجدة", "h_grandmother", s["h_grandmother"] as int, 1, pal))
+
+  heirRows.add(sectionTitle("الفروع (الأبناء وأبناء الابن)", pal))
+  heirRows.add(heirStepper("الأبناء (الذكور)", "h_son", s["h_son"] as int, 12, pal))
+  heirRows.add(heirStepper("البنات", "h_daughter", s["h_daughter"] as int, 12, pal))
+  heirRows.add(heirStepper("أبناء الابن", "h_gson", s["h_gson"] as int, 12, pal))
+  heirRows.add(heirStepper("بنات الابن", "h_gdaughter", s["h_gdaughter"] as int, 12, pal))
+
+  heirRows.add(sectionTitle("الحواشي (الإخوة والأخوات)", pal))
+  heirRows.add(heirStepper("الإخوة الأشقاء", "h_fbro", s["h_fbro"] as int, 12, pal))
+  heirRows.add(heirStepper("الأخوات الشقيقات", "h_fsis", s["h_fsis"] as int, 12, pal))
+  heirRows.add(heirStepper("الإخوة لأب", "h_pbro", s["h_pbro"] as int, 12, pal))
+  heirRows.add(heirStepper("الأخوات لأب", "h_psis", s["h_psis"] as int, 12, pal))
+  heirRows.add(heirStepper("الإخوة لأم", "h_msib", s["h_msib"] as int, 12, pal))
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: heirRows)
+    )
+  )
+
+  # Result Summary Card
+  var resItems = []
+  resItems.add(
+    ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+      ui.text("نتيجة التقسيم الشرعي", size: 15, weight: "bold", color: "{pal['text']}"),
+      ui.box(
+        bg: "{pal['goldSoft']}", borderColor: "{pal['gold']}", borderWidth: 0.9,
+        radius: 10, px: 9, py: 3,
+        child: ui.text("{res['caseType']}", size: 11.5, weight: "bold", color: "{pal['gold']}")
+      )
+    ])
+  )
+  resItems.add(
+    ui.row(gap: 6, wrap: true, children: [
+      ui.box(
+        bg: "{pal['accentSoft']}", radius: 10, px: 10, py: 5,
+        child: ui.text("التركة الصافية: {fmtMoney(res['netEstate'] as double, cur)}", size: 12, weight: "bold", color: "{pal['accent']}")
+      ),
+      ui.box(
+        bg: "{pal['surfaceAlt']}", radius: 10, px: 10, py: 5,
+        child: ui.text("أصل المسألة: {toAr(res['finalAsl'])}", size: 12, weight: "bold", color: "{pal['text']}")
+      )
+    ])
+  )
+
+  if shares.isEmpty:
+    resItems.add(ui.text("اختر وارثاً واحداً على الأقل لإظهار التقسيم الشرعي.", size: 13, color: "{pal['sub']}"))
+  else:
+    for sh0 in shares:
+      sh = sh0 as Map
+      fr = sh["frac"] as Map
+      cnt = sh["count"] as int
+      amt = sh["amount"] as double
+      perEach = sh["perEach"] as double
+      pct = sh["pct"] as double
+      resItems.add(
+        ui.box(
+          bg: "{pal['surfaceAlt']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+          radius: 13, padding: 12,
+          onTap: "open_heir_detail", payload: mkMap(["id", "{sh['id']}"]),
+          child: ui.column(gap: 5, crossAlign: "stretch", children: [
+            ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+              ui.text("{sh['name']}", size: 14.5, weight: "bold", color: "{pal['text']}"),
+              ui.box(
+                bg: "{pal['accent']}", radius: 9, px: 8, py: 2,
+                child: ui.text("{fLabel(fr)} · {fmtPct(pct)}", size: 11.5, weight: "bold", color: "#FFFFFF")
+              )
+            ]),
+            ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+              ui.text("{sh['kind']}", size: 12, color: "{pal['sub']}"),
+              ui.text(fmtMoney(amt, cur), size: 13.5, weight: "bold", color: "{pal['accent']}")
+            ]),
+            if cnt > 1:
+              ui.text("نصيب الفرد الواحد: {fmtMoney(perEach, cur)} ({fLabel(sh['perFrac'] as Map)})", size: 11.5, color: "{pal['gold']}"),
+            ui.text("{sh['reason']}", size: 11.5, color: "{pal['sub']}")
+          ])
+        )
+      )
+
+  if blocked.isNotEmpty:
+    resItems.add(sectionTitle("المحجوبون وسبب الحجب", pal))
+    for blk0 in blocked:
+      blk = blk0 as Map
+      resItems.add(
+        ui.box(
+          bg: "{pal['dangerSoft']}", borderColor: "{pal['border']}", borderWidth: 0.8,
+          radius: 12, px: 11, py: 9,
+          child: ui.column(gap: 2, crossAlign: "stretch", children: [
+            ui.text("{blk['name']} — محجوب", size: 13, weight: "bold", color: "{pal['danger']}"),
+            ui.text("{blk['reason']}", size: 11.5, color: "{pal['sub']}")
+          ])
+        )
+      )
+
+  resItems.add(
+    ui.row(gap: 7, wrap: true, children: [
+      pillBtn("مشاركة شهادة PNG", "share_mirath_card", mkMap([]), true, pal, "share"),
+      pillBtn("نسخ التقرير", "copy_mirath", mkMap([]), false, pal, "copy"),
+      pillBtn("عرض الشجرة", "set_tab", mkMap(["index", 2]), false, pal, "account_tree")
+    ])
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['accent']}", borderWidth: 1.1,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: resItems)
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# 7. TAB 1 — COMPREHENSIVE ZAKAT CALCULATOR (الزكاة)
+# =============================================================================
+buildZakatTab(s: Map, pal: Map) -> Map:
+  z = computeZakat(s)
+  cur = "{s['currency']}"
+  std = "{s['nisabStd']}"
+  isDue = z["isDue"] == true
+  pureG = z["pureGoldGrams"] as double
+  pureG10 = (pureG * 10.0).round()
+  pureGStr = "{toAr((pureG10 / 10).floor())}.{toAr(pureG10 % 10)}"
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("حاسبة الزكاة الشاملة", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("زكاة النقد والذهب بالعيارات والفضة والتجارة والنصاب", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  # Nisab Card
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        sectionTitle("معيار النصاب وأسعار المعادن ({cur}/غرام)", pal),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("نصاب الذهب (٨٥ غ)", "set_nisab_std", mkMap(["std", "gold"]), std == "gold", pal),
+          pillBtn("نصاب الفضة (٥٩٥ غ)", "set_nisab_std", mkMap(["std", "silver"]), std == "silver", pal)
+        ]),
+        ui.row(gap: 8, mainSize: "max", children: [
+          ui.expanded(
+            child: ui.textField(
+              key: "z_gp_in", label: "سعر غرام الذهب ٢٤", value: "{s['goldPrice']}",
+              keyboard: "number", onChanged: "set_z_gp"
+            )
+          ),
+          ui.expanded(
+            child: ui.textField(
+              key: "z_sp_in", label: "سعر غرام الفضة", value: "{s['silverPrice']}",
+              keyboard: "number", onChanged: "set_z_sp"
+            )
+          )
+        ]),
+        ui.text("النصاب المعتمد حالياً: {fmtMoney(z['activeNisab'] as double, cur)}", size: 12.5, weight: "bold", color: "{pal['gold']}")
+      ])
+    )
+  )
+
+  # Wealth Inputs Card
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        sectionTitle("الأموال والأصول التي حال عليها الحول", pal),
+        ui.textField(
+          key: "z_cash_in", label: "النقد والرصيد البنكي ({cur})", value: "{s['z_cash']}",
+          keyboard: "number", onChanged: "set_z_cash"
+        ),
+        ui.textField(
+          key: "z_trade_in", label: "الأسهم وعروض التجارة ({cur})", value: "{s['z_trade']}",
+          keyboard: "number", onChanged: "set_z_trade"
+        ),
+        ui.row(gap: 6, mainSize: "max", children: [
+          ui.expanded(
+            child: ui.textField(
+              key: "z_g24_in", label: "ذهب ٢٤ (غ)", value: "{s['z_gold24']}",
+              keyboard: "number", onChanged: "set_z_g24"
+            )
+          ),
+          ui.expanded(
+            child: ui.textField(
+              key: "z_g21_in", label: "ذهب ٢١ (غ)", value: "{s['z_gold21']}",
+              keyboard: "number", onChanged: "set_z_g21"
+            )
+          ),
+          ui.expanded(
+            child: ui.textField(
+              key: "z_g18_in", label: "ذهب ١٨ (غ)", value: "{s['z_gold18']}",
+              keyboard: "number", onChanged: "set_z_g18"
+            )
+          )
+        ]),
+        ui.row(gap: 8, mainSize: "max", children: [
+          ui.expanded(
+            child: ui.textField(
+              key: "z_silv_in", label: "الفضة (غرام)", value: "{s['z_silver']}",
+              keyboard: "number", onChanged: "set_z_silver"
+            )
+          ),
+          ui.expanded(
+            child: ui.textField(
+              key: "z_debt_in", label: "الديون الحالة ({cur})", value: "{s['z_debt']}",
+              keyboard: "number", onChanged: "set_z_debt"
+            )
+          )
+        ]),
+        if pureG > 0.0:
+          ui.text("مكافئ الذهب الخالص عيار ٢٤: {pureGStr} غ ({fmtMoney(z['goldVal'] as double, cur)})", size: 12, color: "{pal['sub']}")
+      ])
+    )
+  )
+
+  # Zakat Result Card
+  cards.add(
+    ui.box(
+      bg: if isDue: "{pal['accentSoft']}" else: "{pal['surface']}",
+      borderColor: if isDue: "{pal['accent']}" else: "{pal['border']}",
+      borderWidth: 1.2,
+      radius: 18,
+      padding: 16,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+          ui.text("ملخص الزكاة الواجبة", size: 15, weight: "bold", color: "{pal['text']}"),
+          ui.box(
+            bg: if isDue: "{pal['accent']}" else: "{pal['surfaceAlt']}",
+            radius: 10, px: 10, py: 3,
+            child: ui.text(if isDue: "بلغ النصاب ✓" else: "دون النصاب", size: 11.5, weight: "bold", color: if isDue: "#FFFFFF" else: "{pal['sub']}")
+          )
+        ]),
+        ui.text("إجمالي الأصول: {fmtMoney(z['totalAssets'] as double, cur)}", size: 13, color: "{pal['sub']}"),
+        ui.text("صافي الوعاء الزكوي (بعد خصم الديون): {fmtMoney(z['netWealth'] as double, cur)}", size: 13.5, weight: "bold", color: "{pal['text']}"),
+        ui.box(
+          bg: "{pal['surface']}", borderColor: "{pal['gold']}", borderWidth: 1.0,
+          radius: 14, padding: 14,
+          child: ui.column(gap: 4, crossAlign: "center", children: [
+            ui.text("مقدار الزكاة المستحقة (٢.٥٪ — ربع العشر)", size: 12, color: "{pal['sub']}"),
+            ui.text(fmtMoney(z["zakatDue"] as double, cur), size: 22, weight: "bold", color: "{pal['accent']}")
+          ])
+        ),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("مشاركة تقرير PNG", "share_zakat_card", mkMap([]), true, pal, "share"),
+          pillBtn("نسخ الحساب", "copy_zakat", mkMap([]), false, pal, "copy")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# 8. TAB 2 — INTERACTIVE INHERITANCE DISTRIBUTION TREE (ui.graphBoard)
+# =============================================================================
+buildTreeTab(s: Map, pal: Map) -> Map:
+  res = computeMirath(s)
+  cur = "{s['currency']}"
+  treeDir = "{s['treeDir']}"
+  selId = "{s['treeSel']}"
+  nonce = s["treeNonce"] as int
+  shares = res["shares"] as List
+  blocked = res["blocked"] as List
+
+  var nodes = []
+  nodes.add(mkMap([
+    "id", "m_root",
+    "parentId", null,
+    "kind", "root",
+    "title", "التركة الصافية",
+    "subtitle", fmtMoney(res["netEstate"] as double, cur),
+    "badge", "{res['caseType']}",
+    "meta", "أصل المسألة: {toAr(res['finalAsl'])}",
+    "expandable", false,
+    "expanded", true,
+    "edgeActive", true,
+    "borderColor", "{pal['gold']}",
+    "accentColor", "{pal['accent']}",
+    "payload", mkMap(["id", "m_root"])
+  ]))
+
+  for sh0 in shares:
+    sh = sh0 as Map
+    hid = "{sh['id']}"
+    fr = sh["frac"] as Map
+    amt = sh["amount"] as double
+    pct = sh["pct"] as double
+    nodes.add(mkMap([
+      "id", hid,
+      "parentId", "m_root",
+      "kind", "node",
+      "title", "{sh['name']}",
+      "subtitle", fmtMoney(amt, cur),
+      "badge", "{fLabel(fr)} · {fmtPct(pct)}",
+      "meta", "{sh['kind']}",
+      "edgeActive", true,
+      "borderColor", if selId == hid: "{pal['gold']}" else: "{pal['accent']}",
+      "accentColor", "{pal['accent']}",
+      "payload", mkMap(["id", hid])
+    ]))
+
+  for blk0 in blocked:
+    blk = blk0 as Map
+    bid = "{blk['id']}"
+    nodes.add(mkMap([
+      "id", bid,
+      "parentId", "m_root",
+      "kind", "more",
+      "title", "{blk['name']}",
+      "subtitle", "محجوب (٠)",
+      "badge", "حجب",
+      "meta", "لا يرث في هذه المسألة",
+      "edgeActive", false,
+      "borderColor", "{pal['danger']}",
+      "accentColor", "{pal['danger']}",
+      "payload", mkMap(["id", bid])
+    ]))
+
+  topBar = ui.box(
+    bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+    px: 12, py: 9,
+    child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.column(gap: 2, crossAlign: "start", children: [
+          ui.text("شجرة توزيع الميراث", size: 16, weight: "bold", color: "{pal['text']}", maxLines: 1),
+          ui.text("اضغط على أي وارث لعرض التأصيل الشرعي", size: 11.5, color: "{pal['sub']}", maxLines: 1)
+        ])
+      ),
+      pillBtn(if treeDir == "vertical": "أفقي" else: "عمودي", "toggle_tree_dir", mkMap([]), false, pal)
+    ])
+  )
+
+  board = ui.expanded(
+    child: ui.graphBoard(
+      key: "mirath_board_{treeDir}",
+      bg: "{pal['boardBg']}",
+      dotColor: "{pal['boardDot']}",
+      rtl: true,
+      direction: treeDir,
+      nodeWidth: 204,
+      nodeHeight: 86,
+      levelGap: 66,
+      siblingGap: 18,
+      selectedId: selId,
+      focusNonce: nonce,
+      nodes: nodes,
+      onNodeTap: "tree_tap_heir",
+      showControls: true,
+      emptyText: "اختر الورثة من تبويب المواريث"
+    )
+  )
+
+  return ui.column(gap: 0, crossAlign: "stretch", children: [topBar, board])
+
+# =============================================================================
+# 9. TAB 3 — FIQH GUIDE, MASARIF & SETTINGS (الدليل)
+# =============================================================================
+buildGuideTab(s: Map, pal: Map) -> Map:
+  sub = "{s['guideSub']}"
+  cur = "{s['currency']}"
+  curTheme = "{s['theme']}"
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("الدليل الفقهي والإعدادات", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("الفروض المقدرة · مصارف الزكاة · العملة والمظهر والودجت", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  cards.add(
+    ui.row(gap: 7, wrap: true, children: [
+      pillBtn("الفروض الستة", "set_guide_sub", mkMap(["sub", "faraid"]), sub == "faraid", pal),
+      pillBtn("مصارف الزكاة", "set_guide_sub", mkMap(["sub", "masarif"]), sub == "masarif", pal),
+      pillBtn("الإعدادات والودجت", "set_guide_sub", mkMap(["sub", "settings"]), sub == "settings", pal)
+    ])
+  )
+
+  if sub == "faraid":
+    faraidItems = [
+      mkMap(["t", "النصف (١/٢)", "d", "يستحقه خمسة: الزوج بلا فرع، البنت الواحدة، بنت الابن الواحدة، الأخت الشقيقة الواحدة، الأخت لأب الواحدة عند تحقق الشروط."]),
+      mkMap(["t", "الربع (١/٤)", "d", "يستحقه اثنان: الزوج مع الفرع الوارث، والزوجة (أو الزوجات) عند عدم الفرع الوارث."]),
+      mkMap(["t", "الثمن (١/٨)", "d", "تستحقه الزوجة (أو الزوجات بالتساوي) عند وجود الفرع الوارث."]),
+      mkMap(["t", "الثلثان (٢/٣)", "d", "تستحقه البنات (٢ فأكثر)، بنات الابن (٢ فأكثر)، الشقيقات (٢ فأكثر)، والأخوات لأب (٢ فأكثر) بلا معصّب."]),
+      mkMap(["t", "الثلث (١/٣)", "d", "تستحقه الأم بلا فرع ولا جمع إخوة، والإخوة لأم (٢ فأكثر) عند الكلالة."]),
+      mkMap(["t", "السدس (١/٦)", "d", "يستحقه الأب والجد والأم والجدة وبنت الابن تكملة للثلثين والأخت لأب تكملة للثلثين والواحد من الإخوة لأم."]),
+      mkMap(["t", "العول والرد", "d", "العول: زيادة السهام على أصل المسألة فتُنقص الأنصبة تناسبياً. الرد: زيادة التركة عن الفروض بلا عاصب فتُرد على غير الزوجين."])
+    ]
+    for it0 in faraidItems:
+      it = it0 as Map
+      cards.add(
+        ui.box(
+          bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+          radius: 15, padding: 14,
+          child: ui.column(gap: 5, crossAlign: "stretch", children: [
+            ui.text("{it['t']}", size: 14.5, weight: "bold", color: "{pal['accent']}"),
+            ui.text("{it['d']}", size: 13, color: "{pal['text']}")
+          ])
+        )
+      )
+  else if sub == "masarif":
+    cards.add(
+      ui.box(
+        bg: "{pal['goldSoft']}", borderColor: "{pal['gold']}", borderWidth: 1.0,
+        radius: 15, padding: 14,
+        child: ui.column(gap: 5, crossAlign: "stretch", children: [
+          ui.text("﴿ إِنَّمَا الصَّدَقَاتُ لِلْفُقَرَاءِ وَالْمَسَاكِينِ وَالْعَامِلِينَ عَلَيْهَا وَالْمُؤَلَّفَةِ قُلُوبُهُمْ وَفِي الرِّقَابِ وَالْغَارِمِينَ وَفِي سَبِيلِ اللَّهِ وَابْنِ السَّبِيلِ ﴾", size: 14, weight: "bold", color: "{pal['text']}"),
+          ui.text("سورة التوبة — الآية ٦٠", size: 12, weight: "bold", color: "{pal['gold']}")
+        ])
+      )
+    )
+    masarifList = [
+      mkMap(["t", "١. الفقراء", "d", "من لا يجد شيئاً أو يجد أقل من نصف كفايته الأساسية."]),
+      mkMap(["t", "٢. المساكين", "d", "من يجد نصف كفايته فأكثر ولا تبلغ تمام الكفاية."]),
+      mkMap(["t", "٣. العاملون عليها", "d", "الجباة والحفظة والقائمون على جمع الزكاة وتوزيعها بإذن ولي الأمر."]),
+      mkMap(["t", "٤. المؤلفة قلوبهم", "d", "من يُرجى تأليف قلبه للإسلام أو تثبيته عليه."]),
+      mkMap(["t", "٥. في الرقاب", "d", "فك الأسرى وتحرير الرقاب."]),
+      mkMap(["t", "٦. الغارمون", "d", "المدينون العاجزون عن سداد ديونهم المشروعة أو المصلحون بين الناس."]),
+      mkMap(["t", "٧. في سبيل الله", "d", "نصرة الدين والعمل الدعوي والعلمي المعتبر عند الفقهاء."]),
+      mkMap(["t", "٨. ابن السبيل", "d", "المسافر المنقطع عن بلده وماله فيُعطى ما يوصله لبلده."])
+    ]
+    for ms0 in masarifList:
+      ms = ms0 as Map
+      cards.add(
+        ui.box(
+          bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+          radius: 14, padding: 13,
+          child: ui.column(gap: 4, crossAlign: "stretch", children: [
+            ui.text("{ms['t']}", size: 14, weight: "bold", color: "{pal['accent']}"),
+            ui.text("{ms['d']}", size: 13, color: "{pal['text']}")
+          ])
+        )
+      )
+  else:
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+        radius: 16, padding: 14,
+        child: ui.column(gap: 10, crossAlign: "stretch", children: [
+          sectionTitle("العملة الافتراضية", pal),
+          ui.row(gap: 7, wrap: true, children: [
+            pillBtn("ر.س", "set_currency", mkMap(["c", "ر.س"]), cur == "ر.س", pal),
+            pillBtn("₪", "set_currency", mkMap(["c", "₪"]), cur == "₪", pal),
+            pillBtn("$", "set_currency", mkMap(["c", "$"]), cur == "$", pal),
+            pillBtn("د.أ", "set_currency", mkMap(["c", "د.أ"]), cur == "د.أ", pal),
+            pillBtn("ج.م", "set_currency", mkMap(["c", "ج.م"]), cur == "ج.م", pal),
+            pillBtn("د.إ", "set_currency", mkMap(["c", "د.إ"]), cur == "د.إ", pal)
+          ])
+        ])
+      )
+    )
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+        radius: 16, padding: 14,
+        child: ui.column(gap: 10, crossAlign: "stretch", children: [
+          sectionTitle("سمة التطبيق", pal),
+          ui.row(gap: 7, wrap: true, children: [
+            pillBtn("ورق دافئ", "set_theme", mkMap(["theme", "parchment"]), curTheme == "parchment", pal),
+            pillBtn("نهاري", "set_theme", mkMap(["theme", "light"]), curTheme == "light", pal),
+            pillBtn("ليلي", "set_theme", mkMap(["theme", "dark"]), curTheme == "dark", pal)
+          ])
+        ])
+      )
+    )
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+        radius: 16, padding: 14,
+        child: ui.column(gap: 10, crossAlign: "stretch", children: [
+          sectionTitle("ودجت الشاشة الرئيسية", pal),
+          ui.text("يعرض ملخص نصاب الزكاة ومقدار الزكاة المستحقة مباشرة على الشاشة الرئيسية.", size: 13, color: "{pal['sub']}"),
+          ui.row(mainSize: "max", align: "start", children: [
+            pillBtn("تثبيت الودجت", "pin_home_widget", mkMap([]), true, pal, "widgets")
+          ])
+        ])
+      )
+    )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# 10. DIALOG, HOME WIDGET & RENDER
+# =============================================================================
+buildHeirDialog(s: Map, pal: Map) -> Map?:
+  did = "{s['detailDlg']}".trim()
+  if did.isEmpty:
+    return null
+  res = computeMirath(s)
+  cur = "{s['currency']}"
+  for sh0 in (res["shares"] as List):
+    sh = sh0 as Map
+    if "{sh['id']}" == did:
+      fr = sh["frac"] as Map
+      return ui.dialog(
+        key: "mirath_detail_dlg",
+        title: "{sh['name']}",
+        subtitle: "{sh['kind']} · {fLabel(fr)} ({fmtPct(sh['pct'] as double)})",
+        onDismiss: "close_dialog",
+        content: ui.column(gap: 9, crossAlign: "stretch", children: [
+          ui.text("المبلغ الإجمالي: {fmtMoney(sh['amount'] as double, cur)}", size: 15, weight: "bold", color: "{pal['accent']}"),
+          if (sh["count"] as int) > 1:
+            ui.text("نصيب الفرد الواحد: {fmtMoney(sh['perEach'] as double, cur)}", size: 13.5, weight: "bold", color: "{pal['gold']}"),
+          ui.box(
+            bg: "{pal['goldSoft']}", borderColor: "{pal['gold']}", borderWidth: 0.9,
+            radius: 12, padding: 11,
+            child: ui.text("{sh['reason']}", size: 13, color: "{pal['text']}")
+          )
+        ]),
+        actions: [pillBtn("إغلاق", "close_dialog", mkMap([]), true, pal)]
+      )
+  for blk0 in (res["blocked"] as List):
+    blk = blk0 as Map
+    if "{blk['id']}" == did:
+      return ui.dialog(
+        key: "mirath_detail_dlg",
+        title: "{blk['name']} — محجوب",
+        subtitle: "حجب حرمان شرعي",
+        onDismiss: "close_dialog",
+        content: ui.text("{blk['reason']}", size: 14, color: "{pal['text']}"),
+        actions: [pillBtn("إغلاق", "close_dialog", mkMap([]), true, pal)]
+      )
+  return null
+
+renderHomeWidget(state: Map, config: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  z = computeZakat(s)
+  cur = "{s['currency']}"
+  isDue = z["isDue"] == true
+  return ui.box(
+    bg: "#0F2B23", radius: 18, padding: 13,
+    child: ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.row(gap: 6, mainSize: "max", align: "between", children: [
+        ui.expanded(child: ui.text("المواريث والزكاة · قدس", size: 12, weight: "bold", color: "#F2C96B", maxLines: 1)),
+        ui.text(if isDue: "زكاة واجبة" else: "دون النصاب", size: 11, weight: "bold", color: "#7CE0B9")
+      ]),
+      ui.text("النصاب: {fmtMoney(z['activeNisab'] as double, cur)}", size: 12, color: "#D6ECE4", maxLines: 1),
+      ui.text("الزكاة: {fmtMoney(z['zakatDue'] as double, cur)}", size: 15, weight: "bold", color: "#FFFFFF", maxLines: 1)
+    ])
+  )
+
+navTabItem(lbl: String, ico: String, idx: int, active: bool, pal: Map) -> Map:
+  col = if active: "{pal['accent']}" else: "{pal['sub']}"
+  bgCol = if active: "{pal['accentSoft']}" else: "#00000000"
+  return ui.box(
+    bg: bgCol, radius: 12, px: 4, py: 6,
+    onTap: "set_tab", payload: mkMap(["index", idx]),
+    child: ui.column(gap: 3, crossAlign: "center", children: [
+      ui.icon(ico, size: 20, color: col),
+      ui.text(lbl, size: 10.5, weight: if active: "bold" else: "normal", color: col, maxLines: 1)
+    ])
+  )
+
+render(state: Map) -> Map:
+  s = hydrateState(state)
+  pal = getPalette("{s['theme']}")
+  tab = s["tab"] as int
+  dlgId = "{s['detailDlg']}".trim()
+
+  var bodyNode: Map = ui.box(child: ui.text(""))
+  var allowScroll = true
+  var routeKey = "tab_{tab}"
+
+  if tab == 0:
+    bodyNode = buildMirathTab(s, pal)
+  else if tab == 1:
+    bodyNode = buildZakatTab(s, pal)
+  else if tab == 2:
+    bodyNode = buildTreeTab(s, pal)
+    allowScroll = false
+  else:
+    bodyNode = buildGuideTab(s, pal)
+    routeKey = "guide_{s['guideSub']}"
+
+  canPopNow = dlgId.isEmpty and tab == 0
+
+  bottomBar = ui.box(
+    bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+    px: 4, py: 6,
+    child: ui.row(gap: 4, mainSize: "max", children: [
+      ui.expanded(child: navTabItem("المواريث", "balance", 0, tab == 0, pal)),
+      ui.expanded(child: navTabItem("الزكاة", "calculate", 1, tab == 1, pal)),
+      ui.expanded(child: navTabItem("الشجرة", "account_tree", 2, tab == 2, pal)),
+      ui.expanded(child: navTabItem("الدليل", "menu_book", 3, tab == 3, pal))
+    ])
+  )
+
+  return ui.page(
+    title: "حاسبة المواريث والزكاة",
+    rtl: true,
+    theme: "{pal['uiTheme']}",
+    bg: "{pal['bg']}",
+    accentColor: "{pal['accent']}",
+    scroll: allowScroll,
+    canPop: canPopNow,
+    onBack: "handle_back",
+    dialog: buildHeirDialog(s, pal),
+    bottomBar: bottomBar,
+    body: if allowScroll: ui.transition(routeKey: routeKey, type: "fadeThrough", durationMs: 220, child: bodyNode) else: bodyNode
+  )
+
+# =============================================================================
+# 11. ACTION HANDLER
+# =============================================================================
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  s["toast"] = ""
+
+  if action == "clear_toast":
+    return s
+
+  if action == "handle_back":
+    if "{s['detailDlg']}".isNotEmpty:
+      s["detailDlg"] = ""
+      return s
+    if (s["tab"] as int) != 0:
+      s["tab"] = 0
+      return s
+    return s
+
+  if action == "set_tab":
+    s["tab"] = (payload["index"] ?? 0) as int
+    await rt.haptic("selection")
+    return s
+
+  if action == "set_deceased":
+    d = "{payload['d'] ?? 'male'}"
+    s["deceased"] = d
+    if d == "male":
+      s["h_husband"] = 0
+    else:
+      s["h_wife"] = 0
+    return s
+
+  if action == "set_field":
+    s["estateStr"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_debt":
+    s["debtStr"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_will":
+    s["willStr"] = "{payload['value'] ?? ''}"
+    return s
+
+  if action == "step_heir":
+    k = "{payload['k'] ?? ''}"
+    delta = (payload["delta"] ?? 0) as int
+    mx = (payload["max"] ?? 12) as int
+    if k.isNotEmpty and s[k] != null:
+      cur = s[k] as int
+      var nxt = cur + delta
+      if nxt < 0:
+        nxt = 0
+      if nxt > mx:
+        nxt = mx
+      s[k] = nxt
+      await rt.haptic("selection")
+    return s
+
+  if action == "reset_mirath":
+    for k in ["h_husband", "h_wife", "h_father", "h_mother", "h_grandfather", "h_grandmother", "h_son", "h_daughter", "h_gson", "h_gdaughter", "h_fbro", "h_fsis", "h_pbro", "h_psis", "h_msib"]:
+      s[k] = 0
+    s["toast"] = "تم تصفير الورثة"
+    return s
+
+  if action == "preset_mirath":
+    p = "{payload['p'] ?? 'standard'}"
+    for k in ["h_husband", "h_wife", "h_father", "h_mother", "h_grandfather", "h_grandmother", "h_son", "h_daughter", "h_gson", "h_gdaughter", "h_fbro", "h_fsis", "h_pbro", "h_psis", "h_msib"]:
+      s[k] = 0
+    if p == "awl":
+      s["deceased"] = "female"
+      s["h_husband"] = 1
+      s["h_mother"] = 1
+      s["h_fsis"] = 2
+      s["toast"] = "مسألة العول: زوج + أم + أختان شقيقتان (تعول من ٦ إلى ٨)"
+    else if p == "radd":
+      s["deceased"] = "male"
+      s["h_mother"] = 1
+      s["h_daughter"] = 1
+      s["toast"] = "مسألة الرد: أم + بنت (يُرد الباقي بنسبة ١:٣)"
+    else if p == "umariyyah":
+      s["deceased"] = "female"
+      s["h_husband"] = 1
+      s["h_father"] = 1
+      s["h_mother"] = 1
+      s["toast"] = "المسألة العمرية: زوج + أب + أم (للأم ثلث الباقي)"
+    else:
+      s["deceased"] = "male"
+      s["h_wife"] = 1
+      s["h_father"] = 1
+      s["h_mother"] = 1
+      s["h_son"] = 1
+      s["h_daughter"] = 2
+      s["toast"] = "تم تحميل مثال العائلة القياسية"
+    return s
+
+  if action == "open_heir_detail":
+    s["detailDlg"] = "{payload['id'] ?? ''}"
+    return s
+
+  if action == "tree_tap_heir":
+    nid = "{payload['id'] ?? ''}"
+    if nid.isNotEmpty:
+      s["treeSel"] = nid
+      s["treeNonce"] = (s["treeNonce"] as int) + 1
+      if nid != "m_root":
+        s["detailDlg"] = nid
+    return s
+
+  if action == "toggle_tree_dir":
+    s["treeDir"] = if "{s['treeDir']}" == "vertical": "horizontal" else: "vertical"
+    s["treeNonce"] = (s["treeNonce"] as int) + 1
+    return s
+
+  if action == "close_dialog":
+    s["detailDlg"] = ""
+    return s
+
+  if action == "copy_mirath":
+    res = computeMirath(s)
+    cur = "{s['currency']}"
+    var lines = "تقرير توزيع التركة الشرعي ({res['caseType']})\nالتركة الصافية: {fmtMoney(res['netEstate'] as double, cur)} | أصل المسألة: {toAr(res['finalAsl'])}\n"
+    for sh0 in (res["shares"] as List):
+      sh = sh0 as Map
+      lines = "{lines}\n• {sh['name']}: {fLabel(sh['frac'] as Map)} ({fmtPct(sh['pct'] as double)}) = {fmtMoney(sh['amount'] as double, cur)}"
+    await rt.clipboardWrite(lines)
+    s["toast"] = "تم نسخ تقرير المواريث ✓"
+    return s
+
+  if action == "share_mirath_card":
+    res = computeMirath(s)
+    cur = "{s['currency']}"
+    var lines = ""
+    for sh0 in (res["shares"] as List):
+      sh = sh0 as Map
+      lines = "{lines}• {sh['name']}: {fLabel(sh['frac'] as Map)} ({fmtPct(sh['pct'] as double)}) — {fmtMoney(sh['amount'] as double, cur)}\n"
+    await rt.shareImageCard(mkMap([
+      "title", "شهادة تقسيم التركة الشرعي",
+      "subtitle", "الصافي: {fmtMoney(res['netEstate'] as double, cur)} · {res['caseType']} · أصل {toAr(res['finalAsl'])}",
+      "body", lines,
+      "footer", "حاسبة المواريث والزكاة · قدس",
+      "accent", "#1B6B4F"
+    ]))
+    s["toast"] = "تم تجهيز شهادة التوزيع ✓"
+    return s
+
+  # Zakat actions
+  if action == "set_nisab_std":
+    s["nisabStd"] = "{payload['std'] ?? 'gold'}"
+    return s
+  if action == "set_z_gp":
+    s["goldPrice"] = "{payload['value'] ?? ''}"
+    persistPrefs(s)
+    return s
+  if action == "set_z_sp":
+    s["silverPrice"] = "{payload['value'] ?? ''}"
+    persistPrefs(s)
+    return s
+  if action == "set_z_cash":
+    s["z_cash"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_z_trade":
+    s["z_trade"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_z_g24":
+    s["z_gold24"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_z_g21":
+    s["z_gold21"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_z_g18":
+    s["z_gold18"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_z_silver":
+    s["z_silver"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_z_debt":
+    s["z_debt"] = "{payload['value'] ?? ''}"
+    return s
+
+  if action == "copy_zakat":
+    z = computeZakat(s)
+    cur = "{s['currency']}"
+    txt = "ملخص حساب الزكاة\nالنصاب المعتمد: {fmtMoney(z['activeNisab'] as double, cur)}\nصافي الوعاء الزكوي: {fmtMoney(z['netWealth'] as double, cur)}\nالزكاة الواجبة (٢.٥٪): {fmtMoney(z['zakatDue'] as double, cur)}"
+    await rt.clipboardWrite(txt)
+    s["toast"] = "تم نسخ ملخص الزكاة ✓"
+    return s
+
+  if action == "share_zakat_card":
+    z = computeZakat(s)
+    cur = "{s['currency']}"
+    stTxt = if z["isDue"] == true: "بلغ النصاب — تجب الزكاة" else: "دون النصاب — لا زكاة واجبة"
+    await rt.shareImageCard(mkMap([
+      "title", "تقرير حساب الزكاة الشرعي",
+      "subtitle", stTxt,
+      "body", "إجمالي الأصول: {fmtMoney(z['totalAssets'] as double, cur)}\nصافي الوعاء الزكوي: {fmtMoney(z['netWealth'] as double, cur)}\nالنصاب المعتمد: {fmtMoney(z['activeNisab'] as double, cur)}\nمقدار الزكاة (٢.٥٪): {fmtMoney(z['zakatDue'] as double, cur)}",
+      "footer", "حاسبة المواريث والزكاة · قدس",
+      "accent", "#1B6B4F"
+    ]))
+    s["toast"] = "تم تجهيز تقرير الزكاة ✓"
+    return s
+
+  if action == "set_guide_sub":
+    s["guideSub"] = "{payload['sub'] ?? 'faraid'}"
+    return s
+
+  if action == "set_currency":
+    s["currency"] = "{payload['c'] ?? 'ر.س'}"
+    persistPrefs(s)
+    return s
+
+  if action == "set_theme":
+    s["theme"] = "{payload['theme'] ?? 'parchment'}"
+    persistPrefs(s)
+    return s
+
+  if action == "pin_home_widget":
+    await rt.pinHomeWidget(mkMap(["title", "المواريث والزكاة · قدس"]))
+    s["toast"] = "تم إرسال طلب تثبيت الودجت ✓"
+    return s
+
+  return s

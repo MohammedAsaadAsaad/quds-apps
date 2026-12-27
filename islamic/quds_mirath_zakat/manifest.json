@@ -1,0 +1,16 @@
+{
+  "id": "org.quds.mirath_zakat",
+  "name": "Quds Mirath & Zakat Calculator",
+  "nameAr": "حاسبة المواريث والزكاة",
+  "version": "1.0.0",
+  "description": "Authentic Islamic Inheritance (Mirath / Faraid) & Comprehensive Zakat Calculator — exact integer-fraction Faraid solver supporting Asl al-Masalah, Awl, Radd, Umariyyatayn, Hajb & Ta'sib, interactive ui.graphBoard inheritance distribution tree, Gold/Silver/Cash/Trade Zakat with 24k/21k/18k gold conversion, Nisab check, Fiqh guide, PNG certificate export, 3 calm themes & Home Screen Widget.",
+  "descriptionAr": "حاسبة المواريث (علم الفرائض) والزكاة الشاملة — حساب دقيق بالكسور الشرعية (أصل المسألة، العول، الرد، الحجب، التعصيب، العمريتين)، شجرة توزيع تفاعلية للورثة، حاسبة زكاة المال والذهب بالعيارات والفضة والتجارة والنصاب، دليل الفروض ومصارف الزكاة، ومشاركة تقرير كصورة PNG.",
+  "author": "Quds Runtime Studio",
+  "category": "islamic",
+  "accentColor": "#1B6B4F",
+  "entryPoint": "main.quds",
+  "supportedPlatforms": ["android", "linux", "windows", "macos"],
+  "tags": ["mirath", "inheritance", "zakat", "fiqh", "islamic", "arabic"],
+  "requiredCapabilities": ["storage"],
+  "optionalCapabilities": ["clipboard.write"]
+}
