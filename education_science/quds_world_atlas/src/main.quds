@@ -1,0 +1,740 @@
+# أطلس العالم — الدول والعواصم — Quds World Atlas v1.0.0
+# ٥٢ دولة عربية وعالمية + بحث ثنائي اللغة + مقارنة دولتين والكثافة السكانية + محفوظات + اختبار ١٢ سؤالاً + ودجت
+use quds:ui as ui
+use quds:assets as assets
+use quds:storage as storage
+use quds:runtime as rt
+
+var _atlasCache: Map? = null
+
+mkMap(pairs: List) -> Map:
+  var m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    k = "{pairs[i]}"
+    m[k] = pairs[i + 1]
+    i += 2
+  return m
+
+toAr(val: Object?) -> String:
+  s = "{val ?? ''}"
+  return s.replaceAll("0", "٠").replaceAll("1", "١").replaceAll("2", "٢").replaceAll("3", "٣").replaceAll("4", "٤").replaceAll("5", "٥").replaceAll("6", "٦").replaceAll("7", "٧").replaceAll("8", "٨").replaceAll("9", "٩")
+
+fmt1(x: double) -> String:
+  r = (x * 10.0).round() / 10.0
+  return "{r}"
+
+loadAtlasData() -> Map:
+  if _atlasCache != null:
+    return _atlasCache as Map
+  raw = assets.readJson("assets/world_atlas_data.json")
+  if raw != null and raw is Map:
+    _atlasCache = raw as Map
+    return _atlasCache as Map
+  return mkMap(["countries", [], "quiz", []])
+
+getCountries() -> List:
+  d = loadAtlasData()
+  return d["countries"] as List
+
+getQuizBank() -> List:
+  d = loadAtlasData()
+  return d["quiz"] as List
+
+findCountry(cid: String) -> Map?:
+  for c0 in getCountries():
+    c = c0 as Map
+    if "{c['id']}" == cid:
+      return c
+  return null
+
+densityOf(c: Map) -> double:
+  popM = (c["pop"] as num).toDouble()
+  area = (c["area"] as num).toDouble()
+  if area <= 0.0:
+    return 0.0
+  return (popM * 1000000.0) / area
+
+getPalette(themeMode: String) -> Map:
+  if themeMode == "dark":
+    return mkMap([
+      "uiTheme", "dark",
+      "bg", "#0B1220", "surface", "#131D33", "surfaceAlt", "#1B2845",
+      "border", "#2B3D66", "text", "#F2F5FC", "sub", "#9BA9CE",
+      "accent", "#38BDF8", "accentSoft", "#13324D",
+      "gold", "#F5C249", "goldSoft", "#2B2413",
+      "ok", "#2DC48D", "okSoft", "#14382A",
+      "danger", "#EF6C75", "dangerSoft", "#361A1E"
+    ])
+  if themeMode == "parchment":
+    return mkMap([
+      "uiTheme", "light",
+      "bg", "#FAF6EE", "surface", "#FFFFFF", "surfaceAlt", "#F3ECDF",
+      "border", "#E3DAC8", "text", "#1E222D", "sub", "#676B78",
+      "accent", "#1D4ED8", "accentSoft", "#E6EEFF",
+      "gold", "#B6832C", "goldSoft", "#FBF2DF",
+      "ok", "#0F766E", "okSoft", "#CCFBF1",
+      "danger", "#C2414B", "dangerSoft", "#FCECEE"
+    ])
+  return mkMap([
+    "uiTheme", "light",
+    "bg", "#F4F7FB", "surface", "#FFFFFF", "surfaceAlt", "#EAF0F7",
+    "border", "#D3DFEE", "text", "#142033", "sub", "#5A677D",
+    "accent", "#1E40AF", "accentSoft", "#E5EEFF",
+    "gold", "#B47B17", "goldSoft", "#FEF3DC",
+    "ok", "#0F766E", "okSoft", "#CCFBF1",
+    "danger", "#C2414B", "dangerSoft", "#FCECEE"
+  ])
+
+hydrateState(raw: Map) -> Map:
+  s = mkMap([])
+  for k in raw.keys:
+    s[k] = raw[k]
+  if s["hydrated"] != true:
+    saved = storage.get("quds_world_atlas_v1")
+    if saved != null and saved is Map:
+      p = saved as Map
+      s["theme"] = "{p['theme'] ?? 'parchment'}"
+      if p["favs"] != null and p["favs"] is List:
+        s["favs"] = p["favs"]
+      if p["bestScore"] != null:
+        s["bestScore"] = p["bestScore"]
+    s["hydrated"] = true
+
+  if s["tab"] == null:
+    s["tab"] = 0
+  if s["theme"] == null:
+    s["theme"] = "parchment"
+  if s["continent"] == null:
+    s["continent"] = "all"
+  if s["query"] == null:
+    s["query"] = ""
+  if s["openId"] == null:
+    s["openId"] = ""
+  if s["cmpA"] == null:
+    s["cmpA"] = "ps"
+  if s["cmpB"] == null:
+    s["cmpB"] = "sa"
+  if s["favs"] == null:
+    s["favs"] = ["ps", "sa", "eg"]
+  if s["quizIdx"] == null:
+    s["quizIdx"] = 0
+  if s["quizScore"] == null:
+    s["quizScore"] = 0
+  if s["quizPicked"] == null:
+    s["quizPicked"] = -1
+  if s["quizDone"] == null:
+    s["quizDone"] = false
+  if s["bestScore"] == null:
+    s["bestScore"] = 0
+  if s["toast"] == null:
+    s["toast"] = ""
+  return s
+
+persistState(s: Map) -> void:
+  storage.set("quds_world_atlas_v1", mkMap([
+    "theme", "{s['theme']}",
+    "favs", s["favs"],
+    "bestScore", s["bestScore"]
+  ]))
+
+isFav(s: Map, cid: String) -> bool:
+  for f in (s["favs"] as List):
+    if "{f}" == cid:
+      return true
+  return false
+
+pillBtn(lbl: String, action: String, pay: Map, active: bool, pal: Map, iconName: String = "") -> Map:
+  bgCol = if active: "{pal['accent']}" else: "{pal['surfaceAlt']}"
+  fgCol = if active: "#FFFFFF" else: "{pal['text']}"
+  bdCol = if active: "{pal['accent']}" else: "{pal['border']}"
+  var items = []
+  if iconName.isNotEmpty:
+    items.add(ui.icon(iconName, size: 15, color: fgCol))
+  items.add(ui.text(lbl, size: 12, weight: "bold", color: fgCol, maxLines: 1))
+  return ui.box(
+    bg: bgCol, borderColor: bdCol, borderWidth: 1.0, radius: 20, px: 11, py: 7,
+    onTap: action, payload: pay,
+    child: ui.row(gap: 5, mainSize: "min", children: items)
+  )
+
+toastStrip(s: Map, pal: Map) -> Map?:
+  msg = "{s['toast']}".trim()
+  if msg.isEmpty:
+    return null
+  return ui.box(
+    bg: "{pal['accentSoft']}", borderColor: "{pal['accent']}", borderWidth: 0.9,
+    radius: 12, px: 12, py: 8, onTap: "clear_toast",
+    child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(child: ui.text(msg, size: 12, weight: "bold", color: "{pal['accent']}", maxLines: 2)),
+      ui.icon("close", size: 15, color: "{pal['accent']}")
+    ])
+  )
+
+# =============================================================================
+# TAB 0 — COUNTRIES DIRECTORY & CALM COUNTRY READER
+# =============================================================================
+buildCountryReader(c: Map, s: Map, pal: Map) -> Map:
+  cid = "{c['id']}"
+  fav = isFav(s, cid)
+  dens = densityOf(c)
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.row(wrap: true, gap: 7, children: [
+      pillBtn("رجوع", "close_country", mkMap([]), false, pal, "arrow_forward"),
+      pillBtn(if fav: "محفوظة" else: "حفظ", "toggle_fav", mkMap(["id", cid]), fav, pal, "bookmark"),
+      pillBtn("مشاركة PNG", "share_country", mkMap(["id", cid]), true, pal, "share")
+    ])
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 18, padding: 16,
+      child: ui.column(gap: 9, crossAlign: "stretch", children: [
+        ui.text("{c['flag']}  {c['ar']}", size: 22, weight: "bold", color: "{pal['text']}"),
+        ui.text("{c['en']} · {c['cont']}", size: 13, color: "{pal['sub']}"),
+        ui.row(wrap: true, gap: 7, children: [
+          ui.box(bg: "{pal['accentSoft']}", radius: 10, px: 10, py: 6, child: ui.text("العاصمة: {c['cap']}", size: 12.5, weight: "bold", color: "{pal['accent']}")),
+          ui.box(bg: "{pal['goldSoft']}", radius: 10, px: 10, py: 6, child: ui.text("السكان: {toAr(c['pop'])} مليون", size: 12.5, weight: "bold", color: "{pal['gold']}"))
+        ]),
+        ui.row(wrap: true, gap: 7, children: [
+          ui.box(bg: "{pal['surfaceAlt']}", radius: 10, px: 10, py: 6, child: ui.text("المساحة: {toAr(c['area'])} كم²", size: 12, color: "{pal['text']}")),
+          ui.box(bg: "{pal['okSoft']}", radius: 10, px: 10, py: 6, child: ui.text("الكثافة: {toAr(fmt1(dens))} /كم²", size: 12, weight: "bold", color: "{pal['ok']}"))
+        ])
+      ])
+    )
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text("العملة: {c['cur']}", size: 13, weight: "bold", color: "{pal['text']}"),
+        ui.text("اللغة الرسمية: {c['lang']}", size: 13, color: "{pal['text']}"),
+        ui.text("أبرز المعالم: {c['landmark']}", size: 13, color: "{pal['accent']}"),
+        ui.box(
+          bg: "{pal['surfaceAlt']}", radius: 12, padding: 11,
+          child: ui.text("{c['fact']}", size: 13, color: "{pal['text']}")
+        )
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+buildCountriesTab(s: Map, pal: Map) -> Map:
+  openId = "{s['openId']}"
+  if openId.isNotEmpty:
+    cObj = findCountry(openId)
+    if cObj != null:
+      return buildCountryReader(cObj as Map, s, pal)
+
+  all = getCountries()
+  cont = "{s['continent']}"
+  q = "{s['query']}".trim().toLowerCase()
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("أطلس العالم", size: 21, weight: "bold", color: "{pal['text']}"),
+      ui.text("{toAr(all.length)} دولة عربية وعالمية · عواصم ومعلومات دقيقة", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 12,
+      child: ui.column(gap: 9, crossAlign: "stretch", children: [
+        ui.textField(
+          key: "atlas_search_in", label: "بحث بالاسم أو العاصمة",
+          hint: "مثال: فلسطين، القدس، Japan، Tokyo",
+          value: "{s['query']}", prefixIcon: "search", onChanged: "set_query"
+        ),
+        ui.dropdown(
+          label: "تصفية حسب القارة / الإقليم", value: cont,
+          options: [
+            mkMap(["value", "all", "label", "جميع دول العالم (٥٢)"]),
+            mkMap(["value", "arab", "label", "العالم العربي (٢٢)"]),
+            mkMap(["value", "آسيا", "label", "آسيا"]),
+            mkMap(["value", "أفريقيا", "label", "أفريقيا"]),
+            mkMap(["value", "أوروبا", "label", "أوروبا"]),
+            mkMap(["value", "الأمريكتان", "label", "الأمريكتان"]),
+            mkMap(["value", "أوقيانوسيا", "label", "أوقيانوسيا"])
+          ],
+          onChanged: "set_continent"
+        )
+      ])
+    )
+  )
+
+  var shown = 0
+  for c0 in all:
+    c = c0 as Map
+    if cont == "arab" and c["arab"] != true:
+      continue
+    if cont != "all" and cont != "arab" and "{c['cont']}" != cont:
+      continue
+    if q.isNotEmpty:
+      hay = "{c['ar']} {c['en']} {c['cap']} {c['cont']}".toLowerCase()
+      if not hay.contains(q):
+        continue
+    shown += 1
+    cid = "{c['id']}"
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+        radius: 15, padding: 12,
+        onTap: "open_country", payload: mkMap(["id", cid]),
+        child: ui.row(gap: 10, mainSize: "max", align: "between", children: [
+          ui.text("{c['flag']}", size: 26),
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text("{c['ar']}", size: 14.5, weight: "bold", color: "{pal['text']}", maxLines: 1),
+              ui.text("العاصمة: {c['cap']} · {c['cont']}", size: 12, color: "{pal['sub']}", maxLines: 1)
+            ])
+          ),
+          ui.icon("chevron_left", size: 20, color: "{pal['sub']}")
+        ])
+      )
+    )
+
+  if shown == 0:
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+        radius: 14, padding: 16,
+        child: ui.text("لا توجد دول مطابقة لبحثك.", size: 13, color: "{pal['sub']}")
+      )
+    )
+
+  return ui.box(padding: 14, child: ui.column(gap: 10, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 1 — SIDE-BY-SIDE 2-COUNTRY COMPARISON WITH POPULATION DENSITY
+# =============================================================================
+buildCompareTab(s: Map, pal: Map) -> Map:
+  all = getCountries()
+  var opts = []
+  for c0 in all:
+    c = c0 as Map
+    opts.add(mkMap(["value", "{c['id']}", "label", "{c['flag']} {c['ar']}"]))
+
+  ca0 = findCountry("{s['cmpA']}")
+  cb0 = findCountry("{s['cmpB']}")
+  ca = if ca0 != null: ca0 as Map else: all[0] as Map
+  cb = if cb0 != null: cb0 as Map else: all[1] as Map
+  da = densityOf(ca)
+  db = densityOf(cb)
+
+  var cards = []
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("مقارنة دولتين جنباً إلى جنب", size: 17, weight: "bold", color: "{pal['text']}"),
+        ui.dropdown(label: "الدولة الأولى", value: "{ca['id']}", options: opts, onChanged: "set_cmp_a"),
+        ui.dropdown(label: "الدولة الثانية", value: "{cb['id']}", options: opts, onChanged: "set_cmp_b")
+      ])
+    )
+  )
+
+  rows = [
+    mkMap(["k", "العاصمة", "a", "{ca['cap']}", "b", "{cb['cap']}"]),
+    mkMap(["k", "القارة", "a", "{ca['cont']}", "b", "{cb['cont']}"]),
+    mkMap(["k", "السكان (مليون)", "a", "{toAr(ca['pop'])}", "b", "{toAr(cb['pop'])}"]),
+    mkMap(["k", "المساحة (كم²)", "a", "{toAr(ca['area'])}", "b", "{toAr(cb['area'])}"]),
+    mkMap(["k", "الكثافة (نسمة/كم²)", "a", "{toAr(fmt1(da))}", "b", "{toAr(fmt1(db))}"]),
+    mkMap(["k", "العملة", "a", "{ca['cur']}", "b", "{cb['cur']}"])
+  ]
+
+  var tblNodes = [
+    ui.row(gap: 6, mainSize: "max", children: [
+      ui.expanded(child: ui.box(bg: "{pal['accentSoft']}", radius: 10, padding: 8, child: ui.text("{ca['flag']} {ca['ar']}", size: 12.5, weight: "bold", color: "{pal['accent']}", maxLines: 1))),
+      ui.expanded(child: ui.box(bg: "{pal['goldSoft']}", radius: 10, padding: 8, child: ui.text("{cb['flag']} {cb['ar']}", size: 12.5, weight: "bold", color: "{pal['gold']}", maxLines: 1)))
+    ])
+  ]
+  for r0 in rows:
+    r = r0 as Map
+    tblNodes.add(
+      ui.box(
+        bg: "{pal['surfaceAlt']}", radius: 10, padding: 9,
+        child: ui.column(gap: 4, crossAlign: "stretch", children: [
+          ui.text("{r['k']}", size: 11.5, weight: "bold", color: "{pal['sub']}"),
+          ui.row(gap: 6, mainSize: "max", children: [
+            ui.expanded(child: ui.text("{r['a']}", size: 12.5, weight: "bold", color: "{pal['text']}", maxLines: 2)),
+            ui.expanded(child: ui.text("{r['b']}", size: 12.5, weight: "bold", color: "{pal['text']}", maxLines: 2))
+          ])
+        ])
+      )
+    )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 13,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: tblNodes)
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 2 — SAVED COUNTRIES & ARAB WORLD STATS
+# =============================================================================
+buildSavedTab(s: Map, pal: Map) -> Map:
+  var arabCount = 0
+  var arabPop = 0.0
+  var arabArea = 0
+  for c0 in getCountries():
+    c = c0 as Map
+    if c["arab"] == true:
+      arabCount += 1
+      arabPop += (c["pop"] as num).toDouble()
+      arabArea += (c["area"] as num).round()
+
+  var cards = []
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 18, padding: 15,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text("إحصاءات الوطن العربي", size: 17, weight: "bold", color: "{pal['text']}"),
+        ui.row(wrap: true, gap: 8, children: [
+          ui.box(bg: "{pal['accentSoft']}", radius: 11, px: 10, py: 7, child: ui.text("{toAr(arabCount)} دولة عربية", size: 12, weight: "bold", color: "{pal['accent']}")),
+          ui.box(bg: "{pal['goldSoft']}", radius: 11, px: 10, py: 7, child: ui.text("السكان ~ {toAr(arabPop.round())} مليون", size: 12, weight: "bold", color: "{pal['gold']}")),
+          ui.box(bg: "{pal['okSoft']}", radius: 11, px: 10, py: 7, child: ui.text("المساحة: {toAr(arabArea)} كم²", size: 12, weight: "bold", color: "{pal['ok']}"))
+        ])
+      ])
+    )
+  )
+
+  cards.add(ui.text("الدول المحفوظة", size: 16, weight: "bold", color: "{pal['text']}"))
+  favs = s["favs"] as List
+  if favs.isEmpty:
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+        radius: 14, padding: 15,
+        child: ui.text("لم تحفظ أي دولة بعد. افتح أي دولة واضغط حفظ.", size: 13, color: "{pal['sub']}")
+      )
+    )
+  else:
+    for fid in favs:
+      cObj = findCountry("{fid}")
+      if cObj != null:
+        c = cObj as Map
+        cards.add(
+          ui.box(
+            bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+            radius: 15, padding: 12,
+            onTap: "open_from_saved", payload: mkMap(["id", "{c['id']}"]),
+            child: ui.row(gap: 10, mainSize: "max", align: "between", children: [
+              ui.text("{c['flag']}", size: 24),
+              ui.expanded(
+                child: ui.column(gap: 2, crossAlign: "start", children: [
+                  ui.text("{c['ar']}", size: 14, weight: "bold", color: "{pal['text']}", maxLines: 1),
+                  ui.text("العاصمة: {c['cap']} · السكان {toAr(c['pop'])} م", size: 11.5, color: "{pal['sub']}", maxLines: 1)
+                ])
+              ),
+              ui.icon("chevron_left", size: 19, color: "{pal['sub']}")
+            ])
+          )
+        )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 3 — 12-QUESTION CAPITALS QUIZ + THEMES + HOME WIDGET
+# =============================================================================
+buildQuizTab(s: Map, pal: Map) -> Map:
+  bank = getQuizBank()
+  idx = s["quizIdx"] as int
+  score = s["quizScore"] as int
+  picked = s["quizPicked"] as int
+  done = s["quizDone"] == true
+  best = s["bestScore"] as int
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  if done or bank.isEmpty:
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['accent']}", borderWidth: 1.2,
+        radius: 18, padding: 16,
+        child: ui.column(gap: 10, crossAlign: "center", children: [
+          ui.icon("public", size: 38, color: "{pal['gold']}"),
+          ui.text("انتهى اختبار العواصم والجغرافيا!", size: 17, weight: "bold", color: "{pal['text']}"),
+          ui.text("نتيجتك: {toAr(score)} من {toAr(bank.length)} · الأفضل: {toAr(best)}", size: 14, weight: "bold", color: "{pal['accent']}"),
+          pillBtn("إعادة الاختبار", "quiz_restart", mkMap([]), true, pal, "refresh")
+        ])
+      )
+    )
+  else:
+    q = bank[idx] as Map
+    ans = q["ans"] as int
+    opts = q["opts"] as List
+    var optNodes = []
+    var oi = 0
+    while oi < opts.length:
+      var bgC = "{pal['surfaceAlt']}"
+      var bdC = "{pal['border']}"
+      var fgC = "{pal['text']}"
+      if picked >= 0:
+        if oi == ans:
+          bgC = "{pal['okSoft']}"
+          bdC = "{pal['ok']}"
+          fgC = "{pal['ok']}"
+        else if oi == picked:
+          bgC = "{pal['dangerSoft']}"
+          bdC = "{pal['danger']}"
+          fgC = "{pal['danger']}"
+      optNodes.add(
+        ui.box(
+          bg: bgC, borderColor: bdC, borderWidth: 1.0, radius: 12, px: 12, py: 10,
+          onTap: "quiz_pick", payload: mkMap(["i", oi]),
+          child: ui.text("{opts[oi]}", size: 13, weight: "bold", color: fgC)
+        )
+      )
+      oi += 1
+
+    var qBody = [
+      ui.row(gap: 8, mainSize: "max", align: "between", children: [
+        ui.expanded(child: ui.text("سؤال {toAr(idx + 1)} / {toAr(bank.length)}", size: 12, weight: "bold", color: "{pal['accent']}", maxLines: 1)),
+        ui.text("النقاط: {toAr(score)} · الأفضل: {toAr(best)}", size: 11.5, color: "{pal['sub']}")
+      ]),
+      ui.text("{q['q']}", size: 15, weight: "bold", color: "{pal['text']}"),
+      ui.column(gap: 7, crossAlign: "stretch", children: optNodes)
+    ]
+    if picked >= 0:
+      qBody.add(
+        ui.box(
+          bg: "{pal['accentSoft']}", radius: 11, padding: 10,
+          child: ui.text("معلومة: {q['exp']}", size: 12.5, color: "{pal['text']}")
+        )
+      )
+      qBody.add(
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("السؤال التالي", "quiz_next", mkMap([]), true, pal, "arrow_back")
+        ])
+      )
+
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+        radius: 18, padding: 15,
+        child: ui.column(gap: 11, crossAlign: "stretch", children: qBody)
+      )
+    )
+
+  curTheme = "{s['theme']}"
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("المظهر وودجت الشاشة الرئيسية", size: 14.5, weight: "bold", color: "{pal['text']}"),
+        ui.row(wrap: true, gap: 7, children: [
+          pillBtn("ورق أطلس", "set_theme", mkMap(["theme", "parchment"]), curTheme == "parchment", pal),
+          pillBtn("نهاري", "set_theme", mkMap(["theme", "light"]), curTheme == "light", pal),
+          pillBtn("ليلي", "set_theme", mkMap(["theme", "dark"]), curTheme == "dark", pal)
+        ]),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("تثبيت الودجت", "pin_home_widget", mkMap([]), true, pal, "widgets")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+renderHomeWidget(state: Map, config: Map) async -> Future<Map>:
+  all = getCountries()
+  idx = ((rt.nowMs() / 86400000).floor()) % all.length
+  c = all[idx] as Map
+  return ui.box(
+    bg: "#13294B", radius: 18, padding: 13,
+    child: ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.row(gap: 6, mainSize: "max", align: "between", children: [
+        ui.expanded(child: ui.text("أطلس العالم · دولة اليوم", size: 12, weight: "bold", color: "#F5C249", maxLines: 1)),
+        ui.text("{c['cont']}", size: 11.5, weight: "bold", color: "#7DD3FC")
+      ]),
+      ui.text("{c['flag']} {c['ar']} — العاصمة: {c['cap']}", size: 13.5, weight: "bold", color: "#FFFFFF", maxLines: 1),
+      ui.text("{c['landmark']}", size: 11.5, color: "#CBD5E1", maxLines: 2)
+    ])
+  )
+
+navTabItem(lbl: String, ico: String, idx: int, active: bool, pal: Map) -> Map:
+  col = if active: "{pal['accent']}" else: "{pal['sub']}"
+  bgCol = if active: "{pal['accentSoft']}" else: "#00000000"
+  return ui.box(
+    bg: bgCol, radius: 12, px: 4, py: 6,
+    onTap: "set_tab", payload: mkMap(["index", idx]),
+    child: ui.column(gap: 3, crossAlign: "center", children: [
+      ui.icon(ico, size: 20, color: col),
+      ui.text(lbl, size: 10.5, weight: if active: "bold" else: "normal", color: col, maxLines: 1)
+    ])
+  )
+
+render(state: Map) -> Map:
+  s = hydrateState(state)
+  pal = getPalette("{s['theme']}")
+  tab = s["tab"] as int
+  openId = "{s['openId']}"
+  var bodyNode: Map = ui.box(child: ui.text(""))
+  if tab == 0:
+    bodyNode = buildCountriesTab(s, pal)
+  else if tab == 1:
+    bodyNode = buildCompareTab(s, pal)
+  else if tab == 2:
+    bodyNode = buildSavedTab(s, pal)
+  else:
+    bodyNode = buildQuizTab(s, pal)
+
+  bottomBar = ui.box(
+    bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+    px: 4, py: 6,
+    child: ui.row(gap: 4, mainSize: "max", children: [
+      ui.expanded(child: navTabItem("الدول", "public", 0, tab == 0, pal)),
+      ui.expanded(child: navTabItem("المقارنة", "compare_arrows", 1, tab == 1, pal)),
+      ui.expanded(child: navTabItem("المحفوظات", "bookmarks", 2, tab == 2, pal)),
+      ui.expanded(child: navTabItem("الاختبار", "quiz", 3, tab == 3, pal))
+    ])
+  )
+
+  return ui.page(
+    title: "أطلس العالم", rtl: true, theme: "{pal['uiTheme']}",
+    bg: "{pal['bg']}", accentColor: "{pal['accent']}", scroll: true,
+    canPop: tab == 0 and openId.isEmpty, onBack: "handle_back", bottomBar: bottomBar,
+    body: ui.transition(routeKey: "tab_{tab}_{openId}", type: "fadeThrough", durationMs: 220, child: bodyNode)
+  )
+
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  s["toast"] = ""
+  if action == "clear_toast":
+    return s
+  if action == "handle_back":
+    if "{s['openId']}".isNotEmpty:
+      s["openId"] = ""
+    else if (s["tab"] as int) != 0:
+      s["tab"] = 0
+    return s
+  if action == "set_tab":
+    s["tab"] = (payload["index"] ?? 0) as int
+    s["openId"] = ""
+    await rt.haptic("selection")
+    return s
+  if action == "set_query":
+    s["query"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_continent":
+    s["continent"] = "{payload['value'] ?? 'all'}"
+    return s
+  if action == "open_country":
+    s["openId"] = "{payload['id'] ?? ''}"
+    await rt.haptic("selection")
+    return s
+  if action == "open_from_saved":
+    s["tab"] = 0
+    s["openId"] = "{payload['id'] ?? ''}"
+    await rt.haptic("selection")
+    return s
+  if action == "close_country":
+    s["openId"] = ""
+    return s
+  if action == "toggle_fav":
+    cid = "{payload['id'] ?? ''}"
+    var next = []
+    var existed = false
+    for f in (s["favs"] as List):
+      if "{f}" == cid:
+        existed = true
+      else:
+        next.add(f)
+    if not existed:
+      next.add(cid)
+      s["toast"] = "تم الحفظ في المفضلة ★"
+    else:
+      s["toast"] = "تمت الإزالة من المحفوظات"
+    s["favs"] = next
+    persistState(s)
+    await rt.haptic("light")
+    return s
+  if action == "share_country":
+    cObj = findCountry("{payload['id'] ?? ''}")
+    if cObj != null:
+      c = cObj as Map
+      await rt.shareImageCard(mkMap([
+        "title", "{c['flag']} {c['ar']} ({c['en']})",
+        "subtitle", "العاصمة: {c['cap']} · القارة: {c['cont']}",
+        "body", "السكان: {toAr(c['pop'])} مليون · المساحة: {toAr(c['area'])} كم²\nالعملة: {c['cur']}\nأبرز المعالم: {c['landmark']}\n{c['fact']}",
+        "footer", "أطلس العالم · تطبيقات قدس",
+        "accent", "#1E40AF"
+      ]))
+      s["toast"] = "تم تجهيز بطاقة الدولة PNG ✓"
+    return s
+  if action == "set_cmp_a":
+    s["cmpA"] = "{payload['value'] ?? 'ps'}"
+    return s
+  if action == "set_cmp_b":
+    s["cmpB"] = "{payload['value'] ?? 'sa'}"
+    return s
+  if action == "quiz_pick":
+    if (s["quizPicked"] as int) >= 0:
+      return s
+    pick = (payload["i"] ?? -1) as int
+    s["quizPicked"] = pick
+    bank = getQuizBank()
+    q = bank[s["quizIdx"] as int] as Map
+    if pick == (q["ans"] as int):
+      ns = (s["quizScore"] as int) + 1
+      s["quizScore"] = ns
+      if ns > (s["bestScore"] as int):
+        s["bestScore"] = ns
+        persistState(s)
+      await rt.haptic("medium")
+    else:
+      await rt.haptic("light")
+    return s
+  if action == "quiz_next":
+    bank = getQuizBank()
+    ni = (s["quizIdx"] as int) + 1
+    if ni >= bank.length:
+      s["quizDone"] = true
+    else:
+      s["quizIdx"] = ni
+      s["quizPicked"] = -1
+    return s
+  if action == "quiz_restart":
+    s["quizIdx"] = 0
+    s["quizScore"] = 0
+    s["quizPicked"] = -1
+    s["quizDone"] = false
+    return s
+  if action == "set_theme":
+    s["theme"] = "{payload['theme'] ?? 'parchment'}"
+    persistState(s)
+    return s
+  if action == "pin_home_widget":
+    await rt.pinHomeWidget(mkMap(["title", "أطلس العالم · دولة اليوم"]))
+    s["toast"] = "تم إرسال طلب تثبيت الودجت ✓"
+    return s
+  return s

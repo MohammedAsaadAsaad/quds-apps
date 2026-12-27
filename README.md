@@ -41,6 +41,7 @@
 | [`quds_cosmos`](education_science/quds_cosmos/) | **أطلس الكون والمجموعة الشمسية** | `v1.0.0` | `350.8 KB` | [`.qapp`](education_science/quds_cosmos/dist/quds_cosmos_v1.0.0.qapp) |
 | [`quds_arabic_lab`](education_science/quds_arabic_lab/) | **مختبر اللغة العربية — الصرف والإعراب** | `v1.0.0` | `412.3 KB` | [`.qapp`](education_science/quds_arabic_lab/dist/quds_arabic_lab_v1.0.0.qapp) |
 | [`quds_physics_lab`](education_science/quds_physics_lab/) | **مختبر الفيزياء — الميكانيكا والبصريات** | `v1.0.0` | `359.1 KB` | [`.qapp`](education_science/quds_physics_lab/dist/quds_physics_lab_v1.0.0.qapp) |
+| [`quds_world_atlas`](education_science/quds_world_atlas/) | **أطلس العالم — الدول والعواصم** | `v1.0.0` | `366.9 KB` | [`.qapp`](education_science/quds_world_atlas/dist/quds_world_atlas_v1.0.0.qapp) |
 
 ## 4. مختبرات اللغة والمطورين (`developer_labs/`)
 | المشروع | الاسم | الإصدار | الحجم | الحزمة الجاهزة |
