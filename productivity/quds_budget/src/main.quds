@@ -1,0 +1,1032 @@
+# ميزانيتي — إدارة المصاريف والميزانية — Quds Budget v1.0.0
+# تسجيل الدخل والمصاريف + سقف الميزانية + تحليلات الفئات + أهداف الادخار + الديون + تصدير CSV + قفل بصمة + ودجت
+use quds:ui as ui
+use quds:storage as storage
+use quds:runtime as rt
+
+# =============================================================================
+# 1. HELPERS & FORMATTING
+# =============================================================================
+mkMap(pairs: List) -> Map:
+  var m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    k = "{pairs[i]}"
+    m[k] = pairs[i + 1]
+    i += 2
+  return m
+
+toAr(val: Object?) -> String:
+  s = "{val ?? ''}"
+  return s.replaceAll("0", "٠").replaceAll("1", "١").replaceAll("2", "٢").replaceAll("3", "٣").replaceAll("4", "٤").replaceAll("5", "٥").replaceAll("6", "٦").replaceAll("7", "٧").replaceAll("8", "٨").replaceAll("9", "٩")
+
+digitOf(ch: String) -> int:
+  if ch == "0":
+    return 0
+  if ch == "1":
+    return 1
+  if ch == "2":
+    return 2
+  if ch == "3":
+    return 3
+  if ch == "4":
+    return 4
+  if ch == "5":
+    return 5
+  if ch == "6":
+    return 6
+  if ch == "7":
+    return 7
+  if ch == "8":
+    return 8
+  if ch == "9":
+    return 9
+  return -1
+
+parseAmt(raw: Object?) -> double:
+  var s = "{raw ?? ''}".trim()
+  s = s.replaceAll("٠", "0").replaceAll("١", "1").replaceAll("٢", "2").replaceAll("٣", "3").replaceAll("٤", "4").replaceAll("٥", "5").replaceAll("٦", "6").replaceAll("٧", "7").replaceAll("٨", "8").replaceAll("٩", "9")
+  s = s.replaceAll(",", "").replaceAll(" ", "")
+  if s.isEmpty:
+    return 0.0
+  var intP = 0.0
+  var fracP = 0.0
+  var sc = 1.0
+  var dot = false
+  var i = 0
+  while i < s.length:
+    ch = s[i]
+    if ch == ".":
+      dot = true
+    else:
+      d = digitOf(ch)
+      if d >= 0:
+        if dot:
+          sc = sc * 10.0
+          fracP = fracP + (d / sc)
+        else:
+          intP = intP * 10.0 + d
+    i += 1
+  return intP + fracP
+
+fmtMoney(v: double, cur: String) -> String:
+  neg = v < 0.0
+  av = if neg: -v else: v
+  cents = (av * 100.0).round()
+  whole = (cents / 100).floor()
+  rem = cents % 100
+  wStr = "{whole}"
+  var grp = ""
+  var cnt = 0
+  var i = wStr.length - 1
+  while i >= 0:
+    if cnt > 0 and cnt % 3 == 0:
+      grp = "٬{grp}"
+    grp = "{wStr[i]}{grp}"
+    cnt += 1
+    i -= 1
+  pfx = if neg: "−" else: ""
+  if rem == 0:
+    return "{pfx}{toAr(grp)} {cur}"
+  rStr = if rem < 10: "0{rem}" else: "{rem}"
+  return "{pfx}{toAr(grp)}.{toAr(rStr)} {cur}"
+
+catLabel(cid: String) -> String:
+  if cid == "food":
+    return "طعام وشراب"
+  if cid == "bills":
+    return "فواتير ومنزل"
+  if cid == "transport":
+    return "مواصلات"
+  if cid == "health":
+    return "صحة وعلاج"
+  if cid == "edu":
+    return "تعليم وكتب"
+  if cid == "shop":
+    return "تسوق"
+  if cid == "charity":
+    return "صدقة وزكاة"
+  if cid == "salary":
+    return "راتب ودخل"
+  return "أخرى"
+
+catColor(cid: String) -> String:
+  if cid == "food":
+    return "#E67E22"
+  if cid == "bills":
+    return "#2E86AB"
+  if cid == "transport":
+    return "#6C5CE7"
+  if cid == "health":
+    return "#D63031"
+  if cid == "edu":
+    return "#0F766E"
+  if cid == "shop":
+    return "#C05621"
+  if cid == "charity":
+    return "#127C56"
+  if cid == "salary":
+    return "#15803D"
+  return "#546E7A"
+
+# =============================================================================
+# 2. PALETTES & STATE
+# =============================================================================
+getPalette(themeMode: String) -> Map:
+  if themeMode == "dark":
+    return mkMap([
+      "uiTheme", "dark",
+      "bg", "#0A1512", "surface", "#12241F", "surfaceAlt", "#18302A",
+      "border", "#24443B", "text", "#F2F6F4", "sub", "#98B3AA",
+      "accent", "#2DC48D", "accentSoft", "#143A2C",
+      "gold", "#E5B752", "goldSoft", "#2B2414",
+      "danger", "#E06C75", "dangerSoft", "#331A1D"
+    ])
+  if themeMode == "parchment":
+    return mkMap([
+      "uiTheme", "light",
+      "bg", "#FAF6EE", "surface", "#FFFFFF", "surfaceAlt", "#F3ECDF",
+      "border", "#E5DAC5", "text", "#1E2622", "sub", "#676E67",
+      "accent", "#127C56", "accentSoft", "#E6F4EE",
+      "gold", "#B6832C", "goldSoft", "#FBF2DF",
+      "danger", "#C2414B", "dangerSoft", "#FCECEE"
+    ])
+  return mkMap([
+    "uiTheme", "light",
+    "bg", "#F4F9F6", "surface", "#FFFFFF", "surfaceAlt", "#EAF3EE",
+    "border", "#D5E5DC", "text", "#13231C", "sub", "#5A7066",
+    "accent", "#127C56", "accentSoft", "#E4F4ED",
+    "gold", "#B68229", "goldSoft", "#FDF6E6",
+    "danger", "#C2414B", "dangerSoft", "#FCECEE"
+  ])
+
+defaultTxns() -> List:
+  return [
+    mkMap(["id", "tx_1", "kind", "income", "cat", "salary", "amount", 4500.0, "note", "الراتب الشهري"]),
+    mkMap(["id", "tx_2", "kind", "expense", "cat", "bills", "amount", 950.0, "note", "كهرباء وإنترنت ومنزل"]),
+    mkMap(["id", "tx_3", "kind", "expense", "cat", "food", "amount", 480.0, "note", "مشتريات ومقاضي الأسبوع"]),
+    mkMap(["id", "tx_4", "kind", "expense", "cat", "charity", "amount", 200.0, "note", "صدقة جارية"])
+  ]
+
+defaultGoals() -> List:
+  return [
+    mkMap(["id", "g_1", "title", "صندوق الطوارئ", "target", 5000.0, "saved", 1800.0]),
+    mkMap(["id", "g_2", "title", "تحديث جهاز العمل", "target", 2500.0, "saved", 900.0])
+  ]
+
+hydrateState(raw: Map) -> Map:
+  s = mkMap([])
+  for k in raw.keys:
+    s[k] = raw[k]
+
+  if s["hydrated"] != true:
+    saved = storage.get("quds_budget_v1")
+    if saved != null and saved is Map:
+      p = saved as Map
+      s["theme"] = "{p['theme'] ?? 'light'}"
+      s["currency"] = "{p['currency'] ?? '₪'}"
+      if p["budgetCap"] != null:
+        s["budgetCap"] = "{p['budgetCap']}"
+      if p["txns"] != null and p["txns"] is List:
+        s["txns"] = p["txns"]
+      if p["goals"] != null and p["goals"] is List:
+        s["goals"] = p["goals"]
+      if p["debts"] != null and p["debts"] is List:
+        s["debts"] = p["debts"]
+      if p["bioLock"] != null:
+        s["bioLock"] = p["bioLock"]
+    s["hydrated"] = true
+
+  if s["tab"] == null:
+    s["tab"] = 0
+  if s["theme"] == null:
+    s["theme"] = "light"
+  if s["currency"] == null:
+    s["currency"] = "₪"
+  if s["budgetCap"] == null:
+    s["budgetCap"] = "3000"
+  if s["txns"] == null:
+    s["txns"] = defaultTxns()
+  if s["goals"] == null:
+    s["goals"] = defaultGoals()
+  if s["debts"] == null:
+    s["debts"] = []
+  if s["txFilter"] == null:
+    s["txFilter"] = "all"
+  if s["inKind"] == null:
+    s["inKind"] = "expense"
+  if s["inCat"] == null:
+    s["inCat"] = "food"
+  if s["inAmt"] == null:
+    s["inAmt"] = ""
+  if s["inNote"] == null:
+    s["inNote"] = ""
+  if s["goalTitle"] == null:
+    s["goalTitle"] = ""
+  if s["goalTarget"] == null:
+    s["goalTarget"] = ""
+  if s["debtPerson"] == null:
+    s["debtPerson"] = ""
+  if s["debtAmt"] == null:
+    s["debtAmt"] = ""
+  if s["debtKind"] == null:
+    s["debtKind"] = "owed_to_me"
+  if s["bioLock"] == null:
+    s["bioLock"] = false
+  if s["unlocked"] == null:
+    s["unlocked"] = not (s["bioLock"] == true)
+  if s["nextSeq"] == null:
+    s["nextSeq"] = 10
+  if s["toast"] == null:
+    s["toast"] = ""
+  return s
+
+persistState(s: Map) -> void:
+  storage.set("quds_budget_v1", mkMap([
+    "theme", "{s['theme']}",
+    "currency", "{s['currency']}",
+    "budgetCap", "{s['budgetCap']}",
+    "txns", s["txns"],
+    "goals", s["goals"],
+    "debts", s["debts"],
+    "bioLock", s["bioLock"]
+  ]))
+
+calcSummary(s: Map) -> Map:
+  var inc = 0.0
+  var exp = 0.0
+  catTotals = mkMap([])
+  for t0 in (s["txns"] as List):
+    t = t0 as Map
+    amt = (t["amount"] as num).toDouble()
+    if "{t['kind']}" == "income":
+      inc = inc + amt
+    else:
+      exp = exp + amt
+      c = "{t['cat']}"
+      prev = if catTotals[c] == null: 0.0 else: ((catTotals[c] as num).toDouble())
+      catTotals[c] = prev + amt
+  cap = parseAmt(s["budgetCap"])
+  bal = inc - exp
+  usedRatio = if cap > 0.0: (if exp / cap > 1.0: 1.0 else: exp / cap) else: 0.0
+  over = cap > 0.0 and exp > cap
+  return mkMap(["income", inc, "expense", exp, "balance", bal, "cap", cap, "usedRatio", usedRatio, "over", over, "cats", catTotals])
+
+# =============================================================================
+# 3. UI PRIMITIVES
+# =============================================================================
+pillBtn(lbl: String, action: String, pay: Map, active: bool, pal: Map, iconName: String = "") -> Map:
+  bgCol = if active: "{pal['accent']}" else: "{pal['surfaceAlt']}"
+  fgCol = if active: "#FFFFFF" else: "{pal['text']}"
+  bdCol = if active: "{pal['accent']}" else: "{pal['border']}"
+  var items = []
+  if iconName.isNotEmpty:
+    items.add(ui.icon(iconName, size: 15, color: fgCol))
+  items.add(ui.text(lbl, size: 12, weight: "bold", color: fgCol, maxLines: 1))
+  return ui.box(
+    bg: bgCol, borderColor: bdCol, borderWidth: 1.0, radius: 20, px: 11, py: 7,
+    onTap: action, payload: pay,
+    child: ui.row(gap: 5, mainSize: "min", children: items)
+  )
+
+toastStrip(s: Map, pal: Map) -> Map?:
+  msg = "{s['toast']}".trim()
+  if msg.isEmpty:
+    return null
+  return ui.box(
+    bg: "{pal['accentSoft']}", borderColor: "{pal['accent']}", borderWidth: 0.9,
+    radius: 12, px: 12, py: 8, onTap: "clear_toast",
+    child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(child: ui.text(msg, size: 12, weight: "bold", color: "{pal['accent']}", maxLines: 2)),
+      ui.icon("close", size: 15, color: "{pal['accent']}")
+    ])
+  )
+
+# =============================================================================
+# 4. TAB 0 — DASHBOARD & QUICK LOG (الملخص)
+# =============================================================================
+buildHomeTab(s: Map, pal: Map) -> Map:
+  cur = "{s['currency']}"
+  sum = calcSummary(s)
+  inKind = "{s['inKind']}"
+  inCat = "{s['inCat']}"
+  txF = "{s['txFilter']}"
+  over = sum["over"] == true
+
+  catOpts = [
+    mkMap(["value", "food", "label", "طعام وشراب"]),
+    mkMap(["value", "bills", "label", "فواتير ومنزل"]),
+    mkMap(["value", "transport", "label", "مواصلات"]),
+    mkMap(["value", "health", "label", "صحة وعلاج"]),
+    mkMap(["value", "edu", "label", "تعليم وكتب"]),
+    mkMap(["value", "shop", "label", "تسوق"]),
+    mkMap(["value", "charity", "label", "صدقة وزكاة"]),
+    mkMap(["value", "salary", "label", "راتب ودخل"]),
+    mkMap(["value", "other", "label", "أخرى"])
+  ]
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.column(gap: 2, crossAlign: "start", children: [
+          ui.text("ميزانيتي", size: 21, weight: "bold", color: "{pal['text']}", maxLines: 1),
+          ui.text("ملخص الدخل والمصاريف الشهرية", size: 12, color: "{pal['sub']}", maxLines: 1)
+        ])
+      ),
+      pillBtn("المظهر", "cycle_theme", mkMap([]), false, pal, "palette")
+    ])
+  )
+
+  # Balance Hero Card
+  cards.add(
+    ui.box(
+      bg: "#0F382B", radius: 20, padding: 16,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("الرصيد الصافي الحالي", size: 12.5, color: "#B8E3D2"),
+        ui.text(fmtMoney(sum["balance"] as double, cur), size: 26, weight: "bold", color: "#FFFFFF"),
+        ui.row(gap: 10, wrap: true, mainSize: "max", align: "between", children: [
+          ui.text("الدخل: {fmtMoney(sum['income'] as double, cur)}", size: 12.5, weight: "bold", color: "#7CE0B9"),
+          ui.text("المصاريف: {fmtMoney(sum['expense'] as double, cur)}", size: 12.5, weight: "bold", color: "#F7B7A3")
+        ]),
+        ui.progress(value: sum["usedRatio"] as double, color: if over: "#FF7675" else: "#F2C96B", bg: "#2B5B4A", height: 6),
+        ui.text(if over: "تنبيه: تجاوزت سقف الميزانية ({fmtMoney(sum['cap'] as double, cur)})" else: "سقف الميزانية الشهرية: {fmtMoney(sum['cap'] as double, cur)}", size: 11.5, color: if over: "#FFD3D3" else: "#D6ECE4")
+      ])
+    )
+  )
+
+  # Quick Add Card
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("تسجيل حركة جديدة", size: 14, weight: "bold", color: "{pal['accent']}"),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("مصروف", "set_in_kind", mkMap(["k", "expense"]), inKind == "expense", pal),
+          pillBtn("دخل", "set_in_kind", mkMap(["k", "income"]), inKind == "income", pal)
+        ]),
+        ui.row(gap: 8, mainSize: "max", children: [
+          ui.expanded(
+            child: ui.textField(
+              key: "b_amt_in", label: "المبلغ ({cur})", value: "{s['inAmt']}",
+              keyboard: "number", onChanged: "set_in_amt"
+            )
+          ),
+          ui.expanded(
+            child: ui.textField(
+              key: "b_note_in", label: "الوصف", value: "{s['inNote']}",
+              onChanged: "set_in_note"
+            )
+          )
+        ]),
+        ui.dropdown(
+          key: "b_cat_dd", title: "الفئة", value: inCat, options: catOpts,
+          icon: "category", bg: "{pal['surfaceAlt']}", menuColor: "{pal['surface']}",
+          borderColor: "{pal['border']}", accentColor: "{pal['accent']}",
+          textColor: "{pal['text']}", subColor: "{pal['sub']}", radius: 13, dense: true,
+          onChanged: "set_in_cat"
+        ),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("إضافة الحركة", "add_txn", mkMap([]), true, pal, "add")
+        ])
+      ])
+    )
+  )
+
+  # History filter & list
+  cards.add(
+    ui.row(gap: 7, wrap: true, children: [
+      pillBtn("الكل", "set_tx_filter", mkMap(["f", "all"]), txF == "all", pal),
+      pillBtn("مصاريف", "set_tx_filter", mkMap(["f", "expense"]), txF == "expense", pal),
+      pillBtn("دخل", "set_tx_filter", mkMap(["f", "income"]), txF == "income", pal)
+    ])
+  )
+
+  txns = s["txns"] as List
+  var shown = 0
+  var ti = txns.length - 1
+  while ti >= 0:
+    t = txns[ti] as Map
+    tk = "{t['kind']}"
+    if txF == "all" or txF == tk:
+      isInc = tk == "income"
+      cCol = catColor("{t['cat']}")
+      cards.add(
+        ui.box(
+          bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+          radius: 14, padding: 12,
+          child: ui.row(gap: 10, mainSize: "max", align: "between", children: [
+            ui.box(width: 10, height: 34, bg: cCol, radius: 5),
+            ui.expanded(
+              child: ui.column(gap: 2, crossAlign: "start", children: [
+                ui.text("{t['note']}", size: 14, weight: "bold", color: "{pal['text']}", maxLines: 1),
+                ui.text(catLabel("{t['cat']}"), size: 11.5, color: "{pal['sub']}", maxLines: 1)
+              ])
+            ),
+            ui.text(if isInc: "+{fmtMoney((t['amount'] as num).toDouble(), cur)}" else: "−{fmtMoney((t['amount'] as num).toDouble(), cur)}", size: 13.5, weight: "bold", color: if isInc: "{pal['accent']}" else: "{pal['danger']}"),
+            ui.box(
+              bg: "{pal['surfaceAlt']}", radius: 9, padding: 6,
+              onTap: "del_txn", payload: mkMap(["id", "{t['id']}"]),
+              child: ui.icon("delete_outline", size: 16, color: "{pal['sub']}")
+            )
+          ])
+        )
+      )
+      shown += 1
+    ti -= 1
+
+  if shown == 0:
+    cards.add(ui.text("لا توجد حركات مسجلة في هذا العرض.", size: 13, color: "{pal['sub']}"))
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# 5. TAB 1 — ANALYTICS & REPORTS (التحليلات)
+# =============================================================================
+buildAnalyticsTab(s: Map, pal: Map) -> Map:
+  cur = "{s['currency']}"
+  sum = calcSummary(s)
+  totExp = sum["expense"] as double
+  catMap = sum["cats"] as Map
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("تحليلات الإنفاق", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("توزيع المصاريف حسب الفئة وتصدير التقارير", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  # Monthly Budget Cap Card
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 9, crossAlign: "stretch", children: [
+        ui.text("سقف الميزانية الشهرية ({cur})", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        ui.textField(
+          key: "b_cap_in", label: "الحد الشهري المستهدف", value: "{s['budgetCap']}",
+          keyboard: "number", onChanged: "set_budget_cap"
+        )
+      ])
+    )
+  )
+
+  # Category Breakdown
+  var catRows = []
+  for ck in catMap.keys:
+    val = (catMap[ck] as num).toDouble()
+    frac = if totExp > 0.0: val / totExp else: 0.0
+    pct = (frac * 100.0).round()
+    col = catColor("{ck}")
+    catRows.add(
+      ui.box(
+        bg: "{pal['surfaceAlt']}", radius: 12, padding: 11,
+        child: ui.column(gap: 5, crossAlign: "stretch", children: [
+          ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+            ui.text(catLabel("{ck}"), size: 13.5, weight: "bold", color: "{pal['text']}"),
+            ui.text("{fmtMoney(val, cur)} ({toAr(pct)}٪)", size: 12.5, weight: "bold", color: col)
+          ]),
+          ui.progress(value: frac, color: col, bg: "{pal['surface']}", height: 6)
+        ])
+      )
+    )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("المصاريف حسب الفئة", size: 14, weight: "bold", color: "{pal['accent']}"),
+        if catRows.isEmpty:
+          ui.text("لا توجد مصاريف مسجلة بعد.", size: 13, color: "{pal['sub']}")
+        else:
+          ui.column(gap: 8, crossAlign: "stretch", children: catRows),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("مشاركة تقرير PNG", "share_report_card", mkMap([]), true, pal, "share"),
+          pillBtn("تصدير CSV", "export_csv", mkMap([]), false, pal, "copy")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# 6. TAB 2 — SAVINGS GOALS & DEBTS LEDGER (الأهداف والديون)
+# =============================================================================
+buildGoalsDebtsTab(s: Map, pal: Map) -> Map:
+  cur = "{s['currency']}"
+  goals = s["goals"] as List
+  debts = s["debts"] as List
+  dKind = "{s['debtKind']}"
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("الأهداف والديون", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("خطط ادخارك وسجل المستحقات المالية بوضوح", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  # Savings Goals Section
+  cards.add(ui.text("أهداف الادخار ({toAr(goals.length)})", size: 15, weight: "bold", color: "{pal['accent']}"))
+  for g0 in goals:
+    g = g0 as Map
+    gid = "{g['id']}"
+    tgt = (g["target"] as num).toDouble()
+    svd = (g["saved"] as num).toDouble()
+    frac = if tgt > 0.0: (if svd / tgt > 1.0: 1.0 else: svd / tgt) else: 0.0
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+        radius: 15, padding: 13,
+        child: ui.column(gap: 8, crossAlign: "stretch", children: [
+          ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+            ui.text("{g['title']}", size: 14.5, weight: "bold", color: "{pal['text']}"),
+            ui.text("{fmtMoney(svd, cur)} / {fmtMoney(tgt, cur)}", size: 12, weight: "bold", color: "{pal['accent']}")
+          ]),
+          ui.progress(value: frac, color: "{pal['accent']}", bg: "{pal['surfaceAlt']}", height: 6),
+          ui.row(gap: 6, wrap: true, children: [
+            pillBtn("+١٠٠", "add_goal_amt", mkMap(["id", gid, "delta", 100.0]), false, pal),
+            pillBtn("+٥٠٠", "add_goal_amt", mkMap(["id", gid, "delta", 500.0]), true, pal),
+            pillBtn("حذف", "del_goal", mkMap(["id", gid]), false, pal)
+          ])
+        ])
+      )
+    )
+
+  # Add Goal Card
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 15, padding: 13,
+      child: ui.column(gap: 9, crossAlign: "stretch", children: [
+        ui.text("إضافة هدف ادخار جديد", size: 13, weight: "bold", color: "{pal['accent']}"),
+        ui.row(gap: 8, mainSize: "max", children: [
+          ui.expanded(child: ui.textField(key: "g_t_in", label: "اسم الهدف", value: "{s['goalTitle']}", onChanged: "set_goal_title")),
+          ui.expanded(child: ui.textField(key: "g_a_in", label: "المبلغ", value: "{s['goalTarget']}", keyboard: "number", onChanged: "set_goal_target"))
+        ]),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("حفظ الهدف", "add_goal", mkMap([]), true, pal, "add")
+        ])
+      ])
+    )
+  )
+
+  # Debts Section
+  cards.add(ui.text("الديون والمستحقات ({toAr(debts.length)})", size: 15, weight: "bold", color: "{pal['accent']}"))
+  for d0 in debts:
+    d = d0 as Map
+    did = "{d['id']}"
+    toMe = "{d['kind']}" == "owed_to_me"
+    paid = d["paid"] == true
+    cards.add(
+      ui.box(
+        bg: if paid: "{pal['accentSoft']}" else: "{pal['surface']}",
+        borderColor: "{pal['border']}", borderWidth: 1.0, radius: 14, padding: 12,
+        child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text("{d['person']}", size: 14, weight: "bold", color: "{pal['text']}", maxLines: 1),
+              ui.text("{if toMe: 'لي عنده' else: 'عليّ له'} · {fmtMoney((d['amount'] as num).toDouble(), cur)}", size: 12, color: if toMe: "{pal['accent']}" else: "{pal['danger']}", maxLines: 1)
+            ])
+          ),
+          pillBtn(if paid: "مسدّد ✓" else: "سداد", "toggle_debt_paid", mkMap(["id", did]), paid, pal)
+        ])
+      )
+    )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 15, padding: 13,
+      child: ui.column(gap: 9, crossAlign: "stretch", children: [
+        ui.text("تسجيل دين أو مستحق", size: 13, weight: "bold", color: "{pal['accent']}"),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("لي عند الغير", "set_debt_kind", mkMap(["k", "owed_to_me"]), dKind == "owed_to_me", pal),
+          pillBtn("عليّ للغير", "set_debt_kind", mkMap(["k", "i_owe"]), dKind == "i_owe", pal)
+        ]),
+        ui.row(gap: 8, mainSize: "max", children: [
+          ui.expanded(child: ui.textField(key: "d_p_in", label: "الاسم", value: "{s['debtPerson']}", onChanged: "set_debt_person")),
+          ui.expanded(child: ui.textField(key: "d_a_in", label: "المبلغ", value: "{s['debtAmt']}", keyboard: "number", onChanged: "set_debt_amt"))
+        ]),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("إضافة للسجل", "add_debt", mkMap([]), true, pal, "add")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# 7. TAB 3 — SETTINGS, BIOMETRICS & HOME WIDGET
+# =============================================================================
+buildSettingsTab(s: Map, pal: Map) -> Map:
+  cur = "{s['currency']}"
+  curTheme = "{s['theme']}"
+  bioOn = s["bioLock"] == true
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("الإعدادات والخصوصية", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("العملة · قفل البصمة · السمات · ودجت الشاشة الرئيسية", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("العملة الافتراضية", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("₪", "set_currency", mkMap(["c", "₪"]), cur == "₪", pal),
+          pillBtn("ر.س", "set_currency", mkMap(["c", "ر.س"]), cur == "ر.س", pal),
+          pillBtn("$", "set_currency", mkMap(["c", "$"]), cur == "$", pal),
+          pillBtn("د.أ", "set_currency", mkMap(["c", "د.أ"]), cur == "د.أ", pal),
+          pillBtn("ج.م", "set_currency", mkMap(["c", "ج.م"]), cur == "ج.م", pal),
+          pillBtn("د.إ", "set_currency", mkMap(["c", "د.إ"]), cur == "د.إ", pal),
+          pillBtn("€", "set_currency", mkMap(["c", "€"]), cur == "€", pal)
+        ])
+      ])
+    )
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+        ui.expanded(
+          child: ui.column(gap: 2, crossAlign: "start", children: [
+            ui.text("قفل المحفظة بالبصمة", size: 14, weight: "bold", color: "{pal['text']}", maxLines: 1),
+            ui.text("حماية بياناتك المالية بالتحقق الحيوي", size: 11.5, color: "{pal['sub']}", maxLines: 1)
+          ])
+        ),
+        pillBtn(if bioOn: "مفعّل ✓" else: "تفعيل", "toggle_bio_lock", mkMap([]), bioOn, pal, "fingerprint")
+      ])
+    )
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("سمة المظهر والودجت", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("نهاري", "set_theme", mkMap(["theme", "light"]), curTheme == "light", pal),
+          pillBtn("ورق دافئ", "set_theme", mkMap(["theme", "parchment"]), curTheme == "parchment", pal),
+          pillBtn("ليلي", "set_theme", mkMap(["theme", "dark"]), curTheme == "dark", pal)
+        ]),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("تثبيت الودجت", "pin_home_widget", mkMap([]), true, pal, "widgets")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# 8. HOME WIDGET & RENDER
+# =============================================================================
+renderHomeWidget(state: Map, config: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  cur = "{s['currency']}"
+  sum = calcSummary(s)
+  return ui.box(
+    bg: "#0F382B", radius: 18, padding: 13,
+    child: ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.row(gap: 6, mainSize: "max", align: "between", children: [
+        ui.expanded(child: ui.text("ميزانيتي · الرصيد", size: 12, weight: "bold", color: "#F2C96B", maxLines: 1)),
+        ui.text("صرف: {fmtMoney(sum['expense'] as double, cur)}", size: 11, weight: "bold", color: "#7CE0B9")
+      ]),
+      ui.text(fmtMoney(sum["balance"] as double, cur), size: 18, weight: "bold", color: "#FFFFFF", maxLines: 1),
+      ui.progress(value: sum["usedRatio"] as double, color: "#34C38F", bg: "#2B5B4A", height: 5)
+    ])
+  )
+
+navTabItem(lbl: String, ico: String, idx: int, active: bool, pal: Map) -> Map:
+  col = if active: "{pal['accent']}" else: "{pal['sub']}"
+  bgCol = if active: "{pal['accentSoft']}" else: "#00000000"
+  return ui.box(
+    bg: bgCol, radius: 12, px: 4, py: 6,
+    onTap: "set_tab", payload: mkMap(["index", idx]),
+    child: ui.column(gap: 3, crossAlign: "center", children: [
+      ui.icon(ico, size: 20, color: col),
+      ui.text(lbl, size: 10.5, weight: if active: "bold" else: "normal", color: col, maxLines: 1)
+    ])
+  )
+
+render(state: Map) -> Map:
+  s = hydrateState(state)
+  pal = getPalette("{s['theme']}")
+  tab = s["tab"] as int
+
+  if s["bioLock"] == true and s["unlocked"] != true:
+    lockBody = ui.box(
+      padding: 28,
+      child: ui.column(gap: 14, crossAlign: "center", children: [
+        ui.icon("lock", size: 52, color: "{pal['accent']}"),
+        ui.text("ميزانيتي محمية بالبصمة", size: 19, weight: "bold", color: "{pal['text']}"),
+        ui.text("اضغط للتحقق وفتح بياناتك المالية.", size: 13, color: "{pal['sub']}"),
+        pillBtn("فتح بالبصمة", "unlock_bio", mkMap([]), true, pal, "fingerprint")
+      ])
+    )
+    return ui.page(
+      title: "ميزانيتي", rtl: true, theme: "{pal['uiTheme']}",
+      bg: "{pal['bg']}", accentColor: "{pal['accent']}", scroll: true,
+      body: lockBody
+    )
+
+  var bodyNode: Map = ui.box(child: ui.text(""))
+  if tab == 0:
+    bodyNode = buildHomeTab(s, pal)
+  else if tab == 1:
+    bodyNode = buildAnalyticsTab(s, pal)
+  else if tab == 2:
+    bodyNode = buildGoalsDebtsTab(s, pal)
+  else:
+    bodyNode = buildSettingsTab(s, pal)
+
+  bottomBar = ui.box(
+    bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+    px: 4, py: 6,
+    child: ui.row(gap: 4, mainSize: "max", children: [
+      ui.expanded(child: navTabItem("الملخص", "account_balance_wallet", 0, tab == 0, pal)),
+      ui.expanded(child: navTabItem("التحليلات", "pie_chart", 1, tab == 1, pal)),
+      ui.expanded(child: navTabItem("الأهداف", "savings", 2, tab == 2, pal)),
+      ui.expanded(child: navTabItem("الإعدادات", "settings", 3, tab == 3, pal))
+    ])
+  )
+
+  return ui.page(
+    title: "ميزانيتي",
+    rtl: true,
+    theme: "{pal['uiTheme']}",
+    bg: "{pal['bg']}",
+    accentColor: "{pal['accent']}",
+    scroll: true,
+    canPop: tab == 0,
+    onBack: "handle_back",
+    bottomBar: bottomBar,
+    body: ui.transition(routeKey: "tab_{tab}", type: "fadeThrough", durationMs: 220, child: bodyNode)
+  )
+
+# =============================================================================
+# 9. ACTION HANDLER
+# =============================================================================
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  s["toast"] = ""
+
+  if action == "clear_toast":
+    return s
+
+  if action == "handle_back":
+    if (s["tab"] as int) != 0:
+      s["tab"] = 0
+    return s
+
+  if action == "set_tab":
+    s["tab"] = (payload["index"] ?? 0) as int
+    await rt.haptic("selection")
+    return s
+
+  if action == "set_in_kind":
+    s["inKind"] = "{payload['k'] ?? 'expense'}"
+    if "{s['inKind']}" == "income":
+      s["inCat"] = "salary"
+    else:
+      s["inCat"] = "food"
+    return s
+
+  if action == "set_in_cat":
+    s["inCat"] = "{payload['value'] ?? 'food'}"
+    return s
+  if action == "set_in_amt":
+    s["inAmt"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_in_note":
+    s["inNote"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_tx_filter":
+    s["txFilter"] = "{payload['f'] ?? 'all'}"
+    return s
+
+  if action == "add_txn":
+    amt = parseAmt(s["inAmt"])
+    if amt <= 0.0:
+      s["toast"] = "أدخل مبلغاً صحيحاً أكبر من صفر"
+      return s
+    noteRaw = "{s['inNote']}".trim()
+    note = if noteRaw.isEmpty: catLabel("{s['inCat']}") else: noteRaw
+    seq = (s["nextSeq"] as int) + 1
+    s["nextSeq"] = seq
+    var next = []
+    for t in (s["txns"] as List):
+      next.add(t)
+    next.add(mkMap(["id", "tx_{seq}", "kind", "{s['inKind']}", "cat", "{s['inCat']}", "amount", amt, "note", note]))
+    s["txns"] = next
+    s["inAmt"] = ""
+    s["inNote"] = ""
+    persistState(s)
+    await rt.haptic("light")
+    s["toast"] = "تم تسجيل الحركة ✓"
+    return s
+
+  if action == "del_txn":
+    tid = "{payload['id'] ?? ''}"
+    var next = []
+    for t0 in (s["txns"] as List):
+      t = t0 as Map
+      if "{t['id']}" != tid:
+        next.add(t)
+    s["txns"] = next
+    persistState(s)
+    return s
+
+  if action == "set_budget_cap":
+    s["budgetCap"] = "{payload['value'] ?? ''}"
+    persistState(s)
+    return s
+
+  if action == "export_csv":
+    var csv = "id,kind,category,amount,note\n"
+    for t0 in (s["txns"] as List):
+      t = t0 as Map
+      csv = "{csv}{t['id']},{t['kind']},{catLabel(t['cat'])},{t['amount']},{t['note']}\n"
+    await rt.clipboardWrite(csv)
+    s["toast"] = "تم نسخ جدول CSV للحافظة ✓"
+    return s
+
+  if action == "share_report_card":
+    cur = "{s['currency']}"
+    sum = calcSummary(s)
+    await rt.shareImageCard(mkMap([
+      "title", "التقرير المالي الشهري — ميزانيتي",
+      "subtitle", "الرصيد: {fmtMoney(sum['balance'] as double, cur)}",
+      "body", "إجمالي الدخل: {fmtMoney(sum['income'] as double, cur)}\nإجمالي المصاريف: {fmtMoney(sum['expense'] as double, cur)}\nسقف الميزانية: {fmtMoney(sum['cap'] as double, cur)}",
+      "footer", "ميزانيتي · قدس",
+      "accent", "#127C56"
+    ]))
+    s["toast"] = "تم تجهيز بطاقة التقرير ✓"
+    return s
+
+  # Goals
+  if action == "set_goal_title":
+    s["goalTitle"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_goal_target":
+    s["goalTarget"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "add_goal":
+    gt = "{s['goalTitle']}".trim()
+    amt = parseAmt(s["goalTarget"])
+    if gt.isNotEmpty and amt > 0.0:
+      seq = (s["nextSeq"] as int) + 1
+      s["nextSeq"] = seq
+      var next = []
+      for g in (s["goals"] as List):
+        next.add(g)
+      next.add(mkMap(["id", "g_{seq}", "title", gt, "target", amt, "saved", 0.0]))
+      s["goals"] = next
+      s["goalTitle"] = ""
+      s["goalTarget"] = ""
+      persistState(s)
+      s["toast"] = "تمت إضافة هدف الادخار ✓"
+    return s
+
+  if action == "add_goal_amt":
+    gid = "{payload['id'] ?? ''}"
+    delta = (payload["delta"] ?? 0.0) as num
+    var next = []
+    for g0 in (s["goals"] as List):
+      g = g0 as Map
+      if "{g['id']}" == gid:
+        ng = mkMap(["id", g["id"], "title", g["title"], "target", g["target"], "saved", (g["saved"] as num).toDouble() + delta.toDouble()])
+        next.add(ng)
+      else:
+        next.add(g)
+    s["goals"] = next
+    persistState(s)
+    await rt.haptic("light")
+    return s
+
+  if action == "del_goal":
+    gid = "{payload['id'] ?? ''}"
+    var next = []
+    for g0 in (s["goals"] as List):
+      g = g0 as Map
+      if "{g['id']}" != gid:
+        next.add(g)
+    s["goals"] = next
+    persistState(s)
+    return s
+
+  # Debts
+  if action == "set_debt_kind":
+    s["debtKind"] = "{payload['k'] ?? 'owed_to_me'}"
+    return s
+  if action == "set_debt_person":
+    s["debtPerson"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_debt_amt":
+    s["debtAmt"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "add_debt":
+    pn = "{s['debtPerson']}".trim()
+    amt = parseAmt(s["debtAmt"])
+    if pn.isNotEmpty and amt > 0.0:
+      seq = (s["nextSeq"] as int) + 1
+      s["nextSeq"] = seq
+      var next = []
+      for d in (s["debts"] as List):
+        next.add(d)
+      next.add(mkMap(["id", "d_{seq}", "person", pn, "amount", amt, "kind", "{s['debtKind']}", "paid", false]))
+      s["debts"] = next
+      s["debtPerson"] = ""
+      s["debtAmt"] = ""
+      persistState(s)
+      s["toast"] = "تمت الإضافة لسجل الديون ✓"
+    return s
+
+  if action == "toggle_debt_paid":
+    did = "{payload['id'] ?? ''}"
+    var next = []
+    for d0 in (s["debts"] as List):
+      d = d0 as Map
+      if "{d['id']}" == did:
+        nd = mkMap(["id", d["id"], "person", d["person"], "amount", d["amount"], "kind", d["kind"], "paid", not (d["paid"] == true)])
+        next.add(nd)
+      else:
+        next.add(d)
+    s["debts"] = next
+    persistState(s)
+    return s
+
+  # Settings & Biometrics
+  if action == "set_currency":
+    s["currency"] = "{payload['c'] ?? '₪'}"
+    persistState(s)
+    return s
+  if action == "set_theme":
+    s["theme"] = "{payload['theme'] ?? 'light'}"
+    persistState(s)
+    return s
+  if action == "cycle_theme":
+    cur = "{s['theme']}"
+    s["theme"] = if cur == "light": "parchment" else: (if cur == "parchment": "dark" else: "light")
+    persistState(s)
+    return s
+
+  if action == "toggle_bio_lock":
+    on = s["bioLock"] == true
+    s["bioLock"] = not on
+    s["unlocked"] = true
+    persistState(s)
+    s["toast"] = if not on: "تم تفعيل قفل البصمة ✓" else: "تم إلغاء قفل البصمة"
+    return s
+
+  if action == "unlock_bio":
+    bioRes = await rt.authenticateBiometric("فتح محفظة ميزانيتي")
+    var bioOk = false
+    if bioRes != null and bioRes is Map:
+      bm = bioRes as Map
+      if bm["authenticated"] == true or bm["ok"] == true:
+        bioOk = true
+    else if bioRes == true:
+      bioOk = true
+    if bioOk:
+      s["unlocked"] = true
+    return s
+
+  if action == "pin_home_widget":
+    await rt.pinHomeWidget(mkMap(["title", "ميزانيتي · الرصيد"]))
+    s["toast"] = "تم إرسال طلب تثبيت الودجت ✓"
+    return s
+
+  return s

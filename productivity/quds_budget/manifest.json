@@ -1,0 +1,16 @@
+{
+  "id": "org.quds.budget",
+  "name": "Quds Budget · Personal Finance",
+  "nameAr": "ميزانيتي — إدارة المصاريف",
+  "version": "1.0.0",
+  "description": "Calm, structured Personal Finance & Budget Manager — instant income/expense logging, monthly budget cap tracking with over-budget alerts, category analytics with visual progress bars, savings goals, debt & lending ledger, multi-currency, CSV export, PNG monthly report cards, biometric lock, 3 themes & Home Screen Widget.",
+  "descriptionAr": "ميزانيتي — إدارة المصاريف والميزانية الشخصية بتصميم هادئ وواضح: تسجيل الدخل والمصاريف، سقف الميزانية الشهرية، تحليلات الفئات، أهداف الادخار، سجل الديون والمستحقات، عملات متعددة، تصدير CSV، مشاركة التقرير PNG، قفل بالبصمة وودجت للشاشة الرئيسية.",
+  "author": "Quds Runtime Studio",
+  "category": "productivity",
+  "accentColor": "#127C56",
+  "entryPoint": "main.quds",
+  "supportedPlatforms": ["android", "linux", "windows", "macos"],
+  "tags": ["budget", "finance", "expenses", "savings", "productivity", "arabic"],
+  "requiredCapabilities": ["storage"],
+  "optionalCapabilities": ["clipboard.write", "biometrics"]
+}

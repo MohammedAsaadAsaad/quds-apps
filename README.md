@@ -23,6 +23,7 @@
 | [`quds_qr_studio`](productivity/quds_qr_studio/) | **ستوديو QR الحيّ** | `v1.1.0` | `168.3 KB` | [`.qapp`](productivity/quds_qr_studio/dist/quds_qr_studio_v11.qapp) |
 | [`quds_aura_clock`](productivity/quds_aura_clock/) | **ساعة قدس المتوهّجة الفاخرة** | `v1.0.1` | `119.9 KB` | [`.qapp`](productivity/quds_aura_clock/dist/quds_aura_clock.qapp) |
 | [`quds_neon_clock`](productivity/quds_neon_clock/) | **ساعة قدس بالوقت الحقيقي** | `v1.0.1` | `88.8 KB` | [`.qapp`](productivity/quds_neon_clock/dist/quds_neon_clock.qapp) |
+| [`quds_budget`](productivity/quds_budget/) | **ميزانيتي — إدارة المصاريف** | `v1.0.0` | `335.0 KB` | [`.qapp`](productivity/quds_budget/dist/quds_budget_v1.0.0.qapp) |
 
 ## 3. التعليم والعلوم والرسوميات (`education_science/`)
 | المشروع | الاسم | الإصدار | الحجم | الحزمة الجاهزة |
