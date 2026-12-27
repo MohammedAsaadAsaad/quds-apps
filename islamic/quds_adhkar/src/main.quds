@@ -1,0 +1,1009 @@
+# حصن المسلم والأذكار — Quds Adhkar v1.0.0
+# ٧ أبواب موثّقة بالتشكيل والسند + عدّاد دائري بالاهتزاز + مسبحة إلكترونية + تذكيرات يومية بالنظام + ودجت
+use quds:ui as ui
+use quds:assets as assets
+use quds:storage as storage
+use quds:runtime as rt
+
+var _adhkarCache: Map? = null
+
+# =============================================================================
+# 1. HELPERS & DATA LOADER
+# =============================================================================
+mkMap(pairs: List) -> Map:
+  var m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    k = "{pairs[i]}"
+    m[k] = pairs[i + 1]
+    i += 2
+  return m
+
+toAr(val: Object?) -> String:
+  s = "{val ?? ''}"
+  return s.replaceAll("0", "٠").replaceAll("1", "١").replaceAll("2", "٢").replaceAll("3", "٣").replaceAll("4", "٤").replaceAll("5", "٥").replaceAll("6", "٦").replaceAll("7", "٧").replaceAll("8", "٨").replaceAll("9", "٩")
+
+loadData() -> Map:
+  if _adhkarCache != null:
+    return _adhkarCache as Map
+  raw = assets.readJson("assets/adhkar_data.json")
+  if raw != null and raw is Map:
+    _adhkarCache = raw as Map
+    return _adhkarCache as Map
+  return mkMap(["categories", []])
+
+getCategories() -> List:
+  d = loadData()
+  return d["categories"] as List
+
+findCategory(cid: String) -> Map?:
+  for c0 in getCategories():
+    c = c0 as Map
+    if "{c['id']}" == cid:
+      return c
+  return null
+
+findItemById(iid: String) -> Map?:
+  for c0 in getCategories():
+    c = c0 as Map
+    for it0 in (c["items"] as List):
+      it = it0 as Map
+      if "{it['id']}" == iid:
+        return it
+  return null
+
+# =============================================================================
+# 2. PALETTES & STATE
+# =============================================================================
+getPalette(themeMode: String) -> Map:
+  if themeMode == "dark":
+    return mkMap([
+      "uiTheme", "dark",
+      "bg", "#0B1613", "surface", "#12241F", "surfaceAlt", "#18302A",
+      "border", "#24443B", "text", "#F2F5F3", "sub", "#9BB5AC",
+      "accent", "#34C38F", "accentSoft", "#163A2E",
+      "gold", "#E5B752", "goldSoft", "#2B2414",
+      "danger", "#E06C75", "dangerSoft", "#331A1D"
+    ])
+  if themeMode == "light":
+    return mkMap([
+      "uiTheme", "light",
+      "bg", "#F4F7F6", "surface", "#FFFFFF", "surfaceAlt", "#ECF2F0",
+      "border", "#DCE6E2", "text", "#15231E", "sub", "#5D7068",
+      "accent", "#0F6E52", "accentSoft", "#E6F4EF",
+      "gold", "#B68229", "goldSoft", "#FDF6E6",
+      "danger", "#C2414B", "dangerSoft", "#FCECEE"
+    ])
+  return mkMap([
+    "uiTheme", "light",
+    "bg", "#FAF6EE", "surface", "#FFFFFF", "surfaceAlt", "#F3ECDF",
+    "border", "#E5DAC5", "text", "#1F2622", "sub", "#676D66",
+    "accent", "#1B6B4F", "accentSoft", "#E7F3EE",
+    "gold", "#B6832C", "goldSoft", "#FBF2DF",
+    "danger", "#B8404A", "dangerSoft", "#FBEAEC"
+  ])
+
+hydrateState(raw: Map) -> Map:
+  s = mkMap([])
+  for k in raw.keys:
+    s[k] = raw[k]
+
+  if s["hydrated"] != true:
+    saved = storage.get("quds_adhkar_v1")
+    if saved != null and saved is Map:
+      p = saved as Map
+      s["theme"] = "{p['theme'] ?? 'parchment'}"
+      if p["fontSize"] != null:
+        s["fontSize"] = p["fontSize"]
+      if p["counts"] != null and p["counts"] is Map:
+        s["counts"] = p["counts"]
+      if p["favs"] != null and p["favs"] is List:
+        s["favs"] = p["favs"]
+      if p["custom"] != null and p["custom"] is List:
+        s["custom"] = p["custom"]
+      if p["tasbihPhrase"] != null:
+        s["tasbihPhrase"] = "{p['tasbihPhrase']}"
+      if p["tasbihCount"] != null:
+        s["tasbihCount"] = p["tasbihCount"]
+      if p["tasbihTarget"] != null:
+        s["tasbihTarget"] = p["tasbihTarget"]
+      if p["tasbihTotal"] != null:
+        s["tasbihTotal"] = p["tasbihTotal"]
+      if p["morningAlarm"] != null:
+        s["morningAlarm"] = p["morningAlarm"]
+      if p["eveningAlarm"] != null:
+        s["eveningAlarm"] = p["eveningAlarm"]
+    s["hydrated"] = true
+
+  if s["tab"] == null:
+    s["tab"] = 0
+  if s["theme"] == null:
+    s["theme"] = "parchment"
+  if s["fontSize"] == null:
+    s["fontSize"] = 17
+  if s["openCatId"] == null:
+    s["openCatId"] = ""
+  if s["counts"] == null:
+    s["counts"] = mkMap([])
+  if s["favs"] == null:
+    s["favs"] = []
+  if s["custom"] == null:
+    s["custom"] = []
+  if s["customInput"] == null:
+    s["customInput"] = ""
+  if s["tasbihPhrase"] == null:
+    s["tasbihPhrase"] = "سبحان الله وبحمده"
+  if s["tasbihCount"] == null:
+    s["tasbihCount"] = 0
+  if s["tasbihTarget"] == null:
+    s["tasbihTarget"] = 33
+  if s["tasbihTotal"] == null:
+    s["tasbihTotal"] = 0
+  if s["morningAlarm"] == null:
+    s["morningAlarm"] = false
+  if s["eveningAlarm"] == null:
+    s["eveningAlarm"] = false
+  if s["toast"] == null:
+    s["toast"] = ""
+  return s
+
+persistState(s: Map) -> void:
+  storage.set("quds_adhkar_v1", mkMap([
+    "theme", "{s['theme']}",
+    "fontSize", s["fontSize"],
+    "counts", s["counts"],
+    "favs", s["favs"],
+    "custom", s["custom"],
+    "tasbihPhrase", "{s['tasbihPhrase']}",
+    "tasbihCount", s["tasbihCount"],
+    "tasbihTarget", s["tasbihTarget"],
+    "tasbihTotal", s["tasbihTotal"],
+    "morningAlarm", s["morningAlarm"],
+    "eveningAlarm", s["eveningAlarm"]
+  ]))
+
+isFav(s: Map, iid: String) -> bool:
+  for f in (s["favs"] as List):
+    if "{f}" == iid:
+      return true
+  return false
+
+getDoneCount(s: Map, iid: String) -> int:
+  cm = s["counts"] as Map
+  if cm[iid] == null:
+    return 0
+  return cm[iid] as int
+
+catCompletedItems(s: Map, cat: Map) -> int:
+  var done = 0
+  for it0 in (cat["items"] as List):
+    it = it0 as Map
+    target = it["count"] as int
+    if getDoneCount(s, "{it['id']}") >= target:
+      done += 1
+  return done
+
+# =============================================================================
+# 3. UI PRIMITIVES
+# =============================================================================
+pillBtn(lbl: String, action: String, pay: Map, active: bool, pal: Map, iconName: String = "") -> Map:
+  bgCol = if active: "{pal['accent']}" else: "{pal['surfaceAlt']}"
+  fgCol = if active: "#FFFFFF" else: "{pal['text']}"
+  bdCol = if active: "{pal['accent']}" else: "{pal['border']}"
+  var items = []
+  if iconName.isNotEmpty:
+    items.add(ui.icon(iconName, size: 15, color: fgCol))
+  items.add(ui.text(lbl, size: 12, weight: "bold", color: fgCol, maxLines: 1))
+  return ui.box(
+    bg: bgCol, borderColor: bdCol, borderWidth: 1.0, radius: 20, px: 11, py: 7,
+    onTap: action, payload: pay,
+    child: ui.row(gap: 5, mainSize: "min", children: items)
+  )
+
+toastStrip(s: Map, pal: Map) -> Map?:
+  msg = "{s['toast']}".trim()
+  if msg.isEmpty:
+    return null
+  return ui.box(
+    bg: "{pal['accentSoft']}", borderColor: "{pal['accent']}", borderWidth: 0.9,
+    radius: 12, px: 12, py: 8, onTap: "clear_toast",
+    child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(child: ui.text(msg, size: 12, weight: "bold", color: "{pal['accent']}", maxLines: 2)),
+      ui.icon("close", size: 15, color: "{pal['accent']}")
+    ])
+  )
+
+# =============================================================================
+# 4. TAB 0 — ADHKAR CATEGORIES & INTERACTIVE READER
+# =============================================================================
+buildCategoriesList(s: Map, pal: Map) -> Map:
+  cats = getCategories()
+  var totalItems = 0
+  var totalDone = 0
+  for c0 in cats:
+    c = c0 as Map
+    items = c["items"] as List
+    totalItems += items.length
+    totalDone += catCompletedItems(s, c)
+  overallFrac = if totalItems > 0: totalDone / totalItems else: 0.0
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.column(gap: 2, crossAlign: "start", children: [
+          ui.text("حصن المسلم", size: 21, weight: "bold", color: "{pal['text']}", maxLines: 1),
+          ui.text("أذكار اليوم والليلة الموثّقة", size: 12, color: "{pal['sub']}", maxLines: 1)
+        ])
+      ),
+      pillBtn("تصفير اليوم", "reset_all_counts", mkMap([]), false, pal, "refresh")
+    ])
+  )
+
+  # Daily progress summary card
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+          ui.text("إنجاز الأذكار اليومي", size: 13.5, weight: "bold", color: "{pal['text']}"),
+          ui.text("{toAr(totalDone)} / {toAr(totalItems)} ذكر مكتمل", size: 12.5, weight: "bold", color: "{pal['accent']}")
+        ]),
+        ui.progress(value: overallFrac, color: "{pal['accent']}", bg: "{pal['surfaceAlt']}", height: 7)
+      ])
+    )
+  )
+
+  for c0 in cats:
+    c = c0 as Map
+    cid = "{c['id']}"
+    items = c["items"] as List
+    done = catCompletedItems(s, c)
+    frac = if items.length > 0: done / items.length else: 0.0
+    col = "{c['color']}"
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+        radius: 16, padding: 14,
+        onTap: "open_category", payload: mkMap(["id", cid]),
+        child: ui.column(gap: 9, crossAlign: "stretch", children: [
+          ui.row(gap: 10, mainSize: "max", align: "between", children: [
+            ui.box(
+              bg: col, radius: 12, padding: 9,
+              child: ui.icon("{c['icon']}", size: 20, color: "#FFFFFF")
+            ),
+            ui.expanded(
+              child: ui.column(gap: 2, crossAlign: "start", children: [
+                ui.text("{c['title']}", size: 15.5, weight: "bold", color: "{pal['text']}", maxLines: 1),
+                ui.text("{c['subtitle']}", size: 12, color: "{pal['sub']}", maxLines: 1)
+              ])
+            ),
+            ui.box(
+              bg: if done >= items.length: "{pal['accentSoft']}" else: "{pal['surfaceAlt']}",
+              radius: 10, px: 9, py: 4,
+              child: ui.text("{toAr(done)}/{toAr(items.length)}", size: 12, weight: "bold", color: if done >= items.length: "{pal['accent']}" else: "{pal['sub']}")
+            )
+          ]),
+          ui.progress(value: frac, color: col, bg: "{pal['surfaceAlt']}", height: 5)
+        ])
+      )
+    )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+buildCategoryReader(s: Map, pal: Map) -> Map:
+  cid = "{s['openCatId']}"
+  cat = findCategory(cid)
+  if cat == null:
+    return buildCategoriesList(s, pal)
+  c = cat as Map
+  items = c["items"] as List
+  done = catCompletedItems(s, c)
+  frac = if items.length > 0: done / items.length else: 0.0
+  fSize = (s["fontSize"] as int) + 0.0
+
+  var body = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    body.add(tBanner as Map)
+
+  body.add(
+    ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+      pillBtn("رجوع", "close_category", mkMap([]), false, pal, "arrow_forward"),
+      pillBtn("إعادة العد", "reset_category", mkMap(["id", cid]), false, pal, "refresh")
+    ])
+  )
+
+  body.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+          ui.text("{c['title']}", size: 18, weight: "bold", color: "{pal['text']}"),
+          ui.text("{toAr(done)} / {toAr(items.length)}", size: 13, weight: "bold", color: "{pal['accent']}")
+        ]),
+        ui.progress(value: frac, color: "{pal['accent']}", bg: "{pal['surfaceAlt']}", height: 6)
+      ])
+    )
+  )
+
+  for it0 in items:
+    it = it0 as Map
+    iid = "{it['id']}"
+    target = it["count"] as int
+    cur = getDoneCount(s, iid)
+    rem = if target > cur: target - cur else: 0
+    isDone = cur >= target
+    fav = isFav(s, iid)
+
+    body.add(
+      ui.box(
+        bg: if isDone: "{pal['accentSoft']}" else: "{pal['surface']}",
+        borderColor: if isDone: "{pal['accent']}" else: "{pal['border']}",
+        borderWidth: 1.1,
+        radius: 18,
+        padding: 15,
+        child: ui.column(gap: 11, crossAlign: "stretch", children: [
+          ui.text("{it['text']}", size: fSize, color: "{pal['text']}"),
+          ui.text("{it['ref']}", size: 12, color: "{pal['sub']}"),
+          ui.row(gap: 8, wrap: true, mainSize: "max", align: "between", children: [
+            # Haptic Tap-to-Count Circle!
+            ui.box(
+              bg: if isDone: "{pal['accent']}" else: "{pal['gold']}",
+              radius: 28,
+              px: 18,
+              py: 10,
+              onTap: "tap_dhikr_count",
+              payload: mkMap(["id", iid, "target", target]),
+              child: ui.row(gap: 6, mainSize: "min", children: [
+                ui.icon(if isDone: "check_circle" else: "touch_app", size: 18, color: "#FFFFFF"),
+                ui.text(if isDone: "أُتمّ الذكر ✓" else: "متبقي {toAr(rem)} / {toAr(target)}", size: 13, weight: "bold", color: "#FFFFFF")
+              ])
+            ),
+            ui.row(gap: 6, mainSize: "min", children: [
+              ui.box(
+                bg: "{pal['surfaceAlt']}", radius: 12, padding: 8,
+                onTap: "toggle_fav", payload: mkMap(["id", iid]),
+                child: ui.icon(if fav: "favorite" else: "favorite_border", size: 18, color: if fav: "{pal['danger']}" else: "{pal['sub']}")
+              ),
+              ui.box(
+                bg: "{pal['surfaceAlt']}", radius: 12, padding: 8,
+                onTap: "copy_dhikr", payload: mkMap(["id", iid]),
+                child: ui.icon("copy", size: 18, color: "{pal['sub']}")
+              ),
+              ui.box(
+                bg: "{pal['surfaceAlt']}", radius: 12, padding: 8,
+                onTap: "share_dhikr_card", payload: mkMap(["id", iid]),
+                child: ui.icon("share", size: 18, color: "{pal['accent']}")
+              )
+            ])
+          ])
+        ])
+      )
+    )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: body))
+
+# =============================================================================
+# 5. TAB 1 — ELECTRONIC HAPTIC TASBIH (المسبحة)
+# =============================================================================
+buildTasbihTab(s: Map, pal: Map) -> Map:
+  phrase = "{s['tasbihPhrase']}"
+  cnt = s["tasbihCount"] as int
+  target = s["tasbihTarget"] as int
+  total = s["tasbihTotal"] as int
+  prog = if target > 0: (if cnt >= target: 1.0 else: cnt / target) else: 0.0
+  reached = target > 0 and cnt >= target
+
+  presets = [
+    mkMap(["lbl", "سبحان الله", "p", "سبحان الله"]),
+    mkMap(["lbl", "الحمد لله", "p", "الحمد لله"]),
+    mkMap(["lbl", "الله أكبر", "p", "الله أكبر"]),
+    mkMap(["lbl", "سبحان الله وبحمده", "p", "سبحان الله وبحمده"]),
+    mkMap(["lbl", "أستغفر الله", "p", "أستغفر الله العظيم"]),
+    mkMap(["lbl", "التهليل", "p", "لا إله إلا الله وحده لا شريك له"]),
+    mkMap(["lbl", "الصلاة على النبي ﷺ", "p", "اللهم صلّ وسلّم على نبينا محمد"]),
+    mkMap(["lbl", "الحوقلة", "p", "لا حول ولا قوة إلا بالله"])
+  ]
+
+  var presetChips = []
+  for pr0 in presets:
+    pr = pr0 as Map
+    pFull = "{pr['p']}"
+    presetChips.add(pillBtn("{pr['lbl']}", "set_tasbih_phrase", mkMap(["p", pFull]), phrase == pFull, pal))
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.column(gap: 2, crossAlign: "start", children: [
+          ui.text("المسبحة الإلكترونية", size: 20, weight: "bold", color: "{pal['text']}", maxLines: 1),
+          ui.text("المجموع التراكمي: {toAr(total)} تسبيحة", size: 12, color: "{pal['sub']}", maxLines: 1)
+        ])
+      ),
+      pillBtn("تصفير", "reset_tasbih", mkMap([]), false, pal, "refresh")
+    ])
+  )
+
+  # Target Selector
+  cards.add(
+    ui.row(gap: 6, wrap: true, children: [
+      pillBtn("٣٣", "set_tasbih_target", mkMap(["t", 33]), target == 33, pal),
+      pillBtn("٩٩", "set_tasbih_target", mkMap(["t", 99]), target == 99, pal),
+      pillBtn("١٠٠", "set_tasbih_target", mkMap(["t", 100]), target == 100, pal),
+      pillBtn("مفتوح", "set_tasbih_target", mkMap(["t", 0]), target == 0, pal)
+    ])
+  )
+
+  # Large Centered Tactile Circle Orb
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: if reached: "{pal['gold']}" else: "{pal['border']}",
+      borderWidth: 1.2,
+      radius: 22,
+      padding: 20,
+      child: ui.column(gap: 14, crossAlign: "center", children: [
+        ui.text(phrase, size: 19, weight: "bold", color: "{pal['text']}"),
+        if target > 0:
+          ui.progress(value: prog, color: if reached: "{pal['gold']}" else: "{pal['accent']}", bg: "{pal['surfaceAlt']}", height: 7),
+        ui.box(
+          width: 170,
+          height: 170,
+          bg: if reached: "{pal['gold']}" else: "{pal['accent']}",
+          borderColor: "{pal['accentSoft']}",
+          borderWidth: 6.0,
+          radius: 85,
+          onTap: "tap_tasbih",
+          child: ui.column(gap: 4, mainAlign: "center", crossAlign: "center", children: [
+            ui.text(toAr(cnt), size: 42, weight: "bold", color: "#FFFFFF"),
+            ui.text(if target > 0: "من {toAr(target)}" else: "اضغط للتسبيح", size: 12.5, weight: "bold", color: "#E8F5EF")
+          ])
+        ),
+        if reached:
+          ui.text("أتممت الجولة بنجاح — بارك الله فيك ✓", size: 13, weight: "bold", color: "{pal['gold']}")
+      ])
+    )
+  )
+
+  # Phrase Switcher
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("اختر صيغة الذكر", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        ui.row(gap: 7, wrap: true, children: presetChips)
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# 6. TAB 2 — FAVORITES & CUSTOM ADHKAR (المفضلة وأذكاري)
+# =============================================================================
+buildFavsTab(s: Map, pal: Map) -> Map:
+  favs = s["favs"] as List
+  custom = s["custom"] as List
+  var cards = []
+
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("المفضلة وأذكاري", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("أذكارك المحفوظة والأدعية الخاصة بك", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  # Add custom dhikr card
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("إضافة دعاء أو ذكر خاص", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        ui.textField(
+          key: "custom_dhikr_in",
+          hint: "اكتب ذكراً أو دعاءً لإضافته لقائمتك...",
+          value: "{s['customInput']}",
+          onChanged: "set_custom_input"
+        ),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("إضافة للقائمة", "add_custom_dhikr", mkMap([]), true, pal, "add")
+        ])
+      ])
+    )
+  )
+
+  if custom.isNotEmpty:
+    cards.add(ui.text("أذكاري الخاصة ({toAr(custom.length)})", size: 14, weight: "bold", color: "{pal['text']}"))
+    var ci = 0
+    while ci < custom.length:
+      txt = "{custom[ci]}"
+      cards.add(
+        ui.box(
+          bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+          radius: 15, padding: 13,
+          child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+            ui.expanded(child: ui.text(txt, size: 14, color: "{pal['text']}")),
+            ui.box(
+              bg: "{pal['surfaceAlt']}", radius: 10, padding: 7,
+              onTap: "use_in_tasbih", payload: mkMap(["p", txt]),
+              child: ui.icon("touch_app", size: 18, color: "{pal['accent']}")
+            ),
+            ui.box(
+              bg: "{pal['dangerSoft']}", radius: 10, padding: 7,
+              onTap: "del_custom_dhikr", payload: mkMap(["idx", ci]),
+              child: ui.icon("delete_outline", size: 18, color: "{pal['danger']}")
+            )
+          ])
+        )
+      )
+      ci += 1
+
+  cards.add(ui.text("الأذكار المفضلة ({toAr(favs.length)})", size: 14, weight: "bold", color: "{pal['text']}"))
+  if favs.isEmpty:
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+        radius: 15, padding: 20,
+        child: ui.column(gap: 6, crossAlign: "center", children: [
+          ui.icon("favorite_border", size: 32, color: "{pal['sub']}"),
+          ui.text("اضغط على رمز القلب بجانب أي ذكر لحفظه هنا.", size: 12.5, color: "{pal['sub']}")
+        ])
+      )
+    )
+  else:
+    for fid0 in favs:
+      fid = "{fid0}"
+      it = findItemById(fid)
+      if it != null:
+        im = it as Map
+        cards.add(
+          ui.box(
+            bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+            radius: 15, padding: 14,
+            child: ui.column(gap: 8, crossAlign: "stretch", children: [
+              ui.text("{im['text']}", size: 14.5, color: "{pal['text']}"),
+              ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+                ui.text("{im['ref']}", size: 11.5, color: "{pal['sub']}"),
+                pillBtn("إزالة", "toggle_fav", mkMap(["id", fid]), false, pal)
+              ])
+            ])
+          )
+        )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# 7. TAB 3 — REMINDERS, APPEARANCE & HOME WIDGET (الإعدادات)
+# =============================================================================
+buildSettingsTab(s: Map, pal: Map) -> Map:
+  curTheme = "{s['theme']}"
+  fSize = s["fontSize"] as int
+  mOn = s["morningAlarm"] == true
+  eOn = s["eveningAlarm"] == true
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("التنبيهات والمظهر", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("تذكيرات يومية بالنظام · حجم الخط · السمات · الودجت", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  # Real OS Alarms Card
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("تذكيرات الأذكار اليومية (منبّه النظام)", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        ui.row(gap: 8, mainSize: "max", align: "between", children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text("تذكير أذكار الصباح", size: 14, weight: "bold", color: "{pal['text']}", maxLines: 1),
+              ui.text("تنبيه يومي منتظم للصباح", size: 11.5, color: "{pal['sub']}", maxLines: 1)
+            ])
+          ),
+          pillBtn(if mOn: "مفعّل ✓" else: "تفعيل", "toggle_morning_alarm", mkMap([]), mOn, pal)
+        ]),
+        ui.row(gap: 8, mainSize: "max", align: "between", children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text("تذكير أذكار المساء", size: 14, weight: "bold", color: "{pal['text']}", maxLines: 1),
+              ui.text("تنبيه يومي منتظم للمساء", size: 11.5, color: "{pal['sub']}", maxLines: 1)
+            ])
+          ),
+          pillBtn(if eOn: "مفعّل ✓" else: "تفعيل", "toggle_evening_alarm", mkMap([]), eOn, pal)
+        ])
+      ])
+    )
+  )
+
+  # Font size & Theme Card
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("حجم خط الأذكار", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("متوسط", "set_font_size", mkMap(["sz", 15]), fSize == 15, pal),
+          pillBtn("مريح", "set_font_size", mkMap(["sz", 17]), fSize == 17, pal),
+          pillBtn("كبير", "set_font_size", mkMap(["sz", 20]), fSize == 20, pal)
+        ]),
+        ui.text("سمة القراءة", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("ورق دافئ", "set_theme", mkMap(["theme", "parchment"]), curTheme == "parchment", pal),
+          pillBtn("نهاري", "set_theme", mkMap(["theme", "light"]), curTheme == "light", pal),
+          pillBtn("ليلي", "set_theme", mkMap(["theme", "dark"]), curTheme == "dark", pal)
+        ])
+      ])
+    )
+  )
+
+  # Home Widget Card
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("ودجت الشاشة الرئيسية", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        ui.text("يعرض ذكراً يومياً متجدداً مع عدّاد تسبيحك على شاشة جهازك.", size: 13, color: "{pal['sub']}"),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("تثبيت الودجت", "pin_home_widget", mkMap([]), true, pal, "widgets")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# 8. HOME WIDGET & MAIN RENDER
+# =============================================================================
+renderHomeWidget(state: Map, config: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  total = s["tasbihTotal"] as int
+  cats = getCategories()
+  var sampleText = "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ."
+  if cats.isNotEmpty:
+    c0 = cats[0] as Map
+    its = c0["items"] as List
+    if its.isNotEmpty:
+      dayIdx = ((rt.nowMs() / 86400000).floor()) % its.length
+      pick = its[dayIdx] as Map
+      sampleText = "{pick['text']}"
+  return ui.box(
+    bg: "#0F2B23", radius: 18, padding: 13,
+    child: ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.row(gap: 6, mainSize: "max", align: "between", children: [
+        ui.expanded(child: ui.text("حصن المسلم · ذكر اليوم", size: 12, weight: "bold", color: "#F2C96B", maxLines: 1)),
+        ui.text("تسبيح: {toAr(total)}", size: 11, weight: "bold", color: "#7CE0B9")
+      ]),
+      ui.text(sampleText, size: 13, color: "#FFFFFF", maxLines: 3)
+    ])
+  )
+
+navTabItem(lbl: String, ico: String, idx: int, active: bool, pal: Map) -> Map:
+  col = if active: "{pal['accent']}" else: "{pal['sub']}"
+  bgCol = if active: "{pal['accentSoft']}" else: "#00000000"
+  return ui.box(
+    bg: bgCol, radius: 12, px: 4, py: 6,
+    onTap: "set_tab", payload: mkMap(["index", idx]),
+    child: ui.column(gap: 3, crossAlign: "center", children: [
+      ui.icon(ico, size: 20, color: col),
+      ui.text(lbl, size: 10.5, weight: if active: "bold" else: "normal", color: col, maxLines: 1)
+    ])
+  )
+
+render(state: Map) -> Map:
+  s = hydrateState(state)
+  pal = getPalette("{s['theme']}")
+  tab = s["tab"] as int
+  openCat = "{s['openCatId']}".trim()
+
+  var bodyNode: Map = ui.box(child: ui.text(""))
+  var routeKey = "tab_{tab}"
+
+  if tab == 0:
+    if openCat.isNotEmpty:
+      bodyNode = buildCategoryReader(s, pal)
+      routeKey = "cat_{openCat}"
+    else:
+      bodyNode = buildCategoriesList(s, pal)
+  else if tab == 1:
+    bodyNode = buildTasbihTab(s, pal)
+  else if tab == 2:
+    bodyNode = buildFavsTab(s, pal)
+  else:
+    bodyNode = buildSettingsTab(s, pal)
+
+  canPopNow = openCat.isEmpty and tab == 0
+
+  bottomBar = ui.box(
+    bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+    px: 4, py: 6,
+    child: ui.row(gap: 4, mainSize: "max", children: [
+      ui.expanded(child: navTabItem("الأذكار", "menu_book", 0, tab == 0, pal)),
+      ui.expanded(child: navTabItem("المسبحة", "touch_app", 1, tab == 1, pal)),
+      ui.expanded(child: navTabItem("المفضلة", "favorite", 2, tab == 2, pal)),
+      ui.expanded(child: navTabItem("التنبيهات", "notifications", 3, tab == 3, pal))
+    ])
+  )
+
+  return ui.page(
+    title: "حصن المسلم والأذكار",
+    rtl: true,
+    theme: "{pal['uiTheme']}",
+    bg: "{pal['bg']}",
+    accentColor: "{pal['accent']}",
+    scroll: true,
+    canPop: canPopNow,
+    onBack: "handle_back",
+    bottomBar: bottomBar,
+    body: ui.transition(routeKey: routeKey, type: "fadeThrough", durationMs: 220, child: bodyNode)
+  )
+
+# =============================================================================
+# 9. ACTION HANDLER
+# =============================================================================
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  s["toast"] = ""
+
+  if action == "clear_toast":
+    return s
+
+  if action == "handle_back":
+    if "{s['openCatId']}".isNotEmpty:
+      s["openCatId"] = ""
+      return s
+    if (s["tab"] as int) != 0:
+      s["tab"] = 0
+      return s
+    return s
+
+  if action == "set_tab":
+    s["tab"] = (payload["index"] ?? 0) as int
+    await rt.haptic("selection")
+    return s
+
+  if action == "open_category":
+    s["openCatId"] = "{payload['id'] ?? ''}"
+    await rt.haptic("selection")
+    return s
+
+  if action == "close_category":
+    s["openCatId"] = ""
+    return s
+
+  if action == "tap_dhikr_count":
+    iid = "{payload['id'] ?? ''}"
+    target = (payload["target"] ?? 1) as int
+    if iid.isNotEmpty:
+      cm = mkMap([])
+      oldCm = s["counts"] as Map
+      for k in oldCm.keys:
+        cm[k] = oldCm[k]
+      cur = if cm[iid] == null: 0 else: (cm[iid] as int)
+      if cur < target:
+        nxt = cur + 1
+        cm[iid] = nxt
+        s["counts"] = cm
+        persistState(s)
+        if nxt >= target:
+          await rt.haptic("medium")
+        else:
+          await rt.haptic("light")
+    return s
+
+  if action == "reset_category":
+    cid = "{payload['id'] ?? ''}"
+    cat = findCategory(cid)
+    if cat != null:
+      c = cat as Map
+      cm = mkMap([])
+      oldCm = s["counts"] as Map
+      for k in oldCm.keys:
+        cm[k] = oldCm[k]
+      for it0 in (c["items"] as List):
+        it = it0 as Map
+        cm["{it['id']}"] = 0
+      s["counts"] = cm
+      persistState(s)
+      s["toast"] = "تمت إعادة عدّاد الباب ✓"
+    return s
+
+  if action == "reset_all_counts":
+    s["counts"] = mkMap([])
+    persistState(s)
+    s["toast"] = "تم تصفير عدّادات اليوم ✓"
+    return s
+
+  if action == "toggle_fav":
+    iid = "{payload['id'] ?? ''}"
+    if iid.isNotEmpty:
+      var next = []
+      var found = false
+      for f in (s["favs"] as List):
+        if "{f}" == iid:
+          found = true
+        else:
+          next.add("{f}")
+      if not found:
+        next.add(iid)
+      s["favs"] = next
+      persistState(s)
+      s["toast"] = if not found: "تمت الإضافة للمفضلة ✓" else: "تمت الإزالة من المفضلة"
+    return s
+
+  if action == "copy_dhikr":
+    it = findItemById("{payload['id'] ?? ''}")
+    if it != null:
+      im = it as Map
+      await rt.clipboardWrite("{im['text']}\n\n— {im['ref']}")
+      s["toast"] = "تم نسخ الذكر ✓"
+    return s
+
+  if action == "share_dhikr_card":
+    it = findItemById("{payload['id'] ?? ''}")
+    if it != null:
+      im = it as Map
+      await rt.shareImageCard(mkMap([
+        "title", "حصن المسلم · أذكار مأثورة",
+        "subtitle", "{im['ref']}",
+        "body", "{im['text']}",
+        "footer", "حصن المسلم والأذكار · قدس",
+        "accent", "#1B6B4F"
+      ]))
+      s["toast"] = "تم تجهيز بطاقة الذكر ✓"
+    return s
+
+  # Electronic Tasbih
+  if action == "tap_tasbih":
+    cnt = (s["tasbihCount"] as int) + 1
+    tot = (s["tasbihTotal"] as int) + 1
+    target = s["tasbihTarget"] as int
+    s["tasbihCount"] = cnt
+    s["tasbihTotal"] = tot
+    persistState(s)
+    if target > 0 and cnt == target:
+      await rt.haptic("medium")
+    else:
+      await rt.haptic("light")
+    return s
+
+  if action == "reset_tasbih":
+    s["tasbihCount"] = 0
+    persistState(s)
+    return s
+
+  if action == "set_tasbih_phrase":
+    s["tasbihPhrase"] = "{payload['p'] ?? 'سبحان الله'}"
+    s["tasbihCount"] = 0
+    persistState(s)
+    return s
+
+  if action == "set_tasbih_target":
+    s["tasbihTarget"] = (payload["t"] ?? 33) as int
+    s["tasbihCount"] = 0
+    persistState(s)
+    return s
+
+  # Custom Adhkar
+  if action == "set_custom_input":
+    s["customInput"] = "{payload['value'] ?? ''}"
+    return s
+
+  if action == "add_custom_dhikr":
+    txt = "{s['customInput']}".trim()
+    if txt.isNotEmpty:
+      var next = []
+      for c in (s["custom"] as List):
+        next.add("{c}")
+      next.add(txt)
+      s["custom"] = next
+      s["customInput"] = ""
+      persistState(s)
+      s["toast"] = "تمت إضافة الذكر الخاص ✓"
+    return s
+
+  if action == "del_custom_dhikr":
+    idx = (payload["idx"] ?? -1) as int
+    old = s["custom"] as List
+    var next = []
+    var i = 0
+    while i < old.length:
+      if i != idx:
+        next.add("{old[i]}")
+      i += 1
+    s["custom"] = next
+    persistState(s)
+    return s
+
+  if action == "use_in_tasbih":
+    s["tasbihPhrase"] = "{payload['p'] ?? 'سبحان الله'}"
+    s["tasbihCount"] = 0
+    s["tab"] = 1
+    persistState(s)
+    return s
+
+  # OS Daily Reminders
+  if action == "toggle_morning_alarm":
+    on = s["morningAlarm"] == true
+    if on:
+      await rt.cancelAlarm("adhkar_morning_daily")
+      s["morningAlarm"] = false
+      s["toast"] = "تم إلغاء تذكير أذكار الصباح"
+    else:
+      await rt.scheduleAlarm("adhkar_morning_daily", 3600, "adhkar_alarm_fired", mkMap([
+        "persistent", true,
+        "repeatDaily", true,
+        "title", "أذكار الصباح · حصن المسلم",
+        "body", "حان وقت أذكار الصباح — بارك الله في يومك."
+      ]))
+      s["morningAlarm"] = true
+      s["toast"] = "تم تفعيل تذكير أذكار الصباح اليومي ✓"
+    persistState(s)
+    return s
+
+  if action == "toggle_evening_alarm":
+    on = s["eveningAlarm"] == true
+    if on:
+      await rt.cancelAlarm("adhkar_evening_daily")
+      s["eveningAlarm"] = false
+      s["toast"] = "تم إلغاء تذكير أذكار المساء"
+    else:
+      await rt.scheduleAlarm("adhkar_evening_daily", 7200, "adhkar_alarm_fired", mkMap([
+        "persistent", true,
+        "repeatDaily", true,
+        "title", "أذكار المساء · حصن المسلم",
+        "body", "حان وقت أذكار المساء — أمسينا وأمسى الملك لله."
+      ]))
+      s["eveningAlarm"] = true
+      s["toast"] = "تم تفعيل تذكير أذكار المساء اليومي ✓"
+    persistState(s)
+    return s
+
+  if action == "adhkar_alarm_fired":
+    await rt.notify("{payload['title'] ?? 'حصن المسلم'}", "{payload['body'] ?? 'لا تنسَ أذكارك اليومية'}")
+    return s
+
+  if action == "set_font_size":
+    s["fontSize"] = (payload["sz"] ?? 17) as int
+    persistState(s)
+    return s
+
+  if action == "set_theme":
+    s["theme"] = "{payload['theme'] ?? 'parchment'}"
+    persistState(s)
+    return s
+
+  if action == "pin_home_widget":
+    await rt.pinHomeWidget(mkMap(["title", "حصن المسلم · ذكر اليوم"]))
+    s["toast"] = "تم إرسال طلب تثبيت الودجت ✓"
+    return s
+
+  return s

@@ -1,0 +1,16 @@
+{
+  "id": "org.quds.adhkar",
+  "name": "Quds Hisn al-Muslim · Adhkar & Tasbih",
+  "nameAr": "حصن المسلم والأذكار",
+  "version": "1.0.0",
+  "description": "Calm, tactile Hisn al-Muslim Daily Adhkar & Haptic Tasbih — 7 authentic categories (Morning, Evening, Sleep, After Prayer, Ruqyah, Prophetic Duas, Daily/Travel), large circular haptic tap-to-count buttons, electronic Tasbih with custom dhikr, scheduled OS daily reminders, PNG share cards, 3 reading themes & Home Screen Widget.",
+  "descriptionAr": "حصن المسلم والأذكار التفاعلي — ٧ أبواب موثّقة (الصباح، المساء، النوم، بعد الصلاة، الرقية، الأدعية، اليوم والسفر)، عدّاد دائري بالاهتزاز لكل ذكر، مسبحة إلكترونية مع أذكار مخصصة، تذكيرات يومية بالنظام، مشاركة بطاقات PNG، ٣ سمات قراءة وودجت للشاشة الرئيسية.",
+  "author": "Quds Runtime Studio",
+  "category": "islamic",
+  "accentColor": "#1B6B4F",
+  "entryPoint": "main.quds",
+  "supportedPlatforms": ["android", "linux", "windows", "macos"],
+  "tags": ["adhkar", "hisn", "tasbih", "duas", "islamic", "arabic"],
+  "requiredCapabilities": ["storage", "alarms", "notifications"],
+  "optionalCapabilities": ["clipboard.write"]
+}
