@@ -36,6 +36,7 @@
 | [`quds_generative_art_studio`](education_science/quds_generative_art_studio/) | **استوديو قدس للفن التوليدي والفوضى** | `v1.0.0` | `92.6 KB` | [`.qapp`](education_science/quds_generative_art_studio/dist/quds_generative_art_studio.qapp) |
 | [`quds_chem_lab`](education_science/quds_chem_lab/) | **الجدول الدوري ومختبر الكيمياء** | `v1.0.0` | `400.1 KB` | [`.qapp`](education_science/quds_chem_lab/dist/quds_chem_lab_v1.0.0.qapp) |
 | [`quds_cosmos`](education_science/quds_cosmos/) | **أطلس الكون والمجموعة الشمسية** | `v1.0.0` | `350.8 KB` | [`.qapp`](education_science/quds_cosmos/dist/quds_cosmos_v1.0.0.qapp) |
+| [`quds_arabic_lab`](education_science/quds_arabic_lab/) | **مختبر اللغة العربية — الصرف والإعراب** | `v1.0.0` | `412.3 KB` | [`.qapp`](education_science/quds_arabic_lab/dist/quds_arabic_lab_v1.0.0.qapp) |
 
 ## 4. مختبرات اللغة والمطورين (`developer_labs/`)
 | المشروع | الاسم | الإصدار | الحجم | الحزمة الجاهزة |

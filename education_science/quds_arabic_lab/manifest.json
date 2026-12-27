@@ -1,0 +1,16 @@
+{
+  "id": "org.quds.arabic_lab",
+  "name": "Quds Arabic Lab · Roots, Sarf & Irab",
+  "nameAr": "مختبر اللغة العربية — الصرف والإعراب",
+  "version": "1.0.0",
+  "description": "Interactive Arabic Language Lab — Trilateral Root Dictionary (24 core roots with derivatives & Quranic examples), Live Morphological Pattern Generator (الميزان الصرفي: input any 3-letter root to generate 12 classical Arabic scales), Word-by-Word Grammatical Parsing (الإعراب), Classical Poetic Meters (بحور الشعر), Quiz, PNG Cards, 3 Themes & Home Widget.",
+  "descriptionAr": "مختبر اللغة العربية — معجم الجذور الثلاثية ومشتقاتها، محرّك الميزان الصرفي التفاعلي (أدخل أي جذر ثلاثي لتصريفه على ١٢ وزناً صرفياً فوراً)، نماذج الإعراب التفصيلي كلمة بكلمة، دليل بحور الشعر العربي، اختبار العربية وودجت جذر اليوم.",
+  "author": "Quds Runtime Studio",
+  "category": "education_science",
+  "accentColor": "#7A2438",
+  "entryPoint": "main.quds",
+  "supportedPlatforms": ["android", "linux", "windows", "macos"],
+  "tags": ["arabic", "dictionary", "grammar", "sarf", "irab", "poetry", "education"],
+  "requiredCapabilities": ["storage"],
+  "optionalCapabilities": ["clipboard.write"]
+}

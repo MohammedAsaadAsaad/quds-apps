@@ -1,0 +1,694 @@
+# مختبر اللغة العربية — Quds Arabic Lab v1.0.0
+# معجم الجذور + محرّك الميزان الصرفي التفاعلي + الإعراب التفصيلي + بحور الشعر العربي + اختبار + ودجت
+use quds:ui as ui
+use quds:assets as assets
+use quds:storage as storage
+use quds:runtime as rt
+
+var _arCache: Map? = null
+
+mkMap(pairs: List) -> Map:
+  var m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    k = "{pairs[i]}"
+    m[k] = pairs[i + 1]
+    i += 2
+  return m
+
+toAr(val: Object?) -> String:
+  s = "{val ?? ''}"
+  return s.replaceAll("0", "٠").replaceAll("1", "١").replaceAll("2", "٢").replaceAll("3", "٣").replaceAll("4", "٤").replaceAll("5", "٥").replaceAll("6", "٦").replaceAll("7", "٧").replaceAll("8", "٨").replaceAll("9", "٩")
+
+normAr(text: String) -> String:
+  var t = text.trim()
+  t = t.replaceAll(" ", "").replaceAll("-", "")
+  t = t.replaceAll("ً", "").replaceAll("ٌ", "").replaceAll("ٍ", "").replaceAll("َ", "").replaceAll("ُ", "").replaceAll("ِ", "").replaceAll("ّ", "").replaceAll("ْ", "")
+  return t
+
+loadData() -> Map:
+  if _arCache != null:
+    return _arCache as Map
+  raw = assets.readJson("assets/arabic_data.json")
+  if raw != null and raw is Map:
+    _arCache = raw as Map
+    return _arCache as Map
+  return mkMap(["roots", [], "irab", [], "bahur", [], "quiz", []])
+
+getRoots() -> List:
+  return loadData()["roots"] as List
+
+getIrab() -> List:
+  return loadData()["irab"] as List
+
+getBahur() -> List:
+  return loadData()["bahur"] as List
+
+getQuiz() -> List:
+  return loadData()["quiz"] as List
+
+# =============================================================================
+# LIVE ARABIC MORPHOLOGICAL ENGINE (الميزان الصرفي ف-ع-ل)
+# =============================================================================
+generateSarfForms(rootInput: String) -> Map:
+  clean = normAr(rootInput)
+  if clean.length != 3:
+    return mkMap(["ok", false, "err", "أدخل جذراً ثلاثياً من ٣ أحرف فقط (مثل: كتب أو علم أو نصر)"])
+  f = clean[0]
+  a = clean[1]
+  l = clean[2]
+  forms = [
+    mkMap(["lbl", "الفعل الماضي", "scale", "فَعَلَ", "word", "{f}َ{a}َ{l}َ"]),
+    mkMap(["lbl", "الفعل المضارع", "scale", "يَفْعَلُ", "word", "يَ{f}ْ{a}َ{l}ُ"]),
+    mkMap(["lbl", "فعل الأمر", "scale", "اِفْعَلْ", "word", "اِ{f}ْ{a}َ{l}ْ"]),
+    mkMap(["lbl", "اسم الفاعل", "scale", "فَاعِل", "word", "{f}َا{a}ِ{l}"]),
+    mkMap(["lbl", "اسم المفعول", "scale", "مَفْعُول", "word", "مَ{f}ْ{a}ُو{l}"]),
+    mkMap(["lbl", "اسم المكان/الزمان", "scale", "مَفْعَل", "word", "مَ{f}ْ{a}َ{l}"]),
+    mkMap(["lbl", "صيغة المبالغة", "scale", "فَعَّال", "word", "{f}َ{a}َّا{l}"]),
+    mkMap(["lbl", "مزيد بالهمزة", "scale", "أَفْعَلَ", "word", "أَ{f}ْ{a}َ{l}َ"]),
+    mkMap(["lbl", "مزيد بالتضعيف", "scale", "فَعَّلَ", "word", "{f}َ{a}َّ{l}َ"]),
+    mkMap(["lbl", "مزيد بالألف (مشاركة)", "scale", "فَاعَلَ", "word", "{f}َا{a}َ{l}َ"]),
+    mkMap(["lbl", "مزيد بحرفين (افتعل)", "scale", "اِفْتَعَلَ", "word", "اِ{f}ْتَ{a}َ{l}َ"]),
+    mkMap(["lbl", "مزيد للطلب (استفعل)", "scale", "اِسْتَفْعَلَ", "word", "اِسْتَ{f}ْ{a}َ{l}َ"])
+  ]
+  return mkMap(["ok", true, "root", "{f} - {a} - {l}", "forms", forms])
+
+# =============================================================================
+# PALETTES & STATE
+# =============================================================================
+getPalette(themeMode: String) -> Map:
+  if themeMode == "dark":
+    return mkMap([
+      "uiTheme", "dark",
+      "bg", "#140B0E", "surface", "#211217", "surfaceAlt", "#2C181F",
+      "border", "#452630", "text", "#F8F3F4", "sub", "#C4A8B0",
+      "accent", "#E06C88", "accentSoft", "#3B1B25",
+      "gold", "#E8BC5A", "goldSoft", "#2C2314",
+      "danger", "#E06C75", "dangerSoft", "#381B1F"
+    ])
+  if themeMode == "light":
+    return mkMap([
+      "uiTheme", "light",
+      "bg", "#F8F6F7", "surface", "#FFFFFF", "surfaceAlt", "#F2ECEF",
+      "border", "#E3D6DC", "text", "#23161B", "sub", "#6E5A62",
+      "accent", "#7A2438", "accentSoft", "#F6E8EC",
+      "gold", "#B68229", "goldSoft", "#FDF6E6",
+      "danger", "#C2414B", "dangerSoft", "#FCECEE"
+    ])
+  return mkMap([
+    "uiTheme", "light",
+    "bg", "#FAF6EE", "surface", "#FFFFFF", "surfaceAlt", "#F3ECDF",
+    "border", "#E5DAC5", "text", "#231A1D", "sub", "#6C6460",
+    "accent", "#7A2438", "accentSoft", "#F5E8EB",
+    "gold", "#B6832C", "goldSoft", "#FBF2DF",
+    "danger", "#C2414B", "dangerSoft", "#FCECEE"
+  ])
+
+hydrateState(raw: Map) -> Map:
+  s = mkMap([])
+  for k in raw.keys:
+    s[k] = raw[k]
+  if s["hydrated"] != true:
+    saved = storage.get("quds_arabic_lab_v1")
+    if saved != null and saved is Map:
+      p = saved as Map
+      s["theme"] = "{p['theme'] ?? 'parchment'}"
+      if p["bestScore"] != null:
+        s["bestScore"] = p["bestScore"]
+    s["hydrated"] = true
+  if s["tab"] == null:
+    s["tab"] = 0
+  if s["theme"] == null:
+    s["theme"] = "parchment"
+  if s["search"] == null:
+    s["search"] = ""
+  if s["sarfRoot"] == null:
+    s["sarfRoot"] = "كتب"
+  if s["gramSub"] == null:
+    s["gramSub"] = "irab"
+  if s["quizIdx"] == null:
+    s["quizIdx"] = 0
+  if s["quizScore"] == null:
+    s["quizScore"] = 0
+  if s["quizPicked"] == null:
+    s["quizPicked"] = -1
+  if s["quizDone"] == null:
+    s["quizDone"] = false
+  if s["bestScore"] == null:
+    s["bestScore"] = 0
+  if s["toast"] == null:
+    s["toast"] = ""
+  return s
+
+persistPrefs(s: Map) -> void:
+  storage.set("quds_arabic_lab_v1", mkMap(["theme", "{s['theme']}", "bestScore", s["bestScore"]]))
+
+pillBtn(lbl: String, action: String, pay: Map, active: bool, pal: Map, iconName: String = "") -> Map:
+  bgCol = if active: "{pal['accent']}" else: "{pal['surfaceAlt']}"
+  fgCol = if active: "#FFFFFF" else: "{pal['text']}"
+  bdCol = if active: "{pal['accent']}" else: "{pal['border']}"
+  var items = []
+  if iconName.isNotEmpty:
+    items.add(ui.icon(iconName, size: 15, color: fgCol))
+  items.add(ui.text(lbl, size: 12, weight: "bold", color: fgCol, maxLines: 1))
+  return ui.box(
+    bg: bgCol, borderColor: bdCol, borderWidth: 1.0, radius: 20, px: 11, py: 7,
+    onTap: action, payload: pay,
+    child: ui.row(gap: 5, mainSize: "min", children: items)
+  )
+
+toastStrip(s: Map, pal: Map) -> Map?:
+  msg = "{s['toast']}".trim()
+  if msg.isEmpty:
+    return null
+  return ui.box(
+    bg: "{pal['accentSoft']}", borderColor: "{pal['accent']}", borderWidth: 0.9,
+    radius: 12, px: 12, py: 8, onTap: "clear_toast",
+    child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(child: ui.text(msg, size: 12, weight: "bold", color: "{pal['accent']}", maxLines: 2)),
+      ui.icon("close", size: 15, color: "{pal['accent']}")
+    ])
+  )
+
+# =============================================================================
+# TAB 0 — ROOT DICTIONARY (المعجم والجذور)
+# =============================================================================
+buildDictTab(s: Map, pal: Map) -> Map:
+  qRaw = "{s['search']}".trim()
+  qNorm = normAr(qRaw)
+  allR = getRoots()
+  var filtered = []
+  for r0 in allR:
+    r = r0 as Map
+    if qNorm.isNotEmpty:
+      hay = normAr("{r['r']} {r['meaning']} {r['example']}")
+      if not hay.contains(qNorm):
+        continue
+    filtered.add(r)
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.column(gap: 2, crossAlign: "start", children: [
+          ui.text("معجم الجذور", size: 20, weight: "bold", color: "{pal['text']}", maxLines: 1),
+          ui.text("أصول الكلمات ومشتقاتها · {toAr(filtered.length)} جذراً", size: 12, color: "{pal['sub']}", maxLines: 1)
+        ])
+      ),
+      pillBtn("المظهر", "cycle_theme", mkMap([]), false, pal, "palette")
+    ])
+  )
+
+  cards.add(
+    ui.row(gap: 8, mainSize: "max", children: [
+      ui.expanded(
+        child: ui.textField(
+          key: "ar_search_in", value: qRaw,
+          hint: "ابحث بالجذر أو المعنى (كتب، علم، صبر)...",
+          prefixIcon: "search", onChanged: "set_search"
+        )
+      ),
+      if qRaw.isNotEmpty:
+        ui.box(
+          bg: "{pal['surfaceAlt']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+          radius: 12, px: 10, py: 10, onTap: "clear_search",
+          child: ui.icon("close", size: 18, color: "{pal['sub']}")
+        )
+    ])
+  )
+
+  for r0 in filtered:
+    r = r0 as Map
+    var dChips = []
+    for dv in (r["derivs"] as List):
+      dChips.add(
+        ui.box(
+          bg: "{pal['surfaceAlt']}", borderColor: "{pal['border']}", borderWidth: 0.8,
+          radius: 10, px: 9, py: 4,
+          child: ui.text("{dv}", size: 12.5, weight: "bold", color: "{pal['text']}")
+        )
+      )
+    raw3 = "{r['f']}{r['a']}{r['l']}"
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+        radius: 16, padding: 14,
+        child: ui.column(gap: 9, crossAlign: "stretch", children: [
+          ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+            ui.box(
+              bg: "{pal['accent']}", radius: 10, px: 11, py: 4,
+              child: ui.text("الجذر: {r['r']}", size: 13.5, weight: "bold", color: "#FFFFFF")
+            ),
+            ui.row(gap: 6, mainSize: "min", children: [
+              pillBtn("صرّفه", "send_to_sarf", mkMap(["root", raw3]), false, pal),
+              pillBtn("مشاركة", "share_root_card", mkMap(["r", "{r['r']}", "m", "{r['meaning']}", "ex", "{r['example']}"]), false, pal, "share")
+            ])
+          ]),
+          ui.text("{r['meaning']}", size: 13.5, color: "{pal['text']}"),
+          ui.row(gap: 6, wrap: true, children: dChips),
+          ui.box(
+            bg: "{pal['goldSoft']}", borderColor: "{pal['gold']}", borderWidth: 0.8,
+            radius: 11, padding: 10,
+            child: ui.text("{r['example']}", size: 12.5, weight: "bold", color: "{pal['text']}")
+          )
+        ])
+      )
+    )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 1 — LIVE MORPHOLOGICAL ENGINE (الميزان الصرفي)
+# =============================================================================
+buildSarfTab(s: Map, pal: Map) -> Map:
+  rootIn = "{s['sarfRoot']}"
+  res = generateSarfForms(rootIn)
+  ok = res["ok"] == true
+
+  presets = ["كتب", "علم", "نصر", "فتح", "شرب", "جمع", "صبر", "حكم"]
+  var pChips = []
+  for pr in presets:
+    pChips.add(pillBtn(pr, "set_sarf_root", mkMap(["value", pr]), normAr(rootIn) == pr, pal))
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("الميزان الصرفي الحيّ", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("أدخل أي جذر ثلاثي (ف - ع - ل) لتوليد ١٢ صيغة صرفية فوراً", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.textField(
+          key: "sarf_root_in", label: "الجذر الثلاثي (مثال: كتب، علم، نصر)",
+          value: rootIn, onChanged: "set_sarf_root"
+        ),
+        ui.row(gap: 6, wrap: true, children: pChips)
+      ])
+    )
+  )
+
+  if not ok:
+    cards.add(
+      ui.box(
+        bg: "{pal['dangerSoft']}", borderColor: "{pal['danger']}", borderWidth: 1.0,
+        radius: 14, padding: 14,
+        child: ui.text("{res['err']}", size: 13.5, weight: "bold", color: "{pal['danger']}")
+      )
+    )
+  else:
+    var formRows = []
+    for fm0 in (res["forms"] as List):
+      fm = fm0 as Map
+      formRows.add(
+        ui.box(
+          bg: "{pal['surfaceAlt']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+          radius: 13, px: 13, py: 10,
+          child: ui.row(gap: 8, wrap: true, mainSize: "max", align: "between", children: [
+            ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text("{fm['word']}", size: 17, weight: "bold", color: "{pal['accent']}"),
+              ui.text("{fm['lbl']}", size: 11.5, color: "{pal['sub']}")
+            ]),
+            ui.box(
+              bg: "{pal['goldSoft']}", borderColor: "{pal['gold']}", borderWidth: 0.8,
+              radius: 10, px: 10, py: 4,
+              child: ui.text("الوزن: {fm['scale']}", size: 12.5, weight: "bold", color: "{pal['gold']}")
+            )
+          ])
+        )
+      )
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['accent']}", borderWidth: 1.1,
+        radius: 18, padding: 14,
+        child: ui.column(gap: 9, crossAlign: "stretch", children: [
+          ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+            ui.text("تصاريف الجذر: {res['root']}", size: 15, weight: "bold", color: "{pal['text']}"),
+            pillBtn("نسخ التصريف", "copy_sarf", mkMap([]), false, pal, "copy")
+          ]),
+          ui.column(gap: 7, crossAlign: "stretch", children: formRows)
+        ])
+      )
+    )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 2 — IRAB & BAHUR (الإعراب والعروض)
+# =============================================================================
+buildGramTab(s: Map, pal: Map) -> Map:
+  sub = "{s['gramSub']}"
+  var cards = []
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("الإعراب والعروض", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("نماذج إعراب تفصيلية وبحور الشعر العربي بالتفعيلات", size: 12, color: "{pal['sub']}")
+    ])
+  )
+  cards.add(
+    ui.row(gap: 7, wrap: true, children: [
+      pillBtn("نماذج الإعراب", "set_gram_sub", mkMap(["sub", "irab"]), sub == "irab", pal),
+      pillBtn("بحور الشعر", "set_gram_sub", mkMap(["sub", "bahur"]), sub == "bahur", pal)
+    ])
+  )
+
+  if sub == "irab":
+    for ir0 in getIrab():
+      ir = ir0 as Map
+      var wRows = []
+      for w0 in (ir["words"] as List):
+        w = w0 as Map
+        wRows.add(
+          ui.box(
+            bg: "{pal['surfaceAlt']}", radius: 11, padding: 10,
+            child: ui.column(gap: 2, crossAlign: "stretch", children: [
+              ui.text("{w['w']}", size: 14.5, weight: "bold", color: "{pal['accent']}"),
+              ui.text("{w['role']}", size: 12.5, color: "{pal['text']}")
+            ])
+          )
+        )
+      cards.add(
+        ui.box(
+          bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+          radius: 16, padding: 14,
+          child: ui.column(gap: 9, crossAlign: "stretch", children: [
+            ui.box(
+              bg: "{pal['accentSoft']}", radius: 10, px: 10, py: 4,
+              child: ui.text("{ir['kind']}", size: 11.5, weight: "bold", color: "{pal['accent']}")
+            ),
+            ui.text("{ir['sentence']}", size: 17, weight: "bold", color: "{pal['text']}"),
+            ui.column(gap: 6, crossAlign: "stretch", children: wRows)
+          ])
+        )
+      )
+  else:
+    for b0 in getBahur():
+      b = b0 as Map
+      cards.add(
+        ui.box(
+          bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+          radius: 16, padding: 14,
+          child: ui.column(gap: 7, crossAlign: "stretch", children: [
+            ui.text("{b['name']}", size: 16, weight: "bold", color: "{pal['accent']}"),
+            ui.text("المفتاح: {b['key']}", size: 12.5, color: "{pal['sub']}"),
+            ui.box(
+              bg: "{pal['goldSoft']}", borderColor: "{pal['gold']}", borderWidth: 0.9,
+              radius: 11, padding: 10,
+              child: ui.text("{b['tafail']}", size: 13.5, weight: "bold", color: "{pal['gold']}")
+            ),
+            ui.text("{b['example']}", size: 13.5, color: "{pal['text']}")
+          ])
+        )
+      )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 3 — ARABIC QUIZ, THEMES & HOME WIDGET
+# =============================================================================
+buildQuizTab(s: Map, pal: Map) -> Map:
+  qs = getQuiz()
+  qIdx = s["quizIdx"] as int
+  qScore = s["quizScore"] as int
+  qPicked = s["quizPicked"] as int
+  qDone = s["quizDone"] == true
+  bestSc = s["bestScore"] as int
+  curTheme = "{s['theme']}"
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("اختبار العربية والإعدادات", size: 20, weight: "bold", color: "{pal['text']}"),
+      ui.text("اختبر مهاراتك في النحو والصرف والعروض · المظهر والودجت", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  if qDone or qIdx >= qs.length:
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['gold']}", borderWidth: 1.2,
+        radius: 18, padding: 20,
+        child: ui.column(gap: 10, crossAlign: "center", children: [
+          ui.icon("emoji_events", size: 40, color: "{pal['gold']}"),
+          ui.text("أتممت اختبار اللغة العربية!", size: 17, weight: "bold", color: "{pal['text']}"),
+          ui.text("نتيجتك: {toAr(qScore)} من {toAr(qs.length)} (الأعلى: {toAr(bestSc)})", size: 14, weight: "bold", color: "{pal['accent']}"),
+          pillBtn("إعادة الاختبار", "restart_quiz", mkMap([]), true, pal, "refresh")
+        ])
+      )
+    )
+  else:
+    qObj = qs[qIdx] as Map
+    opts = qObj["opts"] as List
+    ansIdx = qObj["ans"] as int
+    var optWidgets = []
+    var oi = 0
+    while oi < opts.length:
+      var obg = "{pal['surfaceAlt']}"
+      var obd = "{pal['border']}"
+      var ofg = "{pal['text']}"
+      if qPicked >= 0:
+        if oi == ansIdx:
+          obg = "{pal['accentSoft']}"
+          obd = "{pal['accent']}"
+          ofg = "{pal['accent']}"
+        else if oi == qPicked:
+          obg = "{pal['dangerSoft']}"
+          obd = "{pal['danger']}"
+          ofg = "{pal['danger']}"
+      optWidgets.add(
+        ui.box(
+          bg: obg, borderColor: obd, borderWidth: 1.1, radius: 13, px: 13, py: 11,
+          onTap: "pick_quiz", payload: mkMap(["idx", oi]),
+          child: ui.text("{opts[oi]}", size: 14, weight: "bold", color: ofg)
+        )
+      )
+      oi += 1
+
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+        radius: 18, padding: 15,
+        child: ui.column(gap: 11, crossAlign: "stretch", children: [
+          ui.row(gap: 6, wrap: true, mainSize: "max", align: "between", children: [
+            ui.text("السؤال {toAr(qIdx + 1)} من {toAr(qs.length)}", size: 12.5, weight: "bold", color: "{pal['sub']}"),
+            ui.text("النقاط: {toAr(qScore)} · الأعلى: {toAr(bestSc)}", size: 12.5, weight: "bold", color: "{pal['accent']}")
+          ]),
+          ui.progress(value: (qIdx + 1) / qs.length, color: "{pal['accent']}", bg: "{pal['surfaceAlt']}", height: 6),
+          ui.text("{qObj['q']}", size: 16, weight: "bold", color: "{pal['text']}"),
+          ui.column(gap: 8, crossAlign: "stretch", children: optWidgets)
+        ])
+      )
+    )
+
+    if qPicked >= 0:
+      isRight = qPicked == ansIdx
+      cards.add(
+        ui.box(
+          bg: if isRight: "{pal['accentSoft']}" else: "{pal['goldSoft']}",
+          borderColor: if isRight: "{pal['accent']}" else: "{pal['gold']}",
+          borderWidth: 1.0, radius: 15, padding: 14,
+          child: ui.column(gap: 9, crossAlign: "stretch", children: [
+            ui.text(if isRight: "إجابة صحيحة ✓" else: "القاعدة اللغوية:", size: 13.5, weight: "bold", color: if isRight: "{pal['accent']}" else: "{pal['gold']}"),
+            ui.text("{qObj['exp']}", size: 13.5, color: "{pal['text']}"),
+            ui.row(mainSize: "max", align: "end", children: [
+              pillBtn(if qIdx + 1 < qs.length: "التالي" else: "النتيجة", "next_quiz", mkMap([]), true, pal)
+            ])
+          ])
+        )
+      )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("سمة القراءة وودجت جذر اليوم", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn("ورق دافئ", "set_theme", mkMap(["theme", "parchment"]), curTheme == "parchment", pal),
+          pillBtn("نهاري", "set_theme", mkMap(["theme", "light"]), curTheme == "light", pal),
+          pillBtn("ليلي", "set_theme", mkMap(["theme", "dark"]), curTheme == "dark", pal)
+        ]),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("تثبيت الودجت", "pin_home_widget", mkMap([]), true, pal, "widgets")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 12, crossAlign: "stretch", children: cards))
+
+renderHomeWidget(state: Map, config: Map) async -> Future<Map>:
+  rs = getRoots()
+  var pick = mkMap(["r", "ع ل م", "meaning", "إدراك الشيء بحقيقته واليقين به.", "example", "وقل رب زدني علماً"])
+  if rs.isNotEmpty:
+    idx = ((rt.nowMs() / 86400000).floor()) % rs.length
+    pick = rs[idx] as Map
+  return ui.box(
+    bg: "#3B131E", radius: 18, padding: 13,
+    child: ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.row(gap: 6, mainSize: "max", align: "between", children: [
+        ui.expanded(child: ui.text("مختبر العربية · جذر اليوم", size: 12, weight: "bold", color: "#F2C65A", maxLines: 1)),
+        ui.text("{pick['r']}", size: 12.5, weight: "bold", color: "#FFFFFF")
+      ]),
+      ui.text("{pick['meaning']}", size: 12.5, color: "#F7E9EC", maxLines: 2)
+    ])
+  )
+
+navTabItem(lbl: String, ico: String, idx: int, active: bool, pal: Map) -> Map:
+  col = if active: "{pal['accent']}" else: "{pal['sub']}"
+  bgCol = if active: "{pal['accentSoft']}" else: "#00000000"
+  return ui.box(
+    bg: bgCol, radius: 12, px: 4, py: 6,
+    onTap: "set_tab", payload: mkMap(["index", idx]),
+    child: ui.column(gap: 3, crossAlign: "center", children: [
+      ui.icon(ico, size: 20, color: col),
+      ui.text(lbl, size: 10.5, weight: if active: "bold" else: "normal", color: col, maxLines: 1)
+    ])
+  )
+
+render(state: Map) -> Map:
+  s = hydrateState(state)
+  pal = getPalette("{s['theme']}")
+  tab = s["tab"] as int
+  var bodyNode: Map = ui.box(child: ui.text(""))
+  var routeKey = "tab_{tab}"
+  if tab == 0:
+    bodyNode = buildDictTab(s, pal)
+  else if tab == 1:
+    bodyNode = buildSarfTab(s, pal)
+  else if tab == 2:
+    bodyNode = buildGramTab(s, pal)
+    routeKey = "gram_{s['gramSub']}"
+  else:
+    bodyNode = buildQuizTab(s, pal)
+
+  bottomBar = ui.box(
+    bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+    px: 4, py: 6,
+    child: ui.row(gap: 4, mainSize: "max", children: [
+      ui.expanded(child: navTabItem("الجذور", "menu_book", 0, tab == 0, pal)),
+      ui.expanded(child: navTabItem("الصرف", "auto_fix_high", 1, tab == 1, pal)),
+      ui.expanded(child: navTabItem("الإعراب", "edit_note", 2, tab == 2, pal)),
+      ui.expanded(child: navTabItem("الاختبار", "quiz", 3, tab == 3, pal))
+    ])
+  )
+
+  return ui.page(
+    title: "مختبر اللغة العربية", rtl: true, theme: "{pal['uiTheme']}",
+    bg: "{pal['bg']}", accentColor: "{pal['accent']}", scroll: true,
+    canPop: tab == 0, onBack: "handle_back", bottomBar: bottomBar,
+    body: ui.transition(routeKey: routeKey, type: "fadeThrough", durationMs: 220, child: bodyNode)
+  )
+
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  s["toast"] = ""
+  if action == "clear_toast":
+    return s
+  if action == "handle_back":
+    if (s["tab"] as int) != 0:
+      s["tab"] = 0
+    return s
+  if action == "set_tab":
+    s["tab"] = (payload["index"] ?? 0) as int
+    await rt.haptic("selection")
+    return s
+  if action == "set_search":
+    s["search"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "clear_search":
+    s["search"] = ""
+    return s
+  if action == "set_sarf_root":
+    s["sarfRoot"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "send_to_sarf":
+    s["sarfRoot"] = "{payload['root'] ?? 'كتب'}"
+    s["tab"] = 1
+    return s
+  if action == "copy_sarf":
+    res = generateSarfForms("{s['sarfRoot']}")
+    if res["ok"] == true:
+      var txt = "الميزان الصرفي للجذر ({res['root']}):\n"
+      for fm0 in (res["forms"] as List):
+        fm = fm0 as Map
+        txt = "{txt}• {fm['lbl']}: {fm['word']} ({fm['scale']})\n"
+      await rt.clipboardWrite(txt)
+      s["toast"] = "تم نسخ التصاريف الصرفية ✓"
+    return s
+  if action == "share_root_card":
+    await rt.shareImageCard(mkMap([
+      "title", "الجذر العربي: {payload['r'] ?? ''}",
+      "subtitle", "مختبر اللغة العربية · المعجم والجذور",
+      "body", "{payload['m'] ?? ''}\n\n{payload['ex'] ?? ''}",
+      "footer", "مختبر اللغة العربية · قدس",
+      "accent", "#7A2438"
+    ]))
+    s["toast"] = "تم تجهيز بطاقة الجذر ✓"
+    return s
+  if action == "set_gram_sub":
+    s["gramSub"] = "{payload['sub'] ?? 'irab'}"
+    return s
+  if action == "pick_quiz":
+    if (s["quizPicked"] as int) >= 0:
+      return s
+    picked = (payload["idx"] ?? -1) as int
+    qs = getQuiz()
+    qIdx = s["quizIdx"] as int
+    if qIdx < qs.length and picked >= 0:
+      qObj = qs[qIdx] as Map
+      s["quizPicked"] = picked
+      if picked == (qObj["ans"] as int):
+        ns = (s["quizScore"] as int) + 1
+        s["quizScore"] = ns
+        if ns > (s["bestScore"] as int):
+          s["bestScore"] = ns
+          persistPrefs(s)
+    return s
+  if action == "next_quiz":
+    qs = getQuiz()
+    nxt = (s["quizIdx"] as int) + 1
+    s["quizPicked"] = -1
+    if nxt >= qs.length:
+      s["quizDone"] = true
+    else:
+      s["quizIdx"] = nxt
+    return s
+  if action == "restart_quiz":
+    s["quizIdx"] = 0
+    s["quizScore"] = 0
+    s["quizPicked"] = -1
+    s["quizDone"] = false
+    return s
+  if action == "set_theme":
+    s["theme"] = "{payload['theme'] ?? 'parchment'}"
+    persistPrefs(s)
+    return s
+  if action == "cycle_theme":
+    cur = "{s['theme']}"
+    s["theme"] = if cur == "parchment": "light" else: (if cur == "light": "dark" else: "parchment")
+    persistPrefs(s)
+    return s
+  if action == "pin_home_widget":
+    await rt.pinHomeWidget(mkMap(["title", "مختبر العربية · جذر اليوم"]))
+    s["toast"] = "تم إرسال طلب تثبيت الودجت ✓"
+    return s
+  return s
