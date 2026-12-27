@@ -26,6 +26,7 @@
 | [`quds_budget`](productivity/quds_budget/) | **ميزانيتي — إدارة المصاريف** | `v1.0.0` | `335.0 KB` | [`.qapp`](productivity/quds_budget/dist/quds_budget_v1.0.0.qapp) |
 | [`quds_flashcards`](productivity/quds_flashcards/) | **بطاقات الذاكرة — التكرار المتباعد SM-2** | `v1.0.0` | `326.9 KB` | [`.qapp`](productivity/quds_flashcards/dist/quds_flashcards_v1.0.0.qapp) |
 | [`quds_habits`](productivity/quds_habits/) | **عاداتي — متابع العادات والسلاسل** | `v1.0.0` | `331.1 KB` | [`.qapp`](productivity/quds_habits/dist/quds_habits_v1.0.0.qapp) |
+| [`quds_meds`](productivity/quds_meds/) | **رعايتي — متابع الأدوية والصحة** | `v1.0.0` | `339.5 KB` | [`.qapp`](productivity/quds_meds/dist/quds_meds_v1.0.0.qapp) |
 
 ## 3. التعليم والعلوم والرسوميات (`education_science/`)
 | المشروع | الاسم | الإصدار | الحجم | الحزمة الجاهزة |
@@ -39,6 +40,7 @@
 | [`quds_chem_lab`](education_science/quds_chem_lab/) | **الجدول الدوري ومختبر الكيمياء** | `v1.0.0` | `400.1 KB` | [`.qapp`](education_science/quds_chem_lab/dist/quds_chem_lab_v1.0.0.qapp) |
 | [`quds_cosmos`](education_science/quds_cosmos/) | **أطلس الكون والمجموعة الشمسية** | `v1.0.0` | `350.8 KB` | [`.qapp`](education_science/quds_cosmos/dist/quds_cosmos_v1.0.0.qapp) |
 | [`quds_arabic_lab`](education_science/quds_arabic_lab/) | **مختبر اللغة العربية — الصرف والإعراب** | `v1.0.0` | `412.3 KB` | [`.qapp`](education_science/quds_arabic_lab/dist/quds_arabic_lab_v1.0.0.qapp) |
+| [`quds_physics_lab`](education_science/quds_physics_lab/) | **مختبر الفيزياء — الميكانيكا والبصريات** | `v1.0.0` | `359.1 KB` | [`.qapp`](education_science/quds_physics_lab/dist/quds_physics_lab_v1.0.0.qapp) |
 
 ## 4. مختبرات اللغة والمطورين (`developer_labs/`)
 | المشروع | الاسم | الإصدار | الحجم | الحزمة الجاهزة |

@@ -1,0 +1,22 @@
+{
+  "id": "org.quds.physics_lab",
+  "name": "مختبر الفيزياء — الميكانيكا والبصريات",
+  "version": "1.0.0",
+  "entry": "main.quds",
+  "icon": "assets/icon.png",
+  "description": "مختبر فيزياء تفاعلي حيّ لمحاكاة المقذوفات على الكواكب، تتبع أشعة العدسات الرقيقة (1/f = 1/do + 1/di)، محول وحدات وقوانين الفيزياء، واختبار علمي تفاعلي.",
+  "permissions": [
+    "storage",
+    "haptics",
+    "clipboard",
+    "share",
+    "widgets"
+  ],
+  "widgets": [
+    {
+      "id": "physics_daily_law",
+      "title": "قانون اليوم الفيزيائي",
+      "description": "يعرض قانوناً فيزيائياً وتجربة سريعة على الشاشة الرئيسية."
+    }
+  ]
+}

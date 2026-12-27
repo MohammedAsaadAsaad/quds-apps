@@ -1,0 +1,834 @@
+# رعايتي — متابع الأدوية والمؤشرات الصحية — Quds Meds v1.0.0
+# جدول أدوية + خصم المخزون وتنبيه انخفاضه + حاسبة BMI + سجل الضغط والسكر والماء + منبهات النظام + البصمة + ودجت
+use quds:ui as ui
+use quds:storage as storage
+use quds:runtime as rt
+
+mkMap(pairs: List) -> Map:
+  var m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    k = "{pairs[i]}"
+    m[k] = pairs[i + 1]
+    i += 2
+  return m
+
+toAr(val: Object?) -> String:
+  s = "{val ?? ''}"
+  return s.replaceAll("0", "٠").replaceAll("1", "١").replaceAll("2", "٢").replaceAll("3", "٣").replaceAll("4", "٤").replaceAll("5", "٥").replaceAll("6", "٦").replaceAll("7", "٧").replaceAll("8", "٨").replaceAll("9", "٩")
+
+fmt1(x: double) -> String:
+  r = (x * 10.0).round() / 10.0
+  return "{r}"
+
+parseNum(s: String, fallback: double) -> double:
+  c1 = s.trim().replaceAll("،", ".").replaceAll(",", ".")
+  c2 = c1.replaceAll("٠", "0").replaceAll("١", "1").replaceAll("٢", "2").replaceAll("٣", "3").replaceAll("٤", "4")
+  clean = c2.replaceAll("٥", "5").replaceAll("٦", "6").replaceAll("٧", "7").replaceAll("٨", "8").replaceAll("٩", "9")
+  v = clean to? double
+  if v == null:
+    return fallback
+  return v as double
+
+getPalette(themeMode: String) -> Map:
+  if themeMode == "dark":
+    return mkMap([
+      "uiTheme", "dark",
+      "bg", "#0B1517", "surface", "#122226", "surfaceAlt", "#192E33",
+      "border", "#29464D", "text", "#F0F8FA", "sub", "#95B3BA",
+      "accent", "#14B8A6", "accentSoft", "#133B37",
+      "gold", "#F5B841", "goldSoft", "#2E2514",
+      "ok", "#2DC48D", "okSoft", "#133A2E",
+      "danger", "#F07178", "dangerSoft", "#381B1F"
+    ])
+  if themeMode == "parchment":
+    return mkMap([
+      "uiTheme", "light",
+      "bg", "#FAF6EE", "surface", "#FFFFFF", "surfaceAlt", "#F3ECDF",
+      "border", "#E3DAC8", "text", "#1E222D", "sub", "#676B78",
+      "accent", "#0F766E", "accentSoft", "#CCFBF1",
+      "gold", "#B6832C", "goldSoft", "#FBF2DF",
+      "ok", "#127C56", "okSoft", "#E4F4ED",
+      "danger", "#C2414B", "dangerSoft", "#FCECEE"
+    ])
+  return mkMap([
+    "uiTheme", "light",
+    "bg", "#F3FAF8", "surface", "#FFFFFF", "surfaceAlt", "#E7F4F0",
+    "border", "#CBE4DC", "text", "#102824", "sub", "#4E6D66",
+    "accent", "#0D9488", "accentSoft", "#CCFBF1",
+    "gold", "#B87A14", "goldSoft", "#FEF4DF",
+    "ok", "#059669", "okSoft", "#DCFCE7",
+    "danger", "#C2414B", "dangerSoft", "#FCECEE"
+  ])
+
+defaultMeds() -> List:
+  return [
+    mkMap(["id", "m1", "name", "فيتامين د٣", "dose", "1000 IU", "slot", "صباحاً", "stock", 24, "taken", true]),
+    mkMap(["id", "m2", "name", "أوميغا ٣", "dose", "1000 mg", "slot", "ظهراً", "stock", 18, "taken", false]),
+    mkMap(["id", "m3", "name", "أملوديبين", "dose", "5 mg", "slot", "مساءً", "stock", 4, "taken", false]),
+    mkMap(["id", "m4", "name", "مغنيسيوم", "dose", "400 mg", "slot", "قبل النوم", "stock", 15, "taken", false])
+  ]
+
+defaultVitals() -> List:
+  return [
+    mkMap(["id", "v1", "sys", 118, "dia", 76, "glu", 94, "note", "قياس صباحي صائم"])
+  ]
+
+hydrateState(raw: Map) -> Map:
+  s = mkMap([])
+  for k in raw.keys:
+    s[k] = raw[k]
+  if s["hydrated"] != true:
+    saved = storage.get("quds_meds_v1")
+    if saved != null and saved is Map:
+      p = saved as Map
+      s["theme"] = "{p['theme'] ?? 'light'}"
+      if p["meds"] != null and p["meds"] is List:
+        s["meds"] = p["meds"]
+      if p["vitals"] != null and p["vitals"] is List:
+        s["vitals"] = p["vitals"]
+      if p["water"] != null:
+        s["water"] = p["water"]
+      if p["weightStr"] != null:
+        s["weightStr"] = "{p['weightStr']}"
+      if p["heightStr"] != null:
+        s["heightStr"] = "{p['heightStr']}"
+      if p["alarmMorning"] != null:
+        s["alarmMorning"] = p["alarmMorning"]
+      if p["alarmEvening"] != null:
+        s["alarmEvening"] = p["alarmEvening"]
+      if p["bioLock"] != null:
+        s["bioLock"] = p["bioLock"]
+      if p["nextSeq"] != null:
+        s["nextSeq"] = p["nextSeq"]
+    s["hydrated"] = true
+
+  if s["tab"] == null:
+    s["tab"] = 0
+  if s["theme"] == null:
+    s["theme"] = "light"
+  if s["meds"] == null:
+    s["meds"] = defaultMeds()
+  if s["vitals"] == null:
+    s["vitals"] = defaultVitals()
+  if s["water"] == null:
+    s["water"] = 4
+  if s["showAddMed"] == null:
+    s["showAddMed"] = false
+  if s["newMedName"] == null:
+    s["newMedName"] = ""
+  if s["newMedDose"] == null:
+    s["newMedDose"] = "500 mg"
+  if s["newMedSlot"] == null:
+    s["newMedSlot"] = "صباحاً"
+  if s["newMedStock"] == null:
+    s["newMedStock"] = "30"
+  if s["weightStr"] == null:
+    s["weightStr"] = "72"
+  if s["heightStr"] == null:
+    s["heightStr"] = "174"
+  if s["sysStr"] == null:
+    s["sysStr"] = "120"
+  if s["diaStr"] == null:
+    s["diaStr"] = "80"
+  if s["gluStr"] == null:
+    s["gluStr"] = "95"
+  if s["alarmMorning"] == null:
+    s["alarmMorning"] = false
+  if s["alarmEvening"] == null:
+    s["alarmEvening"] = false
+  if s["bioLock"] == null:
+    s["bioLock"] = false
+  if s["unlocked"] == null:
+    s["unlocked"] = (s["bioLock"] != true)
+  if s["nextSeq"] == null:
+    s["nextSeq"] = 10
+  if s["toast"] == null:
+    s["toast"] = ""
+  return s
+
+persistState(s: Map) -> void:
+  storage.set("quds_meds_v1", mkMap([
+    "theme", "{s['theme']}",
+    "meds", s["meds"],
+    "vitals", s["vitals"],
+    "water", s["water"],
+    "weightStr", "{s['weightStr']}",
+    "heightStr", "{s['heightStr']}",
+    "alarmMorning", s["alarmMorning"],
+    "alarmEvening", s["alarmEvening"],
+    "bioLock", s["bioLock"],
+    "nextSeq", s["nextSeq"]
+  ]))
+
+calcMedSummary(meds: List) -> Map:
+  tot = meds.length
+  var taken = 0
+  var lowStock = 0
+  for m0 in meds:
+    m = m0 as Map
+    if m["taken"] == true:
+      taken += 1
+    st = (m["stock"] ?? 0) as int
+    if st <= 5:
+      lowStock += 1
+  var pct = 0
+  if tot > 0:
+    pct = ((taken * 100.0) / tot).round()
+  return mkMap(["total", tot, "taken", taken, "lowStock", lowStock, "pct", pct])
+
+bpCategory(sys: int, dia: int) -> String:
+  if sys < 120 and dia < 80:
+    return "طبيعي"
+  if sys < 130 and dia < 80:
+    return "مرتفع قليلاً"
+  if sys < 140 or dia < 90:
+    return "ضغط مرحلة ١"
+  return "ضغط مرتفع"
+
+bmiCategory(bmi: double) -> String:
+  if bmi < 18.5:
+    return "نحافة"
+  if bmi < 25.0:
+    return "وزن مثالي"
+  if bmi < 30.0:
+    return "زيادة وزن"
+  return "سمنة"
+
+pillBtn(lbl: String, action: String, pay: Map, active: bool, pal: Map, iconName: String = "") -> Map:
+  bgCol = if active: "{pal['accent']}" else: "{pal['surfaceAlt']}"
+  fgCol = if active: "#FFFFFF" else: "{pal['text']}"
+  bdCol = if active: "{pal['accent']}" else: "{pal['border']}"
+  var items = []
+  if iconName.isNotEmpty:
+    items.add(ui.icon(iconName, size: 15, color: fgCol))
+  items.add(ui.text(lbl, size: 12, weight: "bold", color: fgCol, maxLines: 1))
+  return ui.box(
+    bg: bgCol, borderColor: bdCol, borderWidth: 1.0, radius: 20, px: 11, py: 7,
+    onTap: action, payload: pay,
+    child: ui.row(gap: 5, mainSize: "min", children: items)
+  )
+
+toastStrip(s: Map, pal: Map) -> Map?:
+  msg = "{s['toast']}".trim()
+  if msg.isEmpty:
+    return null
+  return ui.box(
+    bg: "{pal['accentSoft']}", borderColor: "{pal['accent']}", borderWidth: 0.9,
+    radius: 12, px: 12, py: 8, onTap: "clear_toast",
+    child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(child: ui.text(msg, size: 12, weight: "bold", color: "{pal['accent']}", maxLines: 2)),
+      ui.icon("close", size: 15, color: "{pal['accent']}")
+    ])
+  )
+
+# =============================================================================
+# TAB 0 — MEDICATIONS SCHEDULE & STOCK
+# =============================================================================
+buildMedsTab(s: Map, pal: Map, sum: Map) -> Map:
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 18, padding: 15,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.row(gap: 8, mainSize: "max", align: "between", children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text("رعايتي · أدوية اليوم", size: 19, weight: "bold", color: "{pal['text']}", maxLines: 1),
+              ui.text("أُخذت {toAr(sum['taken'])} من {toAr(sum['total'])} جرعات اليوم", size: 12, color: "{pal['sub']}", maxLines: 1)
+            ])
+          ),
+          ui.box(
+            bg: "{pal['accentSoft']}", radius: 13, px: 11, py: 6,
+            child: ui.text("{toAr(sum['pct'])}%", size: 15, weight: "bold", color: "{pal['accent']}")
+          )
+        ]),
+        ui.row(wrap: true, gap: 8, children: [
+          pillBtn(if s["showAddMed"] == true: "إغلاق" else: "+ دواء جديد", "toggle_add_med", mkMap([]), true, pal, "medication"),
+          pillBtn("تصفير اليوم", "reset_day", mkMap([]), false, pal, "refresh")
+        ])
+      ])
+    )
+  )
+
+  if (sum["lowStock"] as int) > 0:
+    cards.add(
+      ui.box(
+        bg: "{pal['dangerSoft']}", borderColor: "{pal['danger']}", borderWidth: 1.0,
+        radius: 13, px: 12, py: 9,
+        child: ui.row(gap: 8, mainSize: "max", children: [
+          ui.icon("warning", size: 18, color: "{pal['danger']}"),
+          ui.expanded(child: ui.text("تنبيه: {toAr(sum['lowStock'])} دواء قارب على النفاد (٥ حبات أو أقل)", size: 12, weight: "bold", color: "{pal['danger']}", maxLines: 2))
+        ])
+      )
+    )
+
+  if s["showAddMed"] == true:
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['accent']}", borderWidth: 1.2,
+        radius: 16, padding: 14,
+        child: ui.column(gap: 9, crossAlign: "stretch", children: [
+          ui.text("إضافة دواء للجدول", size: 14.5, weight: "bold", color: "{pal['text']}"),
+          ui.textField(key: "med_name_in", label: "اسم الدواء", hint: "مثال: أسبرين", value: "{s['newMedName']}", onChanged: "set_new_med_name"),
+          ui.textField(key: "med_dose_in", label: "الجرعة", hint: "مثال: 100 mg", value: "{s['newMedDose']}", onChanged: "set_new_med_dose"),
+          ui.dropdown(
+            label: "وقت الجرعة", value: "{s['newMedSlot']}",
+            options: [
+              mkMap(["value", "صباحاً", "label", "صباحاً"]),
+              mkMap(["value", "ظهراً", "label", "ظهراً"]),
+              mkMap(["value", "مساءً", "label", "مساءً"]),
+              mkMap(["value", "قبل النوم", "label", "قبل النوم"])
+            ],
+            onChanged: "set_new_med_slot"
+          ),
+          ui.textField(key: "med_stock_in", label: "الرصيد (عدد الحبات)", hint: "30", value: "{s['newMedStock']}", keyboard: "number", onChanged: "set_new_med_stock"),
+          ui.row(wrap: true, gap: 8, children: [
+            pillBtn("حفظ الدواء", "add_med", mkMap([]), true, pal, "check"),
+            pillBtn("إلغاء", "toggle_add_med", mkMap([]), false, pal)
+          ])
+        ])
+      )
+    )
+
+  for m0 in (s["meds"] as List):
+    m = m0 as Map
+    mid = "{m['id']}"
+    taken = m["taken"] == true
+    stk = (m["stock"] ?? 0) as int
+    low = stk <= 5
+    cBg = if taken: "{pal['okSoft']}" else: "{pal['surface']}"
+    cBd = if taken: "{pal['ok']}" else: (if low: "{pal['danger']}" else: "{pal['border']}")
+    stkCol = if low: "{pal['danger']}" else: "{pal['sub']}"
+    cards.add(
+      ui.box(
+        bg: cBg, borderColor: cBd, borderWidth: 1.0, radius: 16, padding: 13,
+        child: ui.column(gap: 8, crossAlign: "stretch", children: [
+          ui.row(gap: 8, mainSize: "max", align: "between", children: [
+            ui.icon("medication", size: 22, color: "{pal['accent']}"),
+            ui.expanded(
+              child: ui.column(gap: 2, crossAlign: "start", children: [
+                ui.text("{m['name']} · {m['dose']}", size: 14.5, weight: "bold", color: "{pal['text']}", maxLines: 1),
+                ui.text("{m['slot']} · المتبقي: {toAr(stk)} حبة", size: 12, color: stkCol, maxLines: 1)
+              ])
+            ),
+            pillBtn(if taken: "أُخذت ✓" else: "أخذ الجرعة", "take_med", mkMap(["id", mid]), not taken, pal)
+          ]),
+          ui.row(wrap: true, gap: 7, children: [
+            pillBtn("+١٠ تعبئة", "refill_med", mkMap(["id", mid]), false, pal, "add"),
+            pillBtn("حذف", "del_med", mkMap(["id", mid]), false, pal, "delete")
+          ])
+        ])
+      )
+    )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 1 — HEALTH VITALS (WATER, BMI, BP & GLUCOSE)
+# =============================================================================
+buildHealthTab(s: Map, pal: Map) -> Map:
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  water = (s["water"] ?? 0) as int
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+        ui.expanded(
+          child: ui.column(gap: 2, crossAlign: "start", children: [
+            ui.text("شرب الماء اليوم", size: 15, weight: "bold", color: "{pal['text']}", maxLines: 1),
+            ui.text("{toAr(water)} من ٨ أكواب يومياً", size: 12.5, color: "{pal['accent']}", maxLines: 1)
+          ])
+        ),
+        ui.row(gap: 6, mainSize: "min", children: [
+          pillBtn("-١", "adj_water", mkMap(["d", -1]), false, pal),
+          pillBtn("+١ كوب", "adj_water", mkMap(["d", 1]), true, pal, "water_drop")
+        ])
+      ])
+    )
+  )
+
+  w = parseNum("{s['weightStr']}", 72.0)
+  hCm = parseNum("{s['heightStr']}", 174.0)
+  var hM = hCm / 100.0
+  if hM < 0.5:
+    hM = 1.7
+  bmi = w / (hM * hM)
+  idealMin = (18.5 * hM * hM).round()
+  idealMax = (24.9 * hM * hM).round()
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 9, crossAlign: "stretch", children: [
+        ui.text("حاسبة مؤشر كتلة الجسم (BMI)", size: 15.5, weight: "bold", color: "{pal['text']}"),
+        ui.row(gap: 8, mainSize: "max", children: [
+          ui.expanded(child: ui.textField(key: "bmi_w", label: "الوزن (كغم)", value: "{s['weightStr']}", keyboard: "number", onChanged: "set_w")),
+          ui.expanded(child: ui.textField(key: "bmi_h", label: "الطول (سم)", value: "{s['heightStr']}", keyboard: "number", onChanged: "set_h"))
+        ]),
+        ui.box(
+          bg: "{pal['accentSoft']}", radius: 12, padding: 11,
+          child: ui.column(gap: 3, crossAlign: "start", children: [
+            ui.text("BMI = {toAr(fmt1(bmi))} · {bmiCategory(bmi)}", size: 14, weight: "bold", color: "{pal['accent']}"),
+            ui.text("الوزن المثالي لطولك: {toAr(idealMin)} – {toAr(idealMax)} كغم", size: 12, color: "{pal['text']}")
+          ])
+        )
+      ])
+    )
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 9, crossAlign: "stretch", children: [
+        ui.text("تسجيل الضغط وسكر الدم", size: 15.5, weight: "bold", color: "{pal['text']}"),
+        ui.row(gap: 6, mainSize: "max", children: [
+          ui.expanded(child: ui.textField(key: "bp_s", label: "انقباضي", value: "{s['sysStr']}", keyboard: "number", onChanged: "set_sys")),
+          ui.expanded(child: ui.textField(key: "bp_d", label: "انبساطي", value: "{s['diaStr']}", keyboard: "number", onChanged: "set_dia")),
+          ui.expanded(child: ui.textField(key: "gl_v", label: "السكر", value: "{s['gluStr']}", keyboard: "number", onChanged: "set_glu"))
+        ]),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("حفظ القياس", "add_vital", mkMap([]), true, pal, "favorite")
+        ])
+      ])
+    )
+  )
+
+  for v0 in (s["vitals"] as List):
+    v = v0 as Map
+    sy = (v["sys"] ?? 120) as int
+    di = (v["dia"] ?? 80) as int
+    gl = (v["glu"] ?? 95) as int
+    cat = bpCategory(sy, di)
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+        radius: 14, padding: 12,
+        child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text("الضغط {toAr(sy)}/{toAr(di)} · السكر {toAr(gl)}", size: 13.5, weight: "bold", color: "{pal['text']}", maxLines: 1),
+              ui.text("{v['note'] ?? 'قياس يومي'}", size: 11.5, color: "{pal['sub']}", maxLines: 1)
+            ])
+          ),
+          ui.box(bg: "{pal['accentSoft']}", radius: 9, px: 9, py: 4, child: ui.text(cat, size: 11.5, weight: "bold", color: "{pal['accent']}"))
+        ])
+      )
+    )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 2 — OS ALARMS & DOCTOR SUMMARY
+# =============================================================================
+buildAlertsTab(s: Map, pal: Map) -> Map:
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  mOn = s["alarmMorning"] == true
+  eOn = s["alarmEvening"] == true
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 11, crossAlign: "stretch", children: [
+        ui.text("منبهات الأدوية اليومية", size: 17, weight: "bold", color: "{pal['text']}"),
+        ui.row(gap: 8, mainSize: "max", align: "between", children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text("جرعات الصباح · 08:00", size: 14, weight: "bold", color: "{pal['text']}", maxLines: 1),
+              ui.text(if mOn: "منبه يومي مفعّل" else: "متوقف", size: 12, color: "{pal['sub']}", maxLines: 1)
+            ])
+          ),
+          pillBtn(if mOn: "مفعّل ✓" else: "تفعيل", "toggle_alarm", mkMap(["slot", "morning"]), mOn, pal, "alarm")
+        ]),
+        ui.row(gap: 8, mainSize: "max", align: "between", children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text("جرعات المساء · 20:00", size: 14, weight: "bold", color: "{pal['text']}", maxLines: 1),
+              ui.text(if eOn: "منبه يومي مفعّل" else: "متوقف", size: 12, color: "{pal['sub']}", maxLines: 1)
+            ])
+          ),
+          pillBtn(if eOn: "مفعّل ✓" else: "تفعيل", "toggle_alarm", mkMap(["slot", "evening"]), eOn, pal, "alarm")
+        ])
+      ])
+    )
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("بطاقة ملخص للطبيب", size: 16, weight: "bold", color: "{pal['text']}"),
+        ui.text("شارك قائمة أدويتك الحالية وآخر قياسات الضغط والسكر كصورة PNG أو نص منسوخ.", size: 12.5, color: "{pal['sub']}"),
+        ui.row(wrap: true, gap: 8, children: [
+          pillBtn("مشاركة PNG", "share_doctor_card", mkMap([]), true, pal, "share"),
+          pillBtn("نسخ الملخص", "copy_doctor_summary", mkMap([]), false, pal, "content_copy")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 3 — SETTINGS, BIOMETRIC LOCK & HOME WIDGET
+# =============================================================================
+buildSettingsTab(s: Map, pal: Map) -> Map:
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  bioOn = s["bioLock"] == true
+  curTheme = "{s['theme']}"
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+        ui.expanded(
+          child: ui.column(gap: 2, crossAlign: "start", children: [
+            ui.text("قفل السجل بالبصمة", size: 14.5, weight: "bold", color: "{pal['text']}", maxLines: 1),
+            ui.text("حماية ملفك الطبي بالتحقق الحيوي", size: 12, color: "{pal['sub']}", maxLines: 1)
+          ])
+        ),
+        pillBtn(if bioOn: "مفعّل ✓" else: "تفعيل", "toggle_bio", mkMap([]), bioOn, pal, "fingerprint")
+      ])
+    )
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("المظهر وودجت الشاشة الرئيسية", size: 15, weight: "bold", color: "{pal['text']}"),
+        ui.row(wrap: true, gap: 7, children: [
+          pillBtn("طبي هادئ", "set_theme", mkMap(["theme", "light"]), curTheme == "light", pal),
+          pillBtn("ورق دافئ", "set_theme", mkMap(["theme", "parchment"]), curTheme == "parchment", pal),
+          pillBtn("ليلي", "set_theme", mkMap(["theme", "dark"]), curTheme == "dark", pal)
+        ]),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("تثبيت الودجت", "pin_home_widget", mkMap([]), true, pal, "widgets")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+renderHomeWidget(state: Map, config: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  sum = calcMedSummary(s["meds"] as List)
+  return ui.box(
+    bg: "#0F3836", radius: 18, padding: 13,
+    child: ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.row(gap: 6, mainSize: "max", align: "between", children: [
+        ui.expanded(child: ui.text("رعايتي · جرعات اليوم", size: 12, weight: "bold", color: "#F5B841", maxLines: 1)),
+        ui.text("{toAr(sum['taken'])}/{toAr(sum['total'])}", size: 12, weight: "bold", color: "#5EEAD4")
+      ]),
+      ui.text("أخذت {toAr(sum['taken'])} من {toAr(sum['total'])} جرعات · الماء {toAr(s['water'])}/٨", size: 12.5, weight: "bold", color: "#FFFFFF", maxLines: 2),
+      ui.text(if (sum["lowStock"] as int) > 0: "تنبيه: {toAr(sum['lowStock'])} دواء بمخزون منخفض" else: "المخزون الدوائي سليم ✓", size: 11.5, color: "#CCFBF1")
+    ])
+  )
+
+navTabItem(lbl: String, ico: String, idx: int, active: bool, pal: Map) -> Map:
+  col = if active: "{pal['accent']}" else: "{pal['sub']}"
+  bgCol = if active: "{pal['accentSoft']}" else: "#00000000"
+  return ui.box(
+    bg: bgCol, radius: 12, px: 4, py: 6,
+    onTap: "set_tab", payload: mkMap(["index", idx]),
+    child: ui.column(gap: 3, crossAlign: "center", children: [
+      ui.icon(ico, size: 20, color: col),
+      ui.text(lbl, size: 10.5, weight: if active: "bold" else: "normal", color: col, maxLines: 1)
+    ])
+  )
+
+render(state: Map) -> Map:
+  s = hydrateState(state)
+  pal = getPalette("{s['theme']}")
+  if s["bioLock"] == true and s["unlocked"] != true:
+    return ui.page(
+      title: "رعايتي", rtl: true, theme: "{pal['uiTheme']}",
+      bg: "{pal['bg']}", accentColor: "{pal['accent']}", scroll: true,
+      body: ui.box(
+        padding: 28,
+        child: ui.column(gap: 14, crossAlign: "center", children: [
+          ui.icon("fingerprint", size: 54, color: "{pal['accent']}"),
+          ui.text("الملف الصحي محمي بالبصمة", size: 18, weight: "bold", color: "{pal['text']}"),
+          pillBtn("فتح بالبصمة", "unlock_bio", mkMap([]), true, pal, "lock_open")
+        ])
+      )
+    )
+
+  sum = calcMedSummary(s["meds"] as List)
+  tab = s["tab"] as int
+  var bodyNode: Map = ui.box(child: ui.text(""))
+  if tab == 0:
+    bodyNode = buildMedsTab(s, pal, sum)
+  else if tab == 1:
+    bodyNode = buildHealthTab(s, pal)
+  else if tab == 2:
+    bodyNode = buildAlertsTab(s, pal)
+  else:
+    bodyNode = buildSettingsTab(s, pal)
+
+  bottomBar = ui.box(
+    bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+    px: 4, py: 6,
+    child: ui.row(gap: 4, mainSize: "max", children: [
+      ui.expanded(child: navTabItem("أدويتي", "medication", 0, tab == 0, pal)),
+      ui.expanded(child: navTabItem("الصحة", "favorite", 1, tab == 1, pal)),
+      ui.expanded(child: navTabItem("التنبيهات", "alarm", 2, tab == 2, pal)),
+      ui.expanded(child: navTabItem("الإعدادات", "settings", 3, tab == 3, pal))
+    ])
+  )
+
+  return ui.page(
+    title: "رعايتي", rtl: true, theme: "{pal['uiTheme']}",
+    bg: "{pal['bg']}", accentColor: "{pal['accent']}", scroll: true,
+    canPop: tab == 0, onBack: "handle_back", bottomBar: bottomBar,
+    body: ui.transition(routeKey: "tab_{tab}", type: "fadeThrough", durationMs: 220, child: bodyNode)
+  )
+
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  s["toast"] = ""
+  if action == "clear_toast":
+    return s
+  if action == "handle_back":
+    if (s["tab"] as int) != 0:
+      s["tab"] = 0
+    return s
+  if action == "set_tab":
+    s["tab"] = (payload["index"] ?? 0) as int
+    await rt.haptic("selection")
+    return s
+  if action == "toggle_add_med":
+    s["showAddMed"] = not (s["showAddMed"] == true)
+    return s
+  if action == "set_new_med_name":
+    s["newMedName"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_new_med_dose":
+    s["newMedDose"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_new_med_slot":
+    s["newMedSlot"] = "{payload['value'] ?? 'صباحاً'}"
+    return s
+  if action == "set_new_med_stock":
+    s["newMedStock"] = "{payload['value'] ?? '30'}"
+    return s
+  if action == "add_med":
+    nm = "{s['newMedName']}".trim()
+    if nm.isEmpty:
+      s["toast"] = "يرجى كتابة اسم الدواء"
+      return s
+    seq = (s["nextSeq"] as int) + 1
+    s["nextSeq"] = seq
+    stk = parseNum("{s['newMedStock']}", 30.0).round()
+    var next = []
+    for m in (s["meds"] as List):
+      next.add(m)
+    next.add(mkMap([
+      "id", "m_{seq}", "name", nm, "dose", "{s['newMedDose']}",
+      "slot", "{s['newMedSlot']}", "stock", stk, "taken", false
+    ]))
+    s["meds"] = next
+    s["newMedName"] = ""
+    s["showAddMed"] = false
+    s["toast"] = "تمت إضافة الدواء ✓"
+    persistState(s)
+    await rt.haptic("light")
+    return s
+  if action == "take_med":
+    mid = "{payload['id'] ?? ''}"
+    var next = []
+    for m0 in (s["meds"] as List):
+      m = m0 as Map
+      if "{m['id']}" == mid:
+        wasTaken = m["taken"] == true
+        var stk = (m["stock"] ?? 0) as int
+        if wasTaken:
+          stk += 1
+          await rt.haptic("light")
+        else:
+          if stk > 0:
+            stk -= 1
+          await rt.haptic("medium")
+        next.add(mkMap([
+          "id", m["id"], "name", m["name"], "dose", m["dose"],
+          "slot", m["slot"], "stock", stk, "taken", not wasTaken
+        ]))
+      else:
+        next.add(m)
+    s["meds"] = next
+    persistState(s)
+    return s
+  if action == "refill_med":
+    mid = "{payload['id'] ?? ''}"
+    var next = []
+    for m0 in (s["meds"] as List):
+      m = m0 as Map
+      if "{m['id']}" == mid:
+        next.add(mkMap([
+          "id", m["id"], "name", m["name"], "dose", m["dose"],
+          "slot", m["slot"], "stock", ((m["stock"] ?? 0) as int) + 10, "taken", m["taken"]
+        ]))
+      else:
+        next.add(m)
+    s["meds"] = next
+    s["toast"] = "تمت إضافة ١٠ حبات للمخزون ✓"
+    persistState(s)
+    return s
+  if action == "del_med":
+    mid = "{payload['id'] ?? ''}"
+    var next = []
+    for m0 in (s["meds"] as List):
+      m = m0 as Map
+      if "{m['id']}" != mid:
+        next.add(m)
+    s["meds"] = next
+    s["toast"] = "تم حذف الدواء"
+    persistState(s)
+    return s
+  if action == "reset_day":
+    var next = []
+    for m0 in (s["meds"] as List):
+      m = m0 as Map
+      next.add(mkMap(["id", m["id"], "name", m["name"], "dose", m["dose"], "slot", m["slot"], "stock", m["stock"], "taken", false]))
+    s["meds"] = next
+    s["water"] = 0
+    s["toast"] = "تم بدء يوم صحي جديد ✓"
+    persistState(s)
+    return s
+  if action == "adj_water":
+    var nw = ((s["water"] ?? 0) as int) + ((payload["d"] ?? 0) as int)
+    if nw < 0:
+      nw = 0
+    if nw > 20:
+      nw = 20
+    s["water"] = nw
+    persistState(s)
+    await rt.haptic("light")
+    return s
+  if action == "set_w":
+    s["weightStr"] = "{payload['value'] ?? ''}"
+    persistState(s)
+    return s
+  if action == "set_h":
+    s["heightStr"] = "{payload['value'] ?? ''}"
+    persistState(s)
+    return s
+  if action == "set_sys":
+    s["sysStr"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_dia":
+    s["diaStr"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_glu":
+    s["gluStr"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "add_vital":
+    sy = parseNum("{s['sysStr']}", 120.0).round()
+    di = parseNum("{s['diaStr']}", 80.0).round()
+    gl = parseNum("{s['gluStr']}", 95.0).round()
+    seq = (s["nextSeq"] as int) + 1
+    s["nextSeq"] = seq
+    var next = [mkMap(["id", "v_{seq}", "sys", sy, "dia", di, "glu", gl, "note", "قياس مسجّل"])]
+    for v in (s["vitals"] as List):
+      next.add(v)
+    s["vitals"] = next
+    s["toast"] = "تم حفظ القياس الصحي ✓"
+    persistState(s)
+    await rt.haptic("medium")
+    return s
+  if action == "toggle_alarm":
+    slot = "{payload['slot'] ?? 'morning'}"
+    aid = if slot == "morning": "meds_morning_alarm" else: "meds_evening_alarm"
+    key = if slot == "morning": "alarmMorning" else: "alarmEvening"
+    lbl = if slot == "morning": "جرعات الصباح (08:00)" else: "جرعات المساء (20:00)"
+    on = s[key] == true
+    if on:
+      await rt.cancelAlarm(aid)
+      s[key] = false
+      s["toast"] = "تم إيقاف منبه {lbl}"
+    else:
+      await rt.scheduleAlarm(aid, 3600, "meds_alarm_fired", mkMap([
+        "persistent", true, "repeatDaily", true,
+        "title", "رعايتي · {lbl}", "body", "حان موعد أخذ أدويتك المسجّلة."
+      ]))
+      s[key] = true
+      s["toast"] = "تم تفعيل منبه {lbl} ✓"
+    persistState(s)
+    return s
+  if action == "meds_alarm_fired":
+    await rt.notify("رعايتي", "تذكير بموعد جرعة الدواء الآن!")
+    return s
+  if action == "share_doctor_card":
+    sum = calcMedSummary(s["meds"] as List)
+    var medLines = ""
+    for m0 in (s["meds"] as List):
+      m = m0 as Map
+      medLines = "{medLines}• {m['name']} ({m['dose']} · {m['slot']})\n"
+    await rt.shareImageCard(mkMap([
+      "title", "ملخص صحي للطبيب — رعايتي",
+      "subtitle", "الالتزام اليوم: {toAr(sum['taken'])}/{toAr(sum['total'])}",
+      "body", "{medLines}الوزن: {s['weightStr']} كغم · الطول: {s['heightStr']} سم",
+      "footer", "رعايتي · تطبيقات قدس",
+      "accent", "#0D9488"
+    ]))
+    s["toast"] = "تم تجهيز بطاقة الطبيب PNG ✓"
+    return s
+  if action == "copy_doctor_summary":
+    sum = calcMedSummary(s["meds"] as List)
+    await rt.clipboardWrite("ملخص رعايتي: جرعات اليوم {sum['taken']}/{sum['total']} · الوزن {s['weightStr']} كغم · الطول {s['heightStr']} سم · الماء {s['water']} أكواب")
+    s["toast"] = "تم نسخ الملخص الطبي ✓"
+    return s
+  if action == "toggle_bio":
+    on = s["bioLock"] == true
+    s["bioLock"] = not on
+    s["unlocked"] = true
+    persistState(s)
+    s["toast"] = if not on: "تم تفعيل قفل البصمة ✓" else: "تم إيقاف قفل البصمة"
+    return s
+  if action == "unlock_bio":
+    bioRes = await rt.authenticateBiometric("فتح سجل رعايتي الطبي")
+    var bioOk = false
+    if bioRes != null and bioRes is Map:
+      bm = bioRes as Map
+      if bm["authenticated"] == true or bm["ok"] == true:
+        bioOk = true
+    else if bioRes == true:
+      bioOk = true
+    if bioOk:
+      s["unlocked"] = true
+    return s
+  if action == "set_theme":
+    s["theme"] = "{payload['theme'] ?? 'light'}"
+    persistState(s)
+    return s
+  if action == "pin_home_widget":
+    await rt.pinHomeWidget(mkMap(["title", "رعايتي · جرعات اليوم"]))
+    s["toast"] = "تم إرسال طلب تثبيت الودجت ✓"
+    return s
+  return s

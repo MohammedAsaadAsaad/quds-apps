@@ -1,0 +1,25 @@
+{
+  "id": "org.quds.meds",
+  "name": "رعايتي — متابع الأدوية والصحة",
+  "version": "1.0.0",
+  "entry": "main.quds",
+  "icon": "assets/icon.png",
+  "description": "متابع ذكي للأدوية ومخزون الجرعات مع تنبيهات يومية بالنظام، حاسبة مؤشر كتلة الجسم BMI، سجل ضغط الدم والسكر وشرب الماء، قفل بالبصمة، وودجت الشاشة الرئيسية.",
+  "permissions": [
+    "storage",
+    "haptics",
+    "clipboard",
+    "share",
+    "alarms",
+    "notifications",
+    "biometrics",
+    "widgets"
+  ],
+  "widgets": [
+    {
+      "id": "meds_today",
+      "title": "جرعات اليوم",
+      "description": "يعرض حالة جرعات الأدوية اليومية وتنبيهات المخزون المنخفض."
+    }
+  ]
+}

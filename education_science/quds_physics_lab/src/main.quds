@@ -1,0 +1,859 @@
+# مختبر الفيزياء — الميكانيكا والبصريات الحيّ — Quds Physics Lab v1.0.0
+# محاكاة المقذوفات على ui.canvas + تتبع أشعة العدسات الرقيقة + محول الوحدات + اختبار ١٠ أسئلة + ودجت
+use quds:ui as ui
+use quds:math as qmath
+use quds:storage as storage
+use quds:runtime as rt
+
+mkMap(pairs: List) -> Map:
+  var m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    k = "{pairs[i]}"
+    m[k] = pairs[i + 1]
+    i += 2
+  return m
+
+toAr(val: Object?) -> String:
+  s = "{val ?? ''}"
+  return s.replaceAll("0", "٠").replaceAll("1", "١").replaceAll("2", "٢").replaceAll("3", "٣").replaceAll("4", "٤").replaceAll("5", "٥").replaceAll("6", "٦").replaceAll("7", "٧").replaceAll("8", "٨").replaceAll("9", "٩")
+
+fmt2(x: double) -> String:
+  r = (x * 100.0).round() / 100.0
+  return "{r}"
+
+parseNum(s: String, fallback: double) -> double:
+  c1 = s.trim().replaceAll("،", ".").replaceAll(",", ".")
+  c2 = c1.replaceAll("٠", "0").replaceAll("١", "1").replaceAll("٢", "2").replaceAll("٣", "3").replaceAll("٤", "4")
+  clean = c2.replaceAll("٥", "5").replaceAll("٦", "6").replaceAll("٧", "7").replaceAll("٨", "8").replaceAll("٩", "9")
+  v = clean to? double
+  if v == null:
+    return fallback
+  return v as double
+
+getPalette(themeMode: String) -> Map:
+  if themeMode == "dark":
+    return mkMap([
+      "uiTheme", "dark",
+      "bg", "#0B1020", "surface", "#131B33", "surfaceAlt", "#1A2544",
+      "border", "#2B3A66", "text", "#F2F5FC", "sub", "#9BA9CE",
+      "accent", "#6384FF", "accentSoft", "#1B2958",
+      "gold", "#F5C249", "goldSoft", "#2B2413",
+      "ok", "#2DC48D", "okSoft", "#14382A",
+      "danger", "#EF6C75", "dangerSoft", "#361A1E",
+      "canvasBg", "#090F22"
+    ])
+  if themeMode == "parchment":
+    return mkMap([
+      "uiTheme", "light",
+      "bg", "#FAF6EE", "surface", "#FFFFFF", "surfaceAlt", "#F2ECE0",
+      "border", "#E3DAC8", "text", "#1E222D", "sub", "#676B78",
+      "accent", "#3553B8", "accentSoft", "#E8EEFA",
+      "gold", "#B6832C", "goldSoft", "#FBF2DF",
+      "ok", "#127C56", "okSoft", "#E4F4ED",
+      "danger", "#C2414B", "dangerSoft", "#FCECEE",
+      "canvasBg", "#0E162B"
+    ])
+  return mkMap([
+    "uiTheme", "light",
+    "bg", "#F4F7FC", "surface", "#FFFFFF", "surfaceAlt", "#EBF0F9",
+    "border", "#D5DFEE", "text", "#151D33", "sub", "#5A6582",
+    "accent", "#2F54EB", "accentSoft", "#E6EEFF",
+    "gold", "#B87A14", "goldSoft", "#FEF4DF",
+    "ok", "#0F766E", "okSoft", "#CCFBF1",
+    "danger", "#C2414B", "dangerSoft", "#FCECEE",
+    "canvasBg", "#0D1528"
+  ])
+
+getGravity(planetId: String) -> Map:
+  if planetId == "moon":
+    return mkMap(["id", "moon", "name", "القمر", "g", 1.62])
+  if planetId == "mars":
+    return mkMap(["id", "mars", "name", "المريخ", "g", 3.71])
+  if planetId == "jupiter":
+    return mkMap(["id", "jupiter", "name", "المشتري", "g", 24.79])
+  return mkMap(["id", "earth", "name", "الأرض", "g", 9.81])
+
+getQuizBank() -> List:
+  return [
+    mkMap(["q", "عند أي زاوية إطلاق يتحقق أقصى مدى أفقي لمقذوف في غياب مقاومة الهواء؟", "opts", ["٣٠ درجة", "٤٥ درجة", "٦٠ درجة", "٩٠ درجة"], "ans", 1, "exp", "لأن R = v²·sin(2θ)/g ويبلغ sin(2θ) قيمته العظمى (1) عند θ = 45°."]),
+    mkMap(["q", "ماذا يحدث للمركّبة الأفقية لسرعة المقذوف (vx) أثناء التحليق في الفراغ؟", "opts", ["تزداد", "تتناقص للصفر", "تبقى ثابتة", "تنعكس إشارتها"], "ans", 2, "exp", "لا توجد قوة أفقية مؤثرة في الفراغ، فيبقى التسارع الأفقي صفراً وتبقى vx ثابتة."]),
+    mkMap(["q", "عند أقصى ارتفاع لمقذوف مائل تكون سرعته الرأسية (vy) مساوية لـ:", "opts", ["صفر", "v₀", "g", "v₀·cos(θ)"], "ans", 0, "exp", "يتوقف المقذوف لحظياً عن الصعود عند القمة قبل أن يبدأ الهبوط فتصبح vy = 0."]),
+    mkMap(["q", "في معادلة العدسة الرقيقة 1/f = 1/do + 1/di، إذا كانت f موجبة فالعدسة:", "opts", ["مقعّرة مفرّقة", "محدّبة مجمّعة", "مستوية", "أسطوانية"], "ans", 1, "exp", "العدسة المحدّبة المجمّعة لها بؤرة حقيقية وبعد بؤري موجب f > 0."]),
+    mkMap(["q", "إذا وُضع جسم أمام عدسة محدّبة على بُعد يساوي البعد البؤري (do = f) فإن الصورة تتكوّن:", "opts", ["في البؤرة", "في اللانهاية", "مكبرة ضعفين", "عند العدسة"], "ans", 1, "exp", "تخرج الأشعة متوازية تماماً بعد انكسارها فلا تلتقي إلا في اللانهاية."]),
+    mkMap(["q", "إذا كان التكبير M = -2 لصورة عدسة، فهذا يعني أن الصورة:", "opts", ["معتدلة ومصغرة", "مقلوبة ومكبرة مرتين", "خيالية ومعتدلة", "مساوية للجسم"], "ans", 1, "exp", "الإشارة السالبة تعني صورة حقيقية مقلوبة، والقيمة المطلقة 2 تعني تكبيراً للضعف."]),
+    mkMap(["q", "ما وحدة قياس الطاقة في النظام الدولي للوحدات (SI)؟", "opts", ["نيوتن", "واط", "جول", "باسكال"], "ans", 2, "exp", "الجول (J = N·m = kg·m²/s²) هو الوحدة الدولية للطاقة والشغل."]),
+    mkMap(["q", "تبلغ درجة تجمد الماء (0°C) بوحدة الكلفن (K) حوالي:", "opts", ["0 K", "100 K", "273.15 K", "373.15 K"], "ans", 2, "exp", "العلاقة هي T(K) = T(°C) + 273.15، لذا 0°C = 273.15 K."]),
+    mkMap(["q", "حسب قانون أوم (V = I·R)، إذا تضاعفت المقاومة عند ثبوت الجهد فإن التيار:", "opts", ["يتضاعف", "ينخفض للنصف", "يبقى ثابتاً", "يصبح صفراً"], "ans", 1, "exp", "I = V / R، فالتيار يتناسب عكسياً مع المقاومة عند ثبوت فرق الجهد."]),
+    mkMap(["q", "قيمة سرعة الضوء في الفراغ تساوي تقريباً:", "opts", ["3 × 10⁵ m/s", "3 × 10⁸ m/s", "3 × 10⁶ m/s", "9.81 m/s²"], "ans", 1, "exp", "سرعة الضوء في الفراغ ثابت كوني يساوي نحو 299,792,458 م/ث ≈ 3×10⁸ م/ث."])
+  ]
+
+getPhysicsLaws() -> List:
+  return [
+    mkMap(["name", "قانون نيوتن الثاني", "eq", "F = m · a", "desc", "القوة المحصّلة تساوي حاصل ضرب الكتلة في التسارع."]),
+    mkMap(["name", "الطاقة الحركية", "eq", "Ek = ½ · m · v²", "desc", "تتناسب طردياً مع الكتلة ومربع السرعة."]),
+    mkMap(["name", "معادلة العدسة الرقيقة", "eq", "1/f = 1/do + 1/di", "desc", "تربط البعد البؤري ببعد الجسم وبعد الصورة."]),
+    mkMap(["name", "قانون أوم", "eq", "V = I · R", "desc", "فرق الجهد يساوي شدة التيار مضروباً في المقاومة."]),
+    mkMap(["name", "معادلة الموجة", "eq", "v = f · λ", "desc", "سرعة انتشار الموجة تساوي التردد × الطول الموجي."]),
+    mkMap(["name", "قانون الجذب العام", "eq", "F = G · m₁·m₂ / r²", "desc", "قوة التجاذب تتناسب عكسياً مع مربع المسافة."])
+  ]
+
+hydrateState(raw: Map) -> Map:
+  s = mkMap([])
+  for k in raw.keys:
+    s[k] = raw[k]
+  if s["hydrated"] != true:
+    saved = storage.get("quds_physics_lab_v1")
+    if saved != null and saved is Map:
+      p = saved as Map
+      s["theme"] = "{p['theme'] ?? 'light'}"
+      if p["bestScore"] != null:
+        s["bestScore"] = p["bestScore"]
+    s["hydrated"] = true
+
+  if s["tab"] == null:
+    s["tab"] = 0
+  if s["theme"] == null:
+    s["theme"] = "light"
+  if s["v0"] == null:
+    s["v0"] = 30.0
+  if s["angle"] == null:
+    s["angle"] = 45.0
+  if s["planet"] == null:
+    s["planet"] = "earth"
+  if s["lensType"] == null:
+    s["lensType"] = "convex"
+  if s["focal"] == null:
+    s["focal"] = 4.0
+  if s["objDist"] == null:
+    s["objDist"] = 9.0
+  if s["unitCat"] == null:
+    s["unitCat"] = "temp"
+  if s["unitVal"] == null:
+    s["unitVal"] = "25"
+  if s["quizIdx"] == null:
+    s["quizIdx"] = 0
+  if s["quizScore"] == null:
+    s["quizScore"] = 0
+  if s["quizPicked"] == null:
+    s["quizPicked"] = -1
+  if s["quizDone"] == null:
+    s["quizDone"] = false
+  if s["bestScore"] == null:
+    s["bestScore"] = 0
+  if s["toast"] == null:
+    s["toast"] = ""
+  return s
+
+persistState(s: Map) -> void:
+  storage.set("quds_physics_lab_v1", mkMap([
+    "theme", "{s['theme']}",
+    "bestScore", s["bestScore"]
+  ]))
+
+pillBtn(lbl: String, action: String, pay: Map, active: bool, pal: Map, iconName: String = "") -> Map:
+  bgCol = if active: "{pal['accent']}" else: "{pal['surfaceAlt']}"
+  fgCol = if active: "#FFFFFF" else: "{pal['text']}"
+  bdCol = if active: "{pal['accent']}" else: "{pal['border']}"
+  var items = []
+  if iconName.isNotEmpty:
+    items.add(ui.icon(iconName, size: 15, color: fgCol))
+  items.add(ui.text(lbl, size: 12, weight: "bold", color: fgCol, maxLines: 1))
+  return ui.box(
+    bg: bgCol, borderColor: bdCol, borderWidth: 1.0, radius: 20, px: 11, py: 7,
+    onTap: action, payload: pay,
+    child: ui.row(gap: 5, mainSize: "min", children: items)
+  )
+
+toastStrip(s: Map, pal: Map) -> Map?:
+  msg = "{s['toast']}".trim()
+  if msg.isEmpty:
+    return null
+  return ui.box(
+    bg: "{pal['accentSoft']}", borderColor: "{pal['accent']}", borderWidth: 0.9,
+    radius: 12, px: 12, py: 8, onTap: "clear_toast",
+    child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(child: ui.text(msg, size: 12, weight: "bold", color: "{pal['accent']}", maxLines: 2)),
+      ui.icon("close", size: 15, color: "{pal['accent']}")
+    ])
+  )
+
+calcProjectile(v0: double, angleDeg: double, g: double) -> Map:
+  rad = angleDeg * 3.1415926535 / 180.0
+  vx = v0 * qmath.cos(rad)
+  vy = v0 * qmath.sin(rad)
+  flightT = (2.0 * vy) / g
+  maxH = (vy * vy) / (2.0 * g)
+  rangeX = vx * flightT
+  return mkMap(["vx", vx, "vy", vy, "T", flightT, "H", maxH, "R", rangeX])
+
+buildProjectileCanvas(v0: double, angleDeg: double, g: double, res: Map, pal: Map) -> Map:
+  rangeX = (res["R"] as num).toDouble()
+  maxH = (res["H"] as num).toDouble()
+  vx = (res["vx"] as num).toDouble()
+  vy = (res["vy"] as num).toDouble()
+  flightT = (res["T"] as num).toDouble()
+
+  var scaleX = rangeX
+  if scaleX < 10.0:
+    scaleX = 10.0
+  var scaleY = maxH
+  if scaleY < 5.0:
+    scaleY = 5.0
+
+  var shapes = []
+  # Ground baseline
+  shapes.add(mkMap(["type", "line", "x1", -1.0, "y1", 0.0, "x2", 11.0, "y2", 0.0, "color", "#3B5284", "strokeWidth", 1.5]))
+  # Trajectory sampled curve in normalized [0..10] x [0..6]
+  var i = 0
+  var prevX = 0.0
+  var prevY = 0.0
+  while i <= 24:
+    frac = i / 24.0
+    t = frac * flightT
+    xReal = vx * t
+    yReal = vy * t - 0.5 * g * t * t
+    if yReal < 0.0:
+      yReal = 0.0
+    nx = (xReal / scaleX) * 9.5
+    ny = (yReal / scaleY) * 5.0
+    if i > 0:
+      shapes.add(mkMap(["type", "line", "x1", prevX, "y1", prevY, "x2", nx, "y2", ny, "color", "#6384FF", "strokeWidth", 2.4]))
+    if i == 12:
+      # Apex marker
+      shapes.add(mkMap(["type", "circle", "x", nx, "y", ny, "r", 0.30, "fill", "#F5C249", "color", "#FFFFFF", "strokeWidth", 1.0, "glow", true, "glowRadius", 10.0]))
+    prevX = nx
+    prevY = ny
+    i += 1
+  # Launch & Landing circles
+  shapes.add(mkMap(["type", "circle", "x", 0.0, "y", 0.0, "r", 0.28, "fill", "#2DC48D", "color", "#FFFFFF", "strokeWidth", 1.0]))
+  shapes.add(mkMap(["type", "circle", "x", 9.5, "y", 0.0, "r", 0.28, "fill", "#EF6C75", "color", "#FFFFFF", "strokeWidth", 1.0]))
+
+  return ui.canvas(
+    key: "proj_{v0}_{angleDeg}_{g}",
+    height: 205,
+    bg: "{pal['canvasBg']}",
+    xMin: -0.8, xMax: 10.4, yMin: -0.8, yMax: 6.2,
+    showGrid: true, showAxes: false, interactive: false, showControls: false, lockAspect: false,
+    shapes: shapes
+  )
+
+# =============================================================================
+# TAB 0 — PROJECTILE MECHANICS LAB
+# =============================================================================
+buildProjectileTab(s: Map, pal: Map) -> Map:
+  v0 = (s["v0"] as num).toDouble()
+  ang = (s["angle"] as num).toDouble()
+  pl = getGravity("{s['planet']}")
+  g = (pl["g"] as num).toDouble()
+  res = calcProjectile(v0, ang, g)
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.column(gap: 2, crossAlign: "start", children: [
+          ui.text("مختبر المقذوفات الحيّ", size: 19, weight: "bold", color: "{pal['text']}", maxLines: 1),
+          ui.text("كوكب {pl['name']} · g = {toAr(g)} م/ث²", size: 12, color: "{pal['sub']}", maxLines: 1)
+        ])
+      ),
+      pillBtn("مشاركة PNG", "share_proj_card", mkMap([]), true, pal, "share")
+    ])
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 8,
+      child: buildProjectileCanvas(v0, ang, g, res, pal)
+    )
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 13,
+      child: ui.row(wrap: true, gap: 8, children: [
+        ui.box(bg: "{pal['accentSoft']}", radius: 11, px: 10, py: 7, child: ui.text("المدى R: {toAr(fmt2(res['R'] as double))} م", size: 12, weight: "bold", color: "{pal['accent']}")),
+        ui.box(bg: "{pal['goldSoft']}", radius: 11, px: 10, py: 7, child: ui.text("الارتفاع H: {toAr(fmt2(res['H'] as double))} م", size: 12, weight: "bold", color: "{pal['gold']}")),
+        ui.box(bg: "{pal['okSoft']}", radius: 11, px: 10, py: 7, child: ui.text("الزمن T: {toAr(fmt2(res['T'] as double))} ث", size: 12, weight: "bold", color: "{pal['ok']}"))
+      ])
+    )
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.row(gap: 8, mainSize: "max", align: "between", children: [
+          ui.expanded(child: ui.text("السرعة الابتدائية v₀: {toAr(v0.round())} م/ث", size: 13, weight: "bold", color: "{pal['text']}", maxLines: 1)),
+          ui.row(gap: 6, mainSize: "min", children: [
+            pillBtn("-٥", "adj_v0", mkMap(["d", -5.0]), false, pal),
+            pillBtn("+٥", "adj_v0", mkMap(["d", 5.0]), true, pal)
+          ])
+        ]),
+        ui.row(gap: 8, mainSize: "max", align: "between", children: [
+          ui.expanded(child: ui.text("زاوية الإطلاق θ: {toAr(ang.round())}°", size: 13, weight: "bold", color: "{pal['text']}", maxLines: 1)),
+          ui.row(gap: 6, mainSize: "min", children: [
+            pillBtn("-٥°", "adj_ang", mkMap(["d", -5.0]), false, pal),
+            pillBtn("+٥°", "adj_ang", mkMap(["d", 5.0]), true, pal)
+          ])
+        ]),
+        ui.row(wrap: true, gap: 6, children: [
+          pillBtn("٣٠°", "set_ang", mkMap(["v", 30.0]), ang.round() == 30, pal),
+          pillBtn("٤٥°", "set_ang", mkMap(["v", 45.0]), ang.round() == 45, pal),
+          pillBtn("٦٠°", "set_ang", mkMap(["v", 60.0]), ang.round() == 60, pal)
+        ]),
+        ui.text("جاذبية الكوكب", size: 12.5, weight: "bold", color: "{pal['sub']}"),
+        ui.row(wrap: true, gap: 6, children: [
+          pillBtn("الأرض", "set_planet", mkMap(["p", "earth"]), "{s['planet']}" == "earth", pal),
+          pillBtn("القمر", "set_planet", mkMap(["p", "moon"]), "{s['planet']}" == "moon", pal),
+          pillBtn("المريخ", "set_planet", mkMap(["p", "mars"]), "{s['planet']}" == "mars", pal),
+          pillBtn("المشتري", "set_planet", mkMap(["p", "jupiter"]), "{s['planet']}" == "jupiter", pal)
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 1 — THIN-LENS OPTICS RAY-TRACING LAB
+# =============================================================================
+calcOptics(lensType: String, focalMag: double, objDist: double) -> Map:
+  f = if lensType == "concave": (0.0 - focalMag) else: focalMag
+  denom = objDist - f
+  if denom.abs() < 0.001:
+    return mkMap(["f", f, "isInf", true, "di", 0.0, "mag", 0.0, "nature", "في اللانهاية (أشعة متوازية)"])
+  di = (f * objDist) / denom
+  mag = (0.0 - di) / objDist
+  var nature = "حقيقية مقلوبة"
+  if di < 0.0:
+    nature = "خيالية معتدلة"
+  if mag.abs() > 1.05:
+    nature = "{nature} · مكبّرة"
+  else if mag.abs() < 0.95:
+    nature = "{nature} · مصغّرة"
+  else:
+    nature = "{nature} · مساوية"
+  return mkMap(["f", f, "isInf", false, "di", di, "mag", mag, "nature", nature])
+
+buildOpticsCanvas(lensType: String, focalMag: double, objDist: double, opt: Map, pal: Map) -> Map:
+  var shapes = []
+  # Principal optical axis
+  shapes.add(mkMap(["type", "line", "x1", -14.0, "y1", 0.0, "x2", 14.0, "y2", 0.0, "color", "#4B5D8A", "strokeWidth", 1.2]))
+  # Thin lens vertical element
+  lensCol = if lensType == "convex": "#38BDF8" else: "#A78BFA"
+  shapes.add(mkMap(["type", "line", "x1", 0.0, "y1", -4.8, "x2", 0.0, "y2", 4.8, "color", lensCol, "strokeWidth", 3.0]))
+  # Focal points F and F'
+  shapes.add(mkMap(["type", "circle", "x", 0.0 - focalMag, "y", 0.0, "r", 0.28, "fill", "#F5C249"]))
+  shapes.add(mkMap(["type", "circle", "x", focalMag, "y", 0.0, "r", 0.28, "fill", "#F5C249"]))
+
+  # Object arrow on left (-objDist, height 2.4)
+  var ox = 0.0 - objDist
+  if ox < -13.0:
+    ox = -13.0
+  oh = 2.4
+  shapes.add(mkMap(["type", "line", "x1", ox, "y1", 0.0, "x2", ox, "y2", oh, "color", "#2DC48D", "strokeWidth", 2.8]))
+  shapes.add(mkMap(["type", "circle", "x", ox, "y", oh, "r", 0.26, "fill", "#2DC48D"]))
+
+  # Principal rays
+  shapes.add(mkMap(["type", "line", "x1", ox, "y1", oh, "x2", 0.0, "y2", oh, "color", "#F5C249", "strokeWidth", 1.6]))
+  if opt["isInf"] != true:
+    di = (opt["di"] as num).toDouble()
+    mag = (opt["mag"] as num).toDouble()
+    var ix = di
+    if ix > 13.0:
+      ix = 13.0
+    if ix < -13.0:
+      ix = -13.0
+    var ih = oh * mag
+    if ih > 4.6:
+      ih = 4.6
+    if ih < -4.6:
+      ih = -4.6
+    # Image arrow
+    shapes.add(mkMap(["type", "line", "x1", ix, "y1", 0.0, "x2", ix, "y2", ih, "color", "#EF6C75", "strokeWidth", 2.8]))
+    shapes.add(mkMap(["type", "circle", "x", ix, "y", ih, "r", 0.26, "fill", "#EF6C75"]))
+    # Refracted ray from (0, oh) to image tip + central ray
+    shapes.add(mkMap(["type", "line", "x1", 0.0, "y1", oh, "x2", ix, "y2", ih, "color", "#F5C249", "strokeWidth", 1.6]))
+    shapes.add(mkMap(["type", "line", "x1", ox, "y1", oh, "x2", ix, "y2", ih, "color", "#6384FF", "strokeWidth", 1.5]))
+
+  return ui.canvas(
+    key: "opt_{lensType}_{focalMag}_{objDist}",
+    height: 205,
+    bg: "{pal['canvasBg']}",
+    xMin: -14.0, xMax: 14.0, yMin: -5.4, yMax: 5.4,
+    showGrid: true, showAxes: false, interactive: false, showControls: false, lockAspect: false,
+    shapes: shapes
+  )
+
+buildOpticsTab(s: Map, pal: Map) -> Map:
+  lt = "{s['lensType']}"
+  fMag = (s["focal"] as num).toDouble()
+  doVal = (s["objDist"] as num).toDouble()
+  opt = calcOptics(lt, fMag, doVal)
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.column(gap: 2, crossAlign: "start", children: [
+      ui.text("مختبر البصريات والعدسات", size: 19, weight: "bold", color: "{pal['text']}"),
+      ui.text("تتبع الأشعة ومعادلة 1/f = 1/do + 1/di", size: 12, color: "{pal['sub']}")
+    ])
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 8,
+      child: buildOpticsCanvas(lt, fMag, doVal, opt, pal)
+    )
+  )
+
+  diStr = if opt["isInf"] == true: "∞" else: "{toAr(fmt2(opt['di'] as double))} سم"
+  magStr = if opt["isInf"] == true: "∞" else: "{toAr(fmt2(opt['mag'] as double))}×"
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 13,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.row(wrap: true, gap: 8, children: [
+          ui.box(bg: "{pal['accentSoft']}", radius: 10, px: 10, py: 6, child: ui.text("بعد الصورة di: {diStr}", size: 12, weight: "bold", color: "{pal['accent']}")),
+          ui.box(bg: "{pal['goldSoft']}", radius: 10, px: 10, py: 6, child: ui.text("التكبير M: {magStr}", size: 12, weight: "bold", color: "{pal['gold']}"))
+        ]),
+        ui.text("صفات الصورة: {opt['nature']}", size: 13, weight: "bold", color: "{pal['text']}")
+      ])
+    )
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.row(wrap: true, gap: 8, children: [
+          pillBtn("عدسة محدّبة", "set_lens", mkMap(["t", "convex"]), lt == "convex", pal),
+          pillBtn("عدسة مقعّرة", "set_lens", mkMap(["t", "concave"]), lt == "concave", pal)
+        ]),
+        ui.row(gap: 8, mainSize: "max", align: "between", children: [
+          ui.expanded(child: ui.text("البعد البؤري |f|: {toAr(fMag.round())} سم", size: 13, weight: "bold", color: "{pal['text']}", maxLines: 1)),
+          ui.row(gap: 6, mainSize: "min", children: [
+            pillBtn("-١", "adj_f", mkMap(["d", -1.0]), false, pal),
+            pillBtn("+١", "adj_f", mkMap(["d", 1.0]), true, pal)
+          ])
+        ]),
+        ui.row(gap: 8, mainSize: "max", align: "between", children: [
+          ui.expanded(child: ui.text("بعد الجسم do: {toAr(doVal.round())} سم", size: 13, weight: "bold", color: "{pal['text']}", maxLines: 1)),
+          ui.row(gap: 6, mainSize: "min", children: [
+            pillBtn("-١", "adj_do", mkMap(["d", -1.0]), false, pal),
+            pillBtn("+١", "adj_do", mkMap(["d", 1.0]), true, pal)
+          ])
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 2 — UNIT CONVERTER & PHYSICS LAWS
+# =============================================================================
+buildUnitsTab(s: Map, pal: Map) -> Map:
+  cat = "{s['unitCat']}"
+  val = parseNum("{s['unitVal']}", 1.0)
+  var convRows = []
+  if cat == "temp":
+    kVal = val + 273.15
+    fVal = (val * 9.0 / 5.0) + 32.0
+    convRows = [
+      mkMap(["k", "مئوية (°C)", "v", "{toAr(fmt2(val))} °C"]),
+      mkMap(["k", "كلفن (K)", "v", "{toAr(fmt2(kVal))} K"]),
+      mkMap(["k", "فهرنهايت (°F)", "v", "{toAr(fmt2(fVal))} °F"])
+    ]
+  else if cat == "length":
+    convRows = [
+      mkMap(["k", "متر (m)", "v", "{toAr(fmt2(val))} m"]),
+      mkMap(["k", "كيلومتر (km)", "v", "{toAr(fmt2(val / 1000.0))} km"]),
+      mkMap(["k", "سنتيمتر (cm)", "v", "{toAr(fmt2(val * 100.0))} cm"]),
+      mkMap(["k", "قدم (ft)", "v", "{toAr(fmt2(val * 3.28084))} ft"])
+    ]
+  else if cat == "mass":
+    convRows = [
+      mkMap(["k", "كيلوغرام (kg)", "v", "{toAr(fmt2(val))} kg"]),
+      mkMap(["k", "غرام (g)", "v", "{toAr(fmt2(val * 1000.0))} g"]),
+      mkMap(["k", "رطل (lb)", "v", "{toAr(fmt2(val * 2.20462))} lb"])
+    ]
+  else if cat == "speed":
+    convRows = [
+      mkMap(["k", "متر/ثانية (m/s)", "v", "{toAr(fmt2(val))} m/s"]),
+      mkMap(["k", "كم/ساعة (km/h)", "v", "{toAr(fmt2(val * 3.6))} km/h"]),
+      mkMap(["k", "ميل/ساعة (mph)", "v", "{toAr(fmt2(val * 2.23694))} mph"])
+    ]
+  else:
+    convRows = [
+      mkMap(["k", "جول (J)", "v", "{toAr(fmt2(val))} J"]),
+      mkMap(["k", "سعرة حرارية (cal)", "v", "{toAr(fmt2(val / 4.184))} cal"]),
+      mkMap(["k", "كيلو جول (kJ)", "v", "{toAr(fmt2(val / 1000.0))} kJ"])
+    ]
+
+  var cards = []
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("محول الوحدات الفيزيائية", size: 17, weight: "bold", color: "{pal['text']}"),
+        ui.row(wrap: true, gap: 6, children: [
+          pillBtn("الحرارة", "set_ucat", mkMap(["c", "temp"]), cat == "temp", pal),
+          pillBtn("الطول", "set_ucat", mkMap(["c", "length"]), cat == "length", pal),
+          pillBtn("الكتلة", "set_ucat", mkMap(["c", "mass"]), cat == "mass", pal),
+          pillBtn("السرعة", "set_ucat", mkMap(["c", "speed"]), cat == "speed", pal),
+          pillBtn("الطاقة", "set_ucat", mkMap(["c", "energy"]), cat == "energy", pal)
+        ]),
+        ui.textField(
+          key: "unit_val_in", label: "القيمة العددية", hint: "أدخل رقماً",
+          value: "{s['unitVal']}", keyboard: "number", onChanged: "set_uval"
+        )
+      ])
+    )
+  )
+
+  var resNodes = []
+  for r0 in convRows:
+    r = r0 as Map
+    resNodes.add(
+      ui.box(
+        bg: "{pal['surfaceAlt']}", radius: 11, px: 12, py: 9,
+        child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+          ui.expanded(child: ui.text("{r['k']}", size: 12.5, color: "{pal['sub']}", maxLines: 1)),
+          ui.text("{r['v']}", size: 13.5, weight: "bold", color: "{pal['accent']}")
+        ])
+      )
+    )
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 13,
+      child: ui.column(gap: 7, crossAlign: "stretch", children: resNodes)
+    )
+  )
+
+  cards.add(ui.text("أهم قوانين الفيزياء", size: 16, weight: "bold", color: "{pal['text']}"))
+  for l0 in getPhysicsLaws():
+    lw = l0 as Map
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+        radius: 14, padding: 12,
+        child: ui.column(gap: 4, crossAlign: "stretch", children: [
+          ui.row(gap: 8, mainSize: "max", align: "between", children: [
+            ui.expanded(child: ui.text("{lw['name']}", size: 13.5, weight: "bold", color: "{pal['text']}", maxLines: 1)),
+            ui.box(bg: "{pal['accentSoft']}", radius: 8, px: 8, py: 3, child: ui.text("{lw['eq']}", size: 12, weight: "bold", color: "{pal['accent']}"))
+          ]),
+          ui.text("{lw['desc']}", size: 12, color: "{pal['sub']}")
+        ])
+      )
+    )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 3 — 10-QUESTION QUIZ + THEMES + HOME WIDGET
+# =============================================================================
+buildQuizTab(s: Map, pal: Map) -> Map:
+  bank = getQuizBank()
+  idx = s["quizIdx"] as int
+  score = s["quizScore"] as int
+  picked = s["quizPicked"] as int
+  done = s["quizDone"] == true
+  best = s["bestScore"] as int
+
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  if done:
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['accent']}", borderWidth: 1.2,
+        radius: 18, padding: 16,
+        child: ui.column(gap: 10, crossAlign: "center", children: [
+          ui.icon("emoji_events", size: 38, color: "{pal['gold']}"),
+          ui.text("انتهى اختبار الفيزياء!", size: 18, weight: "bold", color: "{pal['text']}"),
+          ui.text("نتيجتك: {toAr(score)} من {toAr(bank.length)} · الأفضل: {toAr(best)}", size: 14, weight: "bold", color: "{pal['accent']}"),
+          pillBtn("إعادة الاختبار", "quiz_restart", mkMap([]), true, pal, "refresh")
+        ])
+      )
+    )
+  else:
+    q = bank[idx] as Map
+    ans = q["ans"] as int
+    opts = q["opts"] as List
+    var optNodes = []
+    var oi = 0
+    while oi < opts.length:
+      var bgC = "{pal['surfaceAlt']}"
+      var bdC = "{pal['border']}"
+      var fgC = "{pal['text']}"
+      if picked >= 0:
+        if oi == ans:
+          bgC = "{pal['okSoft']}"
+          bdC = "{pal['ok']}"
+          fgC = "{pal['ok']}"
+        else if oi == picked:
+          bgC = "{pal['dangerSoft']}"
+          bdC = "{pal['danger']}"
+          fgC = "{pal['danger']}"
+      optNodes.add(
+        ui.box(
+          bg: bgC, borderColor: bdC, borderWidth: 1.0, radius: 12, px: 12, py: 10,
+          onTap: "quiz_pick", payload: mkMap(["i", oi]),
+          child: ui.text("{opts[oi]}", size: 13, weight: "bold", color: fgC)
+        )
+      )
+      oi += 1
+
+    var qBody = [
+      ui.row(gap: 8, mainSize: "max", align: "between", children: [
+        ui.expanded(child: ui.text("سؤال {toAr(idx + 1)} / {toAr(bank.length)}", size: 12, weight: "bold", color: "{pal['accent']}", maxLines: 1)),
+        ui.text("النقاط: {toAr(score)} · الأفضل: {toAr(best)}", size: 11.5, color: "{pal['sub']}")
+      ]),
+      ui.text("{q['q']}", size: 15, weight: "bold", color: "{pal['text']}"),
+      ui.column(gap: 7, crossAlign: "stretch", children: optNodes)
+    ]
+    if picked >= 0:
+      qBody.add(
+        ui.box(
+          bg: "{pal['accentSoft']}", radius: 11, padding: 10,
+          child: ui.text("الشرح: {q['exp']}", size: 12.5, color: "{pal['text']}")
+        )
+      )
+      qBody.add(
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("السؤال التالي", "quiz_next", mkMap([]), true, pal, "arrow_back")
+        ])
+      )
+
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+        radius: 18, padding: 15,
+        child: ui.column(gap: 11, crossAlign: "stretch", children: qBody)
+      )
+    )
+
+  curTheme = "{s['theme']}"
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("المظهر وودجت الشاشة الرئيسية", size: 14.5, weight: "bold", color: "{pal['text']}"),
+        ui.row(wrap: true, gap: 7, children: [
+          pillBtn("نهاري", "set_theme", mkMap(["theme", "light"]), curTheme == "light", pal),
+          pillBtn("ورق دافئ", "set_theme", mkMap(["theme", "parchment"]), curTheme == "parchment", pal),
+          pillBtn("ليلي", "set_theme", mkMap(["theme", "dark"]), curTheme == "dark", pal)
+        ]),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("تثبيت الودجت", "pin_home_widget", mkMap([]), true, pal, "widgets")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+renderHomeWidget(state: Map, config: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  laws = getPhysicsLaws()
+  idx = ((rt.nowMs() / 86400000).floor()) % laws.length
+  lw = laws[idx] as Map
+  return ui.box(
+    bg: "#12214A", radius: 18, padding: 13,
+    child: ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.row(gap: 6, mainSize: "max", align: "between", children: [
+        ui.expanded(child: ui.text("مختبر الفيزياء · قانون اليوم", size: 12, weight: "bold", color: "#F5C249", maxLines: 1)),
+        ui.text("{lw['eq']}", size: 12, weight: "bold", color: "#7DD3FC")
+      ]),
+      ui.text("{lw['name']}", size: 13.5, weight: "bold", color: "#FFFFFF", maxLines: 1),
+      ui.text("{lw['desc']}", size: 11.5, color: "#CBD5E1", maxLines: 2)
+    ])
+  )
+
+navTabItem(lbl: String, ico: String, idx: int, active: bool, pal: Map) -> Map:
+  col = if active: "{pal['accent']}" else: "{pal['sub']}"
+  bgCol = if active: "{pal['accentSoft']}" else: "#00000000"
+  return ui.box(
+    bg: bgCol, radius: 12, px: 4, py: 6,
+    onTap: "set_tab", payload: mkMap(["index", idx]),
+    child: ui.column(gap: 3, crossAlign: "center", children: [
+      ui.icon(ico, size: 20, color: col),
+      ui.text(lbl, size: 10.5, weight: if active: "bold" else: "normal", color: col, maxLines: 1)
+    ])
+  )
+
+render(state: Map) -> Map:
+  s = hydrateState(state)
+  pal = getPalette("{s['theme']}")
+  tab = s["tab"] as int
+  var bodyNode: Map = ui.box(child: ui.text(""))
+  if tab == 0:
+    bodyNode = buildProjectileTab(s, pal)
+  else if tab == 1:
+    bodyNode = buildOpticsTab(s, pal)
+  else if tab == 2:
+    bodyNode = buildUnitsTab(s, pal)
+  else:
+    bodyNode = buildQuizTab(s, pal)
+
+  bottomBar = ui.box(
+    bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+    px: 4, py: 6,
+    child: ui.row(gap: 4, mainSize: "max", children: [
+      ui.expanded(child: navTabItem("المقذوفات", "trending_up", 0, tab == 0, pal)),
+      ui.expanded(child: navTabItem("البصريات", "visibility", 1, tab == 1, pal)),
+      ui.expanded(child: navTabItem("الوحدات", "straighten", 2, tab == 2, pal)),
+      ui.expanded(child: navTabItem("الاختبار", "quiz", 3, tab == 3, pal))
+    ])
+  )
+
+  return ui.page(
+    title: "مختبر الفيزياء", rtl: true, theme: "{pal['uiTheme']}",
+    bg: "{pal['bg']}", accentColor: "{pal['accent']}", scroll: true,
+    canPop: tab == 0, onBack: "handle_back", bottomBar: bottomBar,
+    body: ui.transition(routeKey: "tab_{tab}", type: "fadeThrough", durationMs: 220, child: bodyNode)
+  )
+
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  s["toast"] = ""
+  if action == "clear_toast":
+    return s
+  if action == "handle_back":
+    if (s["tab"] as int) != 0:
+      s["tab"] = 0
+    return s
+  if action == "set_tab":
+    s["tab"] = (payload["index"] ?? 0) as int
+    await rt.haptic("selection")
+    return s
+  if action == "adj_v0":
+    var nv = (s["v0"] as num).toDouble() + ((payload["d"] ?? 0.0) as num).toDouble()
+    if nv < 10.0:
+      nv = 10.0
+    if nv > 80.0:
+      nv = 80.0
+    s["v0"] = nv
+    await rt.haptic("light")
+    return s
+  if action == "adj_ang":
+    var na = (s["angle"] as num).toDouble() + ((payload["d"] ?? 0.0) as num).toDouble()
+    if na < 15.0:
+      na = 15.0
+    if na > 75.0:
+      na = 75.0
+    s["angle"] = na
+    await rt.haptic("light")
+    return s
+  if action == "set_ang":
+    s["angle"] = ((payload["v"] ?? 45.0) as num).toDouble()
+    await rt.haptic("selection")
+    return s
+  if action == "set_planet":
+    s["planet"] = "{payload['p'] ?? 'earth'}"
+    await rt.haptic("selection")
+    return s
+  if action == "share_proj_card":
+    v0 = (s["v0"] as num).toDouble()
+    ang = (s["angle"] as num).toDouble()
+    pl = getGravity("{s['planet']}")
+    res = calcProjectile(v0, ang, (pl["g"] as num).toDouble())
+    await rt.shareImageCard(mkMap([
+      "title", "نتيجة تجربة المقذوفات",
+      "subtitle", "الكوكب: {pl['name']} · v₀={toAr(v0.round())} م/ث · θ={toAr(ang.round())}°",
+      "body", "المدى الأفقي R = {toAr(fmt2(res['R'] as double))} م\nأقصى ارتفاع H = {toAr(fmt2(res['H'] as double))} م\nزمن التحليق T = {toAr(fmt2(res['T'] as double))} ث",
+      "footer", "مختبر الفيزياء · تطبيقات قدس",
+      "accent", "#2F54EB"
+    ]))
+    s["toast"] = "تم تجهيز بطاقة التجربة PNG ✓"
+    return s
+  if action == "set_lens":
+    s["lensType"] = "{payload['t'] ?? 'convex'}"
+    await rt.haptic("selection")
+    return s
+  if action == "adj_f":
+    var nf = (s["focal"] as num).toDouble() + ((payload["d"] ?? 0.0) as num).toDouble()
+    if nf < 2.0:
+      nf = 2.0
+    if nf > 8.0:
+      nf = 8.0
+    s["focal"] = nf
+    return s
+  if action == "adj_do":
+    var nd = (s["objDist"] as num).toDouble() + ((payload["d"] ?? 0.0) as num).toDouble()
+    if nd < 2.0:
+      nd = 2.0
+    if nd > 14.0:
+      nd = 14.0
+    s["objDist"] = nd
+    return s
+  if action == "set_ucat":
+    s["unitCat"] = "{payload['c'] ?? 'temp'}"
+    return s
+  if action == "set_uval":
+    s["unitVal"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "quiz_pick":
+    if (s["quizPicked"] as int) >= 0:
+      return s
+    pick = (payload["i"] ?? -1) as int
+    s["quizPicked"] = pick
+    bank = getQuizBank()
+    q = bank[s["quizIdx"] as int] as Map
+    if pick == (q["ans"] as int):
+      ns = (s["quizScore"] as int) + 1
+      s["quizScore"] = ns
+      if ns > (s["bestScore"] as int):
+        s["bestScore"] = ns
+        persistState(s)
+      await rt.haptic("medium")
+    else:
+      await rt.haptic("light")
+    return s
+  if action == "quiz_next":
+    bank = getQuizBank()
+    ni = (s["quizIdx"] as int) + 1
+    if ni >= bank.length:
+      s["quizDone"] = true
+    else:
+      s["quizIdx"] = ni
+      s["quizPicked"] = -1
+    return s
+  if action == "quiz_restart":
+    s["quizIdx"] = 0
+    s["quizScore"] = 0
+    s["quizPicked"] = -1
+    s["quizDone"] = false
+    return s
+  if action == "set_theme":
+    s["theme"] = "{payload['theme'] ?? 'light'}"
+    persistState(s)
+    return s
+  if action == "pin_home_widget":
+    await rt.pinHomeWidget(mkMap(["title", "قانون اليوم الفيزيائي"]))
+    s["toast"] = "تم إرسال طلب تثبيت الودجت ✓"
+    return s
+  return s
