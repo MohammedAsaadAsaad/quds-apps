@@ -25,6 +25,7 @@
 | [`quds_neon_clock`](productivity/quds_neon_clock/) | **ساعة قدس بالوقت الحقيقي** | `v1.0.1` | `88.8 KB` | [`.qapp`](productivity/quds_neon_clock/dist/quds_neon_clock.qapp) |
 | [`quds_budget`](productivity/quds_budget/) | **ميزانيتي — إدارة المصاريف** | `v1.0.0` | `335.0 KB` | [`.qapp`](productivity/quds_budget/dist/quds_budget_v1.0.0.qapp) |
 | [`quds_flashcards`](productivity/quds_flashcards/) | **بطاقات الذاكرة — التكرار المتباعد SM-2** | `v1.0.0` | `326.9 KB` | [`.qapp`](productivity/quds_flashcards/dist/quds_flashcards_v1.0.0.qapp) |
+| [`quds_habits`](productivity/quds_habits/) | **عاداتي — متابع العادات والسلاسل** | `v1.0.0` | `331.1 KB` | [`.qapp`](productivity/quds_habits/dist/quds_habits_v1.0.0.qapp) |
 
 ## 3. التعليم والعلوم والرسوميات (`education_science/`)
 | المشروع | الاسم | الإصدار | الحجم | الحزمة الجاهزة |

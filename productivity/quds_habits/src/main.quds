@@ -1,0 +1,734 @@
+# عاداتي — متابع العادات اليومية والسلاسل — Quds Habits v1.0.0
+# بناء العادات الإيجابية + تتبع السلاسل (Streaks) + تقويم 7 أيام + مشاركة PNG + تذكير يومي + ودجت
+use quds:ui as ui
+use quds:storage as storage
+use quds:runtime as rt
+
+mkMap(pairs: List) -> Map:
+  var m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    k = "{pairs[i]}"
+    m[k] = pairs[i + 1]
+    i += 2
+  return m
+
+toAr(val: Object?) -> String:
+  s = "{val ?? ''}"
+  return s.replaceAll("0", "٠").replaceAll("1", "١").replaceAll("2", "٢").replaceAll("3", "٣").replaceAll("4", "٤").replaceAll("5", "٥").replaceAll("6", "٦").replaceAll("7", "٧").replaceAll("8", "٨").replaceAll("9", "٩")
+
+getPalette(themeMode: String) -> Map:
+  if themeMode == "dark":
+    return mkMap([
+      "uiTheme", "dark",
+      "bg", "#0C1512", "surface", "#13221D", "surfaceAlt", "#1A2E28",
+      "border", "#2A453C", "text", "#F0F7F4", "sub", "#9BB5AB",
+      "accent", "#10B981", "accentSoft", "#133A2E",
+      "gold", "#F5B841", "goldSoft", "#2E2514",
+      "danger", "#EF6C75", "dangerSoft", "#361A1E"
+    ])
+  if themeMode == "emerald":
+    return mkMap([
+      "uiTheme", "light",
+      "bg", "#F1F8F5", "surface", "#FFFFFF", "surfaceAlt", "#E4F2EC",
+      "border", "#C6E0D5", "text", "#102820", "sub", "#4E6E61",
+      "accent", "#0F766E", "accentSoft", "#CCFBF1",
+      "gold", "#B67E1E", "goldSoft", "#FDF4E1",
+      "danger", "#C2414B", "dangerSoft", "#FCECEE"
+    ])
+  return mkMap([
+    "uiTheme", "light",
+    "bg", "#FAF8F3", "surface", "#FFFFFF", "surfaceAlt", "#F3EFE6",
+    "border", "#E5DEC9", "text", "#1C2421", "sub", "#616C67",
+    "accent", "#059669", "accentSoft", "#DCFCE7",
+    "gold", "#C27D1A", "goldSoft", "#FEF3C7",
+    "danger", "#C2414B", "dangerSoft", "#FCECEE"
+  ])
+
+defaultHabits() -> List:
+  return [
+    mkMap([
+      "id", "h1", "title", "قراءة ورد القرآن", "cat", "عبادة", "ico", "menu_book",
+      "doneToday", true, "streak", 12, "best", 21, "total", 48,
+      "week", [true, true, true, true, true, true, true]
+    ]),
+    mkMap([
+      "id", "h2", "title", "المشي ٣٠ دقيقة", "cat", "صحة", "ico", "directions_walk",
+      "doneToday", false, "streak", 5, "best", 14, "total", 27,
+      "week", [true, false, true, true, true, true, false]
+    ]),
+    mkMap([
+      "id", "h3", "title", "شرب ٨ أكواب ماء", "cat", "صحة", "ico", "water_drop",
+      "doneToday", true, "streak", 8, "best", 15, "total", 39,
+      "week", [true, true, true, false, true, true, true]
+    ]),
+    mkMap([
+      "id", "h4", "title", "قراءة ١٥ صفحة", "cat", "تعلّم", "ico", "auto_stories",
+      "doneToday", false, "streak", 4, "best", 11, "total", 19,
+      "week", [false, true, true, true, true, false, false]
+    ]),
+    mkMap([
+      "id", "h5", "title", "النوم قبل ١١ مساءً", "cat", "إنتاجية", "ico", "bedtime",
+      "doneToday", false, "streak", 3, "best", 9, "total", 16,
+      "week", [true, false, false, true, true, true, false]
+    ])
+  ]
+
+catIconName(cat: String) -> String:
+  if cat == "عبادة":
+    return "menu_book"
+  if cat == "صحة":
+    return "favorite"
+  if cat == "تعلّم":
+    return "school"
+  return "bolt"
+
+hydrateState(raw: Map) -> Map:
+  s = mkMap([])
+  for k in raw.keys:
+    s[k] = raw[k]
+  if s["hydrated"] != true:
+    saved = storage.get("quds_habits_v1")
+    if saved != null and saved is Map:
+      p = saved as Map
+      s["theme"] = "{p['theme'] ?? 'warm'}"
+      if p["habits"] != null and p["habits"] is List:
+        s["habits"] = p["habits"]
+      if p["reminderOn"] != null:
+        s["reminderOn"] = p["reminderOn"]
+      if p["reminderHour"] != null:
+        s["reminderHour"] = "{p['reminderHour']}"
+      if p["nextSeq"] != null:
+        s["nextSeq"] = p["nextSeq"]
+    s["hydrated"] = true
+
+  if s["tab"] == null:
+    s["tab"] = 0
+  if s["theme"] == null:
+    s["theme"] = "warm"
+  if s["habits"] == null:
+    s["habits"] = defaultHabits()
+  if s["filterCat"] == null:
+    s["filterCat"] = "الكل"
+  if s["showAdd"] == null:
+    s["showAdd"] = false
+  if s["newTitle"] == null:
+    s["newTitle"] = ""
+  if s["newCat"] == null:
+    s["newCat"] = "صحة"
+  if s["reminderOn"] == null:
+    s["reminderOn"] = false
+  if s["reminderHour"] == null:
+    s["reminderHour"] = "08:00"
+  if s["nextSeq"] == null:
+    s["nextSeq"] = 10
+  if s["toast"] == null:
+    s["toast"] = ""
+  return s
+
+persistState(s: Map) -> void:
+  storage.set("quds_habits_v1", mkMap([
+    "theme", "{s['theme']}",
+    "habits", s["habits"],
+    "reminderOn", s["reminderOn"],
+    "reminderHour", "{s['reminderHour']}",
+    "nextSeq", s["nextSeq"]
+  ]))
+
+calcSummary(habits: List) -> Map:
+  tot = habits.length
+  var done = 0
+  var activeMax = 0
+  var bestMax = 0
+  var totalChecks = 0
+  var wkHits = 0
+  var wkSlots = 0
+  for h0 in habits:
+    h = h0 as Map
+    if h["doneToday"] == true:
+      done += 1
+    st = (h["streak"] ?? 0) as int
+    bs = (h["best"] ?? 0) as int
+    tc = (h["total"] ?? 0) as int
+    if st > activeMax:
+      activeMax = st
+    if bs > bestMax:
+      bestMax = bs
+    totalChecks += tc
+    wk = h["week"]
+    if wk != null and wk is List:
+      for v in (wk as List):
+        wkSlots += 1
+        if v == true:
+          wkHits += 1
+  var pct = 0
+  if tot > 0:
+    pct = ((done * 100.0) / tot).round()
+  var wkPct = 0
+  if wkSlots > 0:
+    wkPct = ((wkHits * 100.0) / wkSlots).round()
+  return mkMap([
+    "total", tot, "done", done, "pct", pct,
+    "activeMax", activeMax, "bestMax", bestMax,
+    "totalChecks", totalChecks, "weekPct", wkPct
+  ])
+
+pillBtn(lbl: String, action: String, pay: Map, active: bool, pal: Map, iconName: String = "") -> Map:
+  bgCol = if active: "{pal['accent']}" else: "{pal['surfaceAlt']}"
+  fgCol = if active: "#FFFFFF" else: "{pal['text']}"
+  bdCol = if active: "{pal['accent']}" else: "{pal['border']}"
+  var items = []
+  if iconName.isNotEmpty:
+    items.add(ui.icon(iconName, size: 15, color: fgCol))
+  items.add(ui.text(lbl, size: 12, weight: "bold", color: fgCol, maxLines: 1))
+  return ui.box(
+    bg: bgCol, borderColor: bdCol, borderWidth: 1.0, radius: 20, px: 11, py: 7,
+    onTap: action, payload: pay,
+    child: ui.row(gap: 5, mainSize: "min", children: items)
+  )
+
+toastStrip(s: Map, pal: Map) -> Map?:
+  msg = "{s['toast']}".trim()
+  if msg.isEmpty:
+    return null
+  return ui.box(
+    bg: "{pal['accentSoft']}", borderColor: "{pal['accent']}", borderWidth: 0.9,
+    radius: 12, px: 12, py: 8, onTap: "clear_toast",
+    child: ui.row(gap: 8, mainSize: "max", align: "between", children: [
+      ui.expanded(child: ui.text(msg, size: 12, weight: "bold", color: "{pal['accent']}", maxLines: 2)),
+      ui.icon("close", size: 15, color: "{pal['accent']}")
+    ])
+  )
+
+buildProgressStrip(pct: int, pal: Map) -> Map:
+  var bars = []
+  var i = 0
+  while i < 10:
+    filled = (i + 1) * 10 <= pct
+    col = if filled: "{pal['accent']}" else: "{pal['surfaceAlt']}"
+    bars.add(ui.expanded(child: ui.box(bg: col, radius: 4, py: 4, child: ui.text("", size: 1))))
+    i += 1
+  return ui.row(gap: 3, mainSize: "max", children: bars)
+
+# =============================================================================
+# TAB 0 — TODAY CHECKLIST & STREAKS
+# =============================================================================
+buildTodayTab(s: Map, pal: Map, sum: Map) -> Map:
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  done = sum["done"] as int
+  tot = sum["total"] as int
+  pct = sum["pct"] as int
+  activeMax = sum["activeMax"] as int
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 18, padding: 15,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.row(gap: 8, mainSize: "max", align: "between", children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text("عاداتي اليومية", size: 20, weight: "bold", color: "{pal['text']}", maxLines: 1),
+              ui.text("مكتمل {toAr(done)} من {toAr(tot)} عادات اليوم", size: 12.5, color: "{pal['sub']}", maxLines: 1)
+            ])
+          ),
+          ui.box(
+            bg: "{pal['accentSoft']}", radius: 14, px: 12, py: 6,
+            child: ui.text("{toAr(pct)}%", size: 15, weight: "bold", color: "{pal['accent']}")
+          )
+        ]),
+        buildProgressStrip(pct, pal),
+        ui.row(wrap: true, gap: 8, children: [
+          ui.box(
+            bg: "{pal['goldSoft']}", radius: 10, px: 10, py: 5,
+            child: ui.text("أطول سلسلة: {toAr(activeMax)} يوم", size: 11.5, weight: "bold", color: "{pal['gold']}")
+          ),
+          ui.box(
+            bg: "{pal['surfaceAlt']}", radius: 10, px: 10, py: 5,
+            child: ui.text("إنجازات: {toAr(sum['totalChecks'])}", size: 11.5, color: "{pal['sub']}")
+          )
+        ])
+      ])
+    )
+  )
+
+  cats = ["الكل", "عبادة", "صحة", "تعلّم", "إنتاجية"]
+  var chips = []
+  curCat = "{s['filterCat']}"
+  for c in cats:
+    chips.add(pillBtn(c, "set_filter", mkMap(["cat", c]), curCat == c, pal))
+  addLbl = if s["showAdd"] == true: "إغلاق" else: "+ عادة"
+  chips.add(pillBtn(addLbl, "toggle_add", mkMap([]), s["showAdd"] == true, pal, "add_circle"))
+  cards.add(ui.row(wrap: true, gap: 6, children: chips))
+
+  if s["showAdd"] == true:
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['accent']}", borderWidth: 1.2,
+        radius: 16, padding: 14,
+        child: ui.column(gap: 10, crossAlign: "stretch", children: [
+          ui.text("إضافة عادة جديدة", size: 14.5, weight: "bold", color: "{pal['text']}"),
+          ui.textField(
+            key: "habit_title_in", label: "اسم العادة", hint: "مثال: تمارين إطالة ١٠ دقائق",
+            value: "{s['newTitle']}", onChanged: "set_new_title"
+          ),
+          ui.dropdown(
+            label: "التصنيف", value: "{s['newCat']}",
+            options: [
+              mkMap(["value", "صحة", "label", "صحة"]),
+              mkMap(["value", "عبادة", "label", "عبادة"]),
+              mkMap(["value", "تعلّم", "label", "تعلّم"]),
+              mkMap(["value", "إنتاجية", "label", "إنتاجية"])
+            ],
+            onChanged: "set_new_cat"
+          ),
+          ui.row(wrap: true, gap: 8, children: [
+            pillBtn("حفظ العادة", "add_habit", mkMap([]), true, pal, "check"),
+            pillBtn("إلغاء", "toggle_add", mkMap([]), false, pal)
+          ])
+        ])
+      )
+    )
+
+  var shown = 0
+  for h0 in (s["habits"] as List):
+    h = h0 as Map
+    hc = "{h['cat']}"
+    if curCat != "الكل" and curCat != hc:
+      continue
+    shown += 1
+    hid = "{h['id']}"
+    isDone = h["doneToday"] == true
+    cBg = if isDone: "{pal['accentSoft']}" else: "{pal['surface']}"
+    cBd = if isDone: "{pal['accent']}" else: "{pal['border']}"
+    btnLbl = if isDone: "مكتملة ✓" else: "تم اليوم"
+    cards.add(
+      ui.box(
+        bg: cBg, borderColor: cBd, borderWidth: 1.0, radius: 16, padding: 13,
+        child: ui.column(gap: 8, crossAlign: "stretch", children: [
+          ui.row(gap: 8, mainSize: "max", align: "between", children: [
+            ui.icon("{h['ico'] ?? 'check_circle'}", size: 22, color: "{pal['accent']}"),
+            ui.expanded(
+              child: ui.column(gap: 2, crossAlign: "start", children: [
+                ui.text("{h['title']}", size: 14.5, weight: "bold", color: "{pal['text']}", maxLines: 2),
+                ui.text("{hc} · سلسلة {toAr(h['streak'])} يوم (الأفضل {toAr(h['best'])})", size: 11.5, color: "{pal['sub']}", maxLines: 1)
+              ])
+            ),
+            pillBtn(btnLbl, "toggle_habit", mkMap(["id", hid]), not isDone, pal)
+          ]),
+          ui.row(gap: 8, mainSize: "max", align: "between", children: [
+            ui.expanded(child: ui.text("إجمالي الإنجاز: {toAr(h['total'])} مرة", size: 11, color: "{pal['sub']}", maxLines: 1)),
+            pillBtn("حذف", "delete_habit", mkMap(["id", hid]), false, pal, "delete")
+          ])
+        ])
+      )
+    )
+
+  if shown == 0:
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+        radius: 14, padding: 16,
+        child: ui.text("لا توجد عادات ضمن هذا التصنيف.", size: 13, color: "{pal['sub']}")
+      )
+    )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 1 — 7-DAY VISUAL CONSISTENCY & SHARE PNG
+# =============================================================================
+buildHistoryTab(s: Map, pal: Map, sum: Map) -> Map:
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 18, padding: 15,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("سجل الالتزام الأسبوعي", size: 18, weight: "bold", color: "{pal['text']}"),
+        ui.row(wrap: true, gap: 8, children: [
+          ui.box(bg: "{pal['accentSoft']}", radius: 12, px: 11, py: 7, child: ui.text("الالتزام: {toAr(sum['weekPct'])}%", size: 12.5, weight: "bold", color: "{pal['accent']}")),
+          ui.box(bg: "{pal['goldSoft']}", radius: 12, px: 11, py: 7, child: ui.text("أفضل سلسلة: {toAr(sum['bestMax'])} يوم", size: 12.5, weight: "bold", color: "{pal['gold']}")),
+          ui.box(bg: "{pal['surfaceAlt']}", radius: 12, px: 11, py: 7, child: ui.text("المجموع: {toAr(sum['totalChecks'])}", size: 12.5, color: "{pal['text']}"))
+        ]),
+        ui.row(wrap: true, gap: 8, children: [
+          pillBtn("مشاركة PNG", "share_streak_card", mkMap([]), true, pal, "share"),
+          pillBtn("نسخ التقرير", "copy_summary", mkMap([]), false, pal, "content_copy")
+        ])
+      ])
+    )
+  )
+
+  days = ["س", "ح", "ن", "ث", "ر", "خ", "ج"]
+  for h0 in (s["habits"] as List):
+    h = h0 as Map
+    wk = h["week"]
+    var dots = []
+    var di = 0
+    while di < 7:
+      var hit = false
+      if wk != null and wk is List and di < (wk as List).length:
+        hit = (wk as List)[di] == true
+      dBg = if hit: "{pal['accent']}" else: "{pal['surfaceAlt']}"
+      dFg = if hit: "#FFFFFF" else: "{pal['sub']}"
+      dots.add(
+        ui.expanded(
+          child: ui.box(
+            bg: dBg, radius: 8, py: 6,
+            child: ui.column(crossAlign: "center", children: [
+              ui.text(days[di], size: 11, weight: "bold", color: dFg)
+            ])
+          )
+        )
+      )
+      di += 1
+    cards.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+        radius: 15, padding: 13,
+        child: ui.column(gap: 8, crossAlign: "stretch", children: [
+          ui.row(gap: 8, mainSize: "max", align: "between", children: [
+            ui.expanded(child: ui.text("{h['title']}", size: 13.5, weight: "bold", color: "{pal['text']}", maxLines: 1)),
+            ui.text("سلسلة {toAr(h['streak'])}", size: 11.5, weight: "bold", color: "{pal['gold']}")
+          ]),
+          ui.row(gap: 5, mainSize: "max", children: dots)
+        ])
+      )
+    )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 2 — PERSISTENT OS DAILY REMINDERS
+# =============================================================================
+buildRemindersTab(s: Map, pal: Map) -> Map:
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  on = s["reminderOn"] == true
+  stTxt = if on: "مفعّل يومياً الساعة {s['reminderHour']}" else: "متوقف حالياً"
+  stCol = if on: "{pal['accent']}" else: "{pal['sub']}"
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 18, padding: 15,
+      child: ui.column(gap: 12, crossAlign: "stretch", children: [
+        ui.text("التذكير اليومي بالنظام", size: 18, weight: "bold", color: "{pal['text']}"),
+        ui.box(
+          bg: "{pal['surfaceAlt']}", radius: 12, px: 12, py: 9,
+          child: ui.text("الحالة: {stTxt}", size: 13, weight: "bold", color: stCol)
+        ),
+        ui.dropdown(
+          label: "موعد التنبيه اليومي", value: "{s['reminderHour']}",
+          options: [
+            mkMap(["value", "06:30", "label", "06:30 صباحاً"]),
+            mkMap(["value", "08:00", "label", "08:00 صباحاً"]),
+            mkMap(["value", "13:00", "label", "01:00 ظهراً"]),
+            mkMap(["value", "20:00", "label", "08:00 مساءً"]),
+            mkMap(["value", "21:30", "label", "09:30 مساءً"])
+          ],
+          onChanged: "set_rem_hour"
+        ),
+        ui.row(wrap: true, gap: 8, children: [
+          pillBtn(if on: "إيقاف التذكير" else: "تفعيل التذكير", "toggle_reminder", mkMap([]), not on, pal, "notifications_active")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+# =============================================================================
+# TAB 3 — SETTINGS, THEMES & HOME WIDGET
+# =============================================================================
+buildSettingsTab(s: Map, pal: Map) -> Map:
+  var cards = []
+  tBanner = toastStrip(s, pal)
+  if tBanner != null:
+    cards.add(tBanner as Map)
+
+  curTheme = "{s['theme']}"
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 18, padding: 15,
+      child: ui.column(gap: 11, crossAlign: "stretch", children: [
+        ui.text("المظهر", size: 16, weight: "bold", color: "{pal['text']}"),
+        ui.row(wrap: true, gap: 8, children: [
+          pillBtn("نهاري دافئ", "set_theme", mkMap(["theme", "warm"]), curTheme == "warm", pal),
+          pillBtn("زمردي", "set_theme", mkMap(["theme", "emerald"]), curTheme == "emerald", pal),
+          pillBtn("ليلي", "set_theme", mkMap(["theme", "dark"]), curTheme == "dark", pal)
+        ])
+      ])
+    )
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 18, padding: 15,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("ودجت الشاشة الرئيسية", size: 16, weight: "bold", color: "{pal['text']}"),
+        ui.text("تابع نسبة إنجاز عاداتك اليومية وأطول سلسلة مباشرة من شاشة جهازك.", size: 12.5, color: "{pal['sub']}"),
+        ui.row(mainSize: "max", align: "start", children: [
+          pillBtn("تثبيت الودجت", "pin_home_widget", mkMap([]), true, pal, "widgets")
+        ])
+      ])
+    )
+  )
+
+  cards.add(
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1.0,
+      radius: 18, padding: 15,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("إدارة اليوم", size: 16, weight: "bold", color: "{pal['text']}"),
+        ui.row(wrap: true, gap: 8, children: [
+          pillBtn("بدء يوم جديد", "reset_day", mkMap([]), false, pal, "refresh"),
+          pillBtn("استعادة الافتراضي", "restore_defaults", mkMap([]), false, pal, "restore")
+        ])
+      ])
+    )
+  )
+
+  return ui.box(padding: 14, child: ui.column(gap: 11, crossAlign: "stretch", children: cards))
+
+renderHomeWidget(state: Map, config: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  sum = calcSummary(s["habits"] as List)
+  return ui.box(
+    bg: "#0F3D2E", radius: 18, padding: 13,
+    child: ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.row(gap: 6, mainSize: "max", align: "between", children: [
+        ui.expanded(child: ui.text("عاداتي · إنجاز اليوم", size: 12, weight: "bold", color: "#F5B841", maxLines: 1)),
+        ui.text("{toAr(sum['pct'])}%", size: 12, weight: "bold", color: "#6EE7B7")
+      ]),
+      ui.text("أنجزت {toAr(sum['done'])} من {toAr(sum['total'])} عادات اليوم", size: 13, weight: "bold", color: "#FFFFFF", maxLines: 2),
+      ui.text("أطول سلسلة نشطة: {toAr(sum['activeMax'])} يوم", size: 11.5, color: "#D1FAE5")
+    ])
+  )
+
+navTabItem(lbl: String, ico: String, idx: int, active: bool, pal: Map) -> Map:
+  col = if active: "{pal['accent']}" else: "{pal['sub']}"
+  bgCol = if active: "{pal['accentSoft']}" else: "#00000000"
+  return ui.box(
+    bg: bgCol, radius: 12, px: 4, py: 6,
+    onTap: "set_tab", payload: mkMap(["index", idx]),
+    child: ui.column(gap: 3, crossAlign: "center", children: [
+      ui.icon(ico, size: 20, color: col),
+      ui.text(lbl, size: 10.5, weight: if active: "bold" else: "normal", color: col, maxLines: 1)
+    ])
+  )
+
+render(state: Map) -> Map:
+  s = hydrateState(state)
+  pal = getPalette("{s['theme']}")
+  sum = calcSummary(s["habits"] as List)
+  tab = s["tab"] as int
+  var bodyNode: Map = ui.box(child: ui.text(""))
+  if tab == 0:
+    bodyNode = buildTodayTab(s, pal, sum)
+  else if tab == 1:
+    bodyNode = buildHistoryTab(s, pal, sum)
+  else if tab == 2:
+    bodyNode = buildRemindersTab(s, pal)
+  else:
+    bodyNode = buildSettingsTab(s, pal)
+
+  bottomBar = ui.box(
+    bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 0.9,
+    px: 4, py: 6,
+    child: ui.row(gap: 4, mainSize: "max", children: [
+      ui.expanded(child: navTabItem("اليوم", "check_circle", 0, tab == 0, pal)),
+      ui.expanded(child: navTabItem("التقويم", "calendar_month", 1, tab == 1, pal)),
+      ui.expanded(child: navTabItem("تذكير", "notifications", 2, tab == 2, pal)),
+      ui.expanded(child: navTabItem("الإعدادات", "settings", 3, tab == 3, pal))
+    ])
+  )
+
+  return ui.page(
+    title: "عاداتي", rtl: true, theme: "{pal['uiTheme']}",
+    bg: "{pal['bg']}", accentColor: "{pal['accent']}", scroll: true,
+    canPop: tab == 0, onBack: "handle_back", bottomBar: bottomBar,
+    body: ui.transition(routeKey: "tab_{tab}", type: "fadeThrough", durationMs: 220, child: bodyNode)
+  )
+
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  s["toast"] = ""
+  if action == "clear_toast":
+    return s
+  if action == "handle_back":
+    if (s["tab"] as int) != 0:
+      s["tab"] = 0
+    return s
+  if action == "set_tab":
+    s["tab"] = (payload["index"] ?? 0) as int
+    await rt.haptic("selection")
+    return s
+  if action == "set_filter":
+    s["filterCat"] = "{payload['cat'] ?? 'الكل'}"
+    return s
+  if action == "toggle_add":
+    s["showAdd"] = not (s["showAdd"] == true)
+    return s
+  if action == "set_new_title":
+    s["newTitle"] = "{payload['value'] ?? ''}"
+    return s
+  if action == "set_new_cat":
+    s["newCat"] = "{payload['value'] ?? 'صحة'}"
+    return s
+  if action == "add_habit":
+    t = "{s['newTitle']}".trim()
+    if t.isEmpty:
+      s["toast"] = "يرجى إدخال اسم العادة أولاً"
+      return s
+    seq = (s["nextSeq"] as int) + 1
+    s["nextSeq"] = seq
+    cat = "{s['newCat']}"
+    var next = []
+    for h in (s["habits"] as List):
+      next.add(h)
+    next.add(mkMap([
+      "id", "h_{seq}", "title", t, "cat", cat, "ico", catIconName(cat),
+      "doneToday", false, "streak", 0, "best", 0, "total", 0,
+      "week", [false, false, false, false, false, false, false]
+    ]))
+    s["habits"] = next
+    s["newTitle"] = ""
+    s["showAdd"] = false
+    s["toast"] = "تمت إضافة العادة ✓"
+    persistState(s)
+    await rt.haptic("light")
+    return s
+  if action == "toggle_habit":
+    tid = "{payload['id'] ?? ''}"
+    var next = []
+    for h0 in (s["habits"] as List):
+      h = h0 as Map
+      if "{h['id']}" == tid:
+        wasDone = h["doneToday"] == true
+        var streak = (h["streak"] ?? 0) as int
+        var best = (h["best"] ?? 0) as int
+        var total = (h["total"] ?? 0) as int
+        var newWk = []
+        wk = h["week"]
+        if wk != null and wk is List:
+          for v in (wk as List):
+            newWk.add(v)
+        while newWk.length < 7:
+          newWk.add(false)
+        if wasDone:
+          if streak > 0:
+            streak -= 1
+          if total > 0:
+            total -= 1
+          newWk[6] = false
+          await rt.haptic("light")
+        else:
+          streak += 1
+          total += 1
+          if streak > best:
+            best = streak
+          newWk[6] = true
+          await rt.haptic("medium")
+        next.add(mkMap([
+          "id", h["id"], "title", h["title"], "cat", h["cat"], "ico", h["ico"],
+          "doneToday", not wasDone, "streak", streak, "best", best, "total", total,
+          "week", newWk
+        ]))
+      else:
+        next.add(h)
+    s["habits"] = next
+    persistState(s)
+    return s
+  if action == "delete_habit":
+    did = "{payload['id'] ?? ''}"
+    var next = []
+    for h0 in (s["habits"] as List):
+      h = h0 as Map
+      if "{h['id']}" != did:
+        next.add(h)
+    s["habits"] = next
+    s["toast"] = "تم حذف العادة"
+    persistState(s)
+    return s
+  if action == "share_streak_card":
+    sum = calcSummary(s["habits"] as List)
+    await rt.shareImageCard(mkMap([
+      "title", "تقرير عاداتي الأسبوعي",
+      "subtitle", "نسبة الالتزام الأسبوعي: {toAr(sum['weekPct'])}%",
+      "body", "إنجاز اليوم: {toAr(sum['done'])} من {toAr(sum['total'])} ({toAr(sum['pct'])}%)\nأطول سلسلة نشطة: {toAr(sum['activeMax'])} يوم\nأفضل سلسلة قياسية: {toAr(sum['bestMax'])} يوم",
+      "footer", "عاداتي · تطبيقات قدس",
+      "accent", "#059669"
+    ]))
+    s["toast"] = "تم تجهيز بطاقة السلاسل PNG ✓"
+    return s
+  if action == "copy_summary":
+    sum = calcSummary(s["habits"] as List)
+    await rt.clipboardWrite("عاداتي — اليوم {sum['done']}/{sum['total']} ({sum['pct']}%) · الالتزام الأسبوعي {sum['weekPct']}% · أطول سلسلة {sum['activeMax']} يوم")
+    s["toast"] = "تم نسخ ملخص العادات ✓"
+    return s
+  if action == "set_rem_hour":
+    s["reminderHour"] = "{payload['value'] ?? '08:00'}"
+    persistState(s)
+    return s
+  if action == "toggle_reminder":
+    on = s["reminderOn"] == true
+    if on:
+      await rt.cancelAlarm("habits_daily_alarm")
+      s["reminderOn"] = false
+      s["toast"] = "تم إيقاف التذكير اليومي"
+    else:
+      await rt.scheduleAlarm("habits_daily_alarm", 3600, "habits_alarm_fired", mkMap([
+        "persistent", true, "repeatDaily", true,
+        "title", "تذكير عاداتي ({s['reminderHour']})",
+        "body", "لا تكسر السلسلة! راجع عاداتك اليومية الآن."
+      ]))
+      s["reminderOn"] = true
+      s["toast"] = "تم تفعيل التذكير اليومي الساعة {s['reminderHour']} ✓"
+    persistState(s)
+    return s
+  if action == "habits_alarm_fired":
+    await rt.notify("عاداتي", "حان وقت تسجيل إنجاز عاداتك اليومية!")
+    return s
+  if action == "set_theme":
+    s["theme"] = "{payload['theme'] ?? 'warm'}"
+    persistState(s)
+    return s
+  if action == "pin_home_widget":
+    await rt.pinHomeWidget(mkMap(["title", "إنجاز عادات اليوم"]))
+    s["toast"] = "تم إرسال طلب تثبيت الودجت ✓"
+    return s
+  if action == "reset_day":
+    var next = []
+    for h0 in (s["habits"] as List):
+      h = h0 as Map
+      next.add(mkMap([
+        "id", h["id"], "title", h["title"], "cat", h["cat"], "ico", h["ico"],
+        "doneToday", false, "streak", h["streak"], "best", h["best"], "total", h["total"],
+        "week", h["week"]
+      ]))
+    s["habits"] = next
+    s["toast"] = "تم تصفير علامات اليوم لبدء يوم جديد ✓"
+    persistState(s)
+    return s
+  if action == "restore_defaults":
+    s["habits"] = defaultHabits()
+    s["toast"] = "تمت استعادة العادات الافتراضية ✓"
+    persistState(s)
+    return s
+  return s

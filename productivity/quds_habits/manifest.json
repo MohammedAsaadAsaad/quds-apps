@@ -1,0 +1,24 @@
+{
+  "id": "org.quds.habits",
+  "name": "عاداتي — متابع العادات والسلاسل",
+  "version": "1.0.0",
+  "entry": "main.quds",
+  "icon": "assets/icon.png",
+  "description": "متابع العادات اليومية وبناء السلاسل الإيجابية مع سجل أسبوعي بصري، تذكيرات يومية حقيقية، ومشاركة بطاقة الإنجاز وودجت الشاشة الرئيسية.",
+  "permissions": [
+    "storage",
+    "haptics",
+    "clipboard",
+    "share",
+    "alarms",
+    "notifications",
+    "widgets"
+  ],
+  "widgets": [
+    {
+      "id": "daily_habits",
+      "title": "إنجاز عادات اليوم",
+      "description": "يعرض نسبة إنجاز العادات اليومية وأطول سلسلة نشطة على الشاشة الرئيسية."
+    }
+  ]
+}
