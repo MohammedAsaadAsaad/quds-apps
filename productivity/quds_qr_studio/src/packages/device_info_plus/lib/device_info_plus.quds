@@ -1,0 +1,4 @@
+use quds:channels as ch
+
+deviceInfo() async -> Map:
+  return await ch.invoke("dev.fluttercommunity.plus/device_info", "deviceInfo", Map())

@@ -1,0 +1,353 @@
+use quds:ui as ui
+
+ltr(s: String) -> String = "⁦{s}⁩"
+
+fetchNode(name: String, delayMs: int) async -> String:
+  await Future.delayed(Duration(milliseconds: delayMs))
+  return "{name} ({delayMs}ms)"
+
+checkService(name: String, healthy: bool) async -> String:
+  await Future.delayed(Duration(milliseconds: 8))
+  if not healthy:
+    throw "{name} timeout"
+  return "{name} OK"
+
+countPrimes(limit: int) -> int:
+  var count = 0
+  var n = 2
+  while n <= limit:
+    var prime = true
+    var d = 2
+    while d * d <= n:
+      if n % d == 0:
+        prime = false
+        break
+      d += 1
+    if prime:
+      count += 1
+    n += 1
+  return count
+
+heroCard(iconName: String, title: String, subtitle: String, c1: String, c2: String, border: String, accent: String, badgeBg: String) -> Map:
+  return ui.box(
+    px: 14,
+    py: 12,
+    radius: 18,
+    gradient: [c1, c2],
+    borderColor: border,
+    borderWidth: 1,
+    child: ui.row([
+      ui.box(
+        width: 40,
+        height: 40,
+        radius: 12,
+        bg: badgeBg,
+        align: "center",
+        child: ui.icon(iconName, size: 22, color: accent)
+      ),
+      ui.expanded(
+        child: ui.column([
+          ui.text(title, size: 14, bold: true, color: accent),
+          ui.sizedBox(height: 2),
+          ui.text(subtitle, size: 12, color: "#475569")
+        ], crossAlign: "start")
+      )
+    ], mainSize: "max", gap: 12)
+  )
+
+segTab(caption: String, iconName: String, active: bool, action: String, payload: Map, accent: String) -> Map:
+  return ui.expanded(
+    child: ui.box(
+      px: 8,
+      py: 9,
+      radius: 11,
+      bg: if active: "#FFFFFF" else: "#00000000",
+      shadowColor: if active: "#1A0F172A" else: null,
+      shadowBlur: 8,
+      align: "center",
+      onTap: action,
+      payload: payload,
+      child: ui.row([
+        ui.icon(iconName, size: 16, color: if active: accent else: "#64748B"),
+        ui.ltr(ui.text(caption, size: 12, bold: active, color: if active: accent else: "#64748B"))
+      ], align: "center", gap: 6)
+    )
+  )
+
+pillOption(caption: String, active: bool, action: String, payload: Map, accent: String, softBg: String) -> Map:
+  return ui.expanded(
+    child: ui.box(
+      px: 6,
+      py: 8,
+      radius: 11,
+      bg: if active: softBg else: "#F8FAFC",
+      borderColor: if active: accent else: "#E2E8F0",
+      borderWidth: if active: 1.5 else: 1.0,
+      align: "center",
+      onTap: action,
+      payload: payload,
+      child: ui.text(caption, size: 12, bold: active, color: if active: accent else: "#475569")
+    )
+  )
+
+statTile(caption: String, value: String, bg: String, border: String, accent: String) -> Map:
+  return ui.expanded(
+    child: ui.box(
+      px: 12,
+      py: 10,
+      radius: 14,
+      bg: bg,
+      borderColor: border,
+      borderWidth: 1,
+      child: ui.column([
+        ui.text(caption, size: 11, color: "#64748B", bold: true),
+        ui.sizedBox(height: 4),
+        ui.ltr(ui.text(value, size: 16, bold: true, color: accent, tabular: true))
+      ], crossAlign: "start")
+    )
+  )
+
+serviceRow(name: String, status: String, isOk: bool) -> Map:
+  return ui.box(
+    px: 12,
+    py: 10,
+    radius: 13,
+    bg: if isOk: "#F0FDF4" else: "#FEF2F2",
+    borderColor: if isOk: "#BBF7D0" else: "#FECACA",
+    borderWidth: 1,
+    child: ui.row([
+      ui.icon(if isOk: "check" else: "error", size: 18, color: if isOk: "#047857" else: "#B91C1C"),
+      ui.text(name, size: 13, bold: true, color: "#0F172A"),
+      ui.spacer(),
+      ui.flexible(child: ui.ltr(ui.text(status, size: 12, bold: true, color: if isOk: "#047857" else: "#B91C1C")))
+    ], mainSize: "max", gap: 6)
+  )
+
+ensureState(st: Map) -> Map:
+  if st["tab"] == null:
+    st["tab"] = 0
+  if st["raceRan"] == null:
+    st["raceRan"] = false
+  if st["raceWinner"] == null:
+    st["raceWinner"] = "—"
+  if st["s1"] == null:
+    st["s1"] = "—"
+  if st["s2"] == null:
+    st["s2"] = "—"
+  if st["s3"] == null:
+    st["s3"] = "—"
+  if st["ok1"] == null:
+    st["ok1"] = true
+  if st["ok2"] == null:
+    st["ok2"] = true
+  if st["ok3"] == null:
+    st["ok3"] = true
+  if st["primeLimit"] == null:
+    st["primeLimit"] = 2000
+  if st["primeCount"] == null:
+    st["primeCount"] = 0
+  if st["isoRan"] == null:
+    st["isoRan"] = false
+  return st
+
+onAction(action: String, st: Map, payload: Map) async -> Map:
+  ensureState(st)
+  if action == "set_tab":
+    st["tab"] = payload["index"]
+    return st
+
+  if action == "run_race_settled":
+    winner = await race:
+      fetchNode("Edge Cache", 12)
+      fetchNode("Primary DB", 45)
+      fetchNode("Backup Replica", 80)
+    st["raceWinner"] = winner
+    st["raceRan"] = true
+
+    (r1, r2, r3) = await settled:
+      checkService("Auth", true)
+      checkService("Billing", false)
+      checkService("Search", true)
+    st["ok1"] = r1.isOk
+    st["ok2"] = r2.isOk
+    st["ok3"] = r3.isOk
+    st["s1"] = if r1.isOk: "OK · {r1.value}" else: "ERR · {r1.error}"
+    st["s2"] = if r2.isOk: "OK · {r2.value}" else: "ERR · {r2.error}"
+    st["s3"] = if r3.isOk: "OK · {r3.value}" else: "ERR · {r3.error}"
+    return st
+
+  if action == "set_limit":
+    st["primeLimit"] = payload["limit"]
+    return st
+
+  if action == "run_isolate":
+    lim = st["primeLimit"]
+    found = await isolate:
+      countPrimes(lim)
+    st["primeCount"] = found
+    st["isoRan"] = true
+    return st
+
+  return st
+
+render(st: Map) -> Map:
+  ensureState(st)
+  tab = st["tab"]
+  var content = []
+
+  if tab == 0:
+    var raceResults = []
+    if st["raceRan"]:
+      raceResults = [
+        ui.sizedBox(height: 12),
+        ui.box(
+          px: 14,
+          py: 12,
+          radius: 14,
+          bg: "#ECFDF5",
+          borderColor: "#6EE7B7",
+          borderWidth: 1,
+          child: ui.row([
+            ui.icon("trophy", size: 20, color: "#047857"),
+            ui.text("الفائز في السباق", size: 13, bold: true, color: "#065F46"),
+            ui.spacer(),
+            ui.ltr(ui.text(st["raceWinner"], size: 14, bold: true, color: "#047857"))
+          ], mainSize: "max", gap: 6)
+        ),
+        ui.sizedBox(height: 10),
+        ui.bar(value: 0.15, label: ltr("Edge Cache · 12ms"), color: "#10B981", height: 9),
+        ui.sizedBox(height: 7),
+        ui.bar(value: 0.56, label: ltr("Primary DB · 45ms"), color: "#3B82F6", height: 9),
+        ui.sizedBox(height: 7),
+        ui.bar(value: 1.0, label: ltr("Backup Replica · 80ms"), color: "#94A3B8", height: 9),
+        ui.sizedBox(height: 12),
+        ui.divider(),
+        ui.sizedBox(height: 10),
+        ui.text("نتائج {ltr('await settled:')} (لا تتوقف عند فشل خدمة)", size: 13, bold: true, color: "#334155"),
+        ui.sizedBox(height: 8),
+        serviceRow("خدمة المصادقة", st["s1"], st["ok1"]),
+        ui.sizedBox(height: 6),
+        serviceRow("خدمة الفوترة", st["s2"], st["ok2"]),
+        ui.sizedBox(height: 6),
+        serviceRow("خدمة البحث", st["s3"], st["ok3"])
+      ]
+
+    content = [
+      heroCard(
+        "bolt",
+        "التزامن المُهيكل في قدس",
+        "{ltr('await race:')} للأسرع · {ltr('await settled:')} لجمع كل النتائج كـ {ltr('Result')}",
+        "#EFF6FF",
+        "#F0FDF4",
+        "#BFDBFE",
+        "#1D4ED8",
+        "#DBEAFE"
+      ),
+      ui.sizedBox(height: 12),
+      ui.box(
+        px: 14,
+        py: 14,
+        radius: 18,
+        bg: "#FFFFFF",
+        borderColor: "#E2E8F0",
+        borderWidth: 1,
+        shadowColor: "#100F172A",
+        shadowBlur: 10,
+        child: ui.column([
+          ui.button("تشغيل السباق وفحص الخدمات", icon: "play", onTap: "run_race_settled", primary: true, fullWidth: true),
+          ...raceResults
+        ])
+      )
+    ]
+
+  if tab == 1:
+    lim = st["primeLimit"]
+    l1 = map:
+      "limit": 1000
+    l2 = map:
+      "limit": 2000
+    l3 = map:
+      "limit": 5000
+
+    var isoWidgets = []
+    if st["isoRan"]:
+      isoWidgets = [
+        ui.sizedBox(height: 12),
+        ui.box(
+          px: 12,
+          py: 10,
+          radius: 13,
+          bg: "#ECFDF5",
+          borderColor: "#A7F3D0",
+          borderWidth: 1,
+          child: ui.text("✅ اكتمل الحساب في خيط معزول دون تجميد الواجهة", size: 13, bold: true, color: "#047857")
+        ),
+        ui.sizedBox(height: 10),
+        ui.row([
+          statTile("الحد الأقصى", "{lim}", "#EFF6FF", "#BFDBFE", "#1D4ED8"),
+          statTile("الأعداد الأولية", "{st['primeCount']}", "#F0FDF4", "#BBF7D0", "#047857")
+        ], mainSize: "max", gap: 8)
+      ]
+
+    content = [
+      heroCard(
+        "cpu",
+        "العزل المتوازي ({ltr('await isolate:')})",
+        "تنفيذ المهام الثقيلة في معالج منفصل مع فحص قابلية الإرسال وقت الترجمة",
+        "#F0FDF4",
+        "#ECFEFF",
+        "#A7F3D0",
+        "#0F766E",
+        "#CCFBF1"
+      ),
+      ui.sizedBox(height: 12),
+      ui.box(
+        px: 14,
+        py: 14,
+        radius: 18,
+        bg: "#FFFFFF",
+        borderColor: "#E2E8F0",
+        borderWidth: 1,
+        shadowColor: "#100F172A",
+        shadowBlur: 10,
+        child: ui.column([
+          ui.text("اختر نطاق حساب الأعداد الأولية", size: 14, bold: true, color: "#0F172A"),
+          ui.sizedBox(height: 9),
+          ui.row([
+            pillOption("حتى 1000", lim == 1000, "set_limit", l1, "#0F766E", "#CCFBF1"),
+            pillOption("حتى 2000", lim == 2000, "set_limit", l2, "#0F766E", "#CCFBF1"),
+            pillOption("حتى 5000", lim == 5000, "set_limit", l3, "#0F766E", "#CCFBF1")
+          ], mainSize: "max", gap: 8),
+          ui.sizedBox(height: 12),
+          ui.button("حساب داخل {ltr('await isolate:')}", icon: "cpu", onTap: "run_isolate", primary: true, fullWidth: true),
+          ...isoWidgets
+        ])
+      )
+    ]
+
+  t0 = map:
+    "index": 0
+  t1 = map:
+    "index": 1
+
+  return ui.page(
+    title: "التزامن والعزل",
+    subtitle: "السباق والنتائج والمعالجة",
+    theme: "light",
+    bg: "#F8FAFC",
+    rtl: true,
+    scroll: true,
+    body: ui.column([
+      ui.box(
+        padding: 4,
+        radius: 14,
+        bg: "#E2E8F0",
+        child: ui.row([
+          segTab("race & settled", "bolt", tab == 0, "set_tab", t0, "#1D4ED8"),
+          segTab("await isolate:", "cpu", tab == 1, "set_tab", t1, "#0F766E")
+        ], mainSize: "max", gap: 4)
+      ),
+      ui.sizedBox(height: 12),
+      ...content
+    ])
+  )

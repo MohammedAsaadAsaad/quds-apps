@@ -1,0 +1,35 @@
+{
+  "format": "qapp",
+  "id": "org.quds.exact_radix_calc",
+  "name": "حاسبة الأساسات",
+  "version": "1.1.0",
+  "author": "",
+  "description": "النسخة 1.1: واجهة فاتحة احترافية مع عزل LTR دقيق للأرقام والكسور بالأساس 5 وأي أساس 2..36 والحساب المالي dec.",
+  "category": "app",
+  "tags": [
+    "quds150-159",
+    "showcase"
+  ],
+  "accentColor": "#2DD4BF",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "ui",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "quds:ui@1"
+  ],
+  "optionalCapabilities": [],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "windows",
+    "linux",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto"
+}

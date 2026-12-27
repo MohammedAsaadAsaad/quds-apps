@@ -1,0 +1,4 @@
+newmtl SapphireBand
+Kd 0.14 0.56 0.96
+newmtl GoldBand
+Kd 0.96 0.68 0.12

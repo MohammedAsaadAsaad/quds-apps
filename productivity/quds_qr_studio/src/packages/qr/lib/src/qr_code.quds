@@ -1,0 +1,194 @@
+use dart:math as math
+use dart:typed_data
+use package:meta/meta.dart
+use "bit_buffer.dart"
+use "byte.dart"
+use "error_correct_level.dart"
+use "input_too_long_exception.dart"
+use "math.dart"
+use "mode.dart"
+use "polynomial.dart"
+use "rs_block.dart"
+
+class QrCode:
+  typeNumber: int
+
+  errorCorrectLevel: int
+
+  moduleCount: int
+
+  var _dataCache: List<int>?
+
+  _dataList: List<QrDatum> = List<QrDatum>.empty(growable: true)
+
+  init(this.typeNumber, this.errorCorrectLevel):
+    moduleCount = typeNumber * 4 + 17
+    _qRv0 = typeNumber
+    if _qRv0 < (1) or _qRv0 > (40):
+      throw RangeError("Value out of range")
+    _qRv0
+    _qRi1 = errorCorrectLevel
+    if _qRi1 < 0 or _qRi1 >= (QrErrorCorrectLevel.levels).length:
+      throw RangeError("Index out of range")
+    _qRi1
+
+  factory init fromData(data: String required, errorCorrectLevel: int required):
+    typeNumber = QrCode._calculateTypeNumberFromData(errorCorrectLevel, [QrByte(data)])
+    _qCas2 = QrCode(typeNumber, errorCorrectLevel)
+    _qCas2.addData(data)
+    return _qCas2
+
+  factory init fromUint8List(data: Uint8List required, errorCorrectLevel: int required):
+    typeNumber = QrCode._calculateTypeNumberFromData(errorCorrectLevel, [QrByte.fromUint8List(data)])
+    _qCas3 = QrCode(typeNumber, errorCorrectLevel)
+    _qCas3._addToList(QrByte.fromUint8List(data))
+    return _qCas3
+
+  static _calculateTypeNumberFromData(errorCorrectLevel: int, dataList: List<QrDatum>) -> int:
+    var typeNumber: int = null
+    typeNumber = 1
+    while typeNumber < 40:
+      rsBlocks = QrRsBlock.getRSBlocks(typeNumber, errorCorrectLevel)
+      buffer = QrBitBuffer()
+      var totalDataCount = 0
+      for i in 0..<rsBlocks.length:
+        totalDataCount += rsBlocks[i].dataCount
+      for i in 0..<dataList.length:
+        data = dataList[i]
+        buffer.put(data.mode, 4)
+        buffer.put(data.length, _lengthInBits(data.mode, typeNumber))
+        data.write(buffer)
+      if buffer.length <= totalDataCount * 8:
+        break
+      typeNumber += 1
+    return typeNumber
+
+  addData(data: String) -> void = _addToList(QrByte(data))
+
+  addByteData(data: ByteData) -> void = _addToList(QrByte.fromByteData(data))
+
+  addNumeric(numberString: String) -> void = _addToList(QrNumeric.fromString(numberString))
+
+  addAlphaNumeric(alphaNumeric: String) -> void = _addToList(QrAlphaNumeric.fromString(alphaNumeric))
+
+  _addToList(data: QrDatum) -> void:
+    _dataList.add(data)
+    _dataCache = null
+
+  property dataCache: List<int>:
+    get:
+      var _qCur4 = _dataCache
+      if _qCur4 == null:
+        _qVal5 = _createData(typeNumber, errorCorrectLevel, _dataList)
+        _dataCache = _qVal5
+        _qCur4 = _qVal5
+      return _qCur4
+
+const _pad0: int = 0xEC
+
+const _pad1: int = 0x11
+
+_createData(typeNumber: int, errorCorrectLevel: int, dataList: List<QrDatum>) -> List<int>:
+  rsBlocks = QrRsBlock.getRSBlocks(typeNumber, errorCorrectLevel)
+  buffer = QrBitBuffer()
+  for i in 0..<dataList.length:
+    data = dataList[i]
+    buffer.put(data.mode, 4)
+    buffer.put(data.length, _lengthInBits(data.mode, typeNumber))
+    data.write(buffer)
+  # HUH?
+  # ç≈ëÂÉfÅ[É^êîÇåvéZ
+  var totalDataCount = 0
+  for i in 0..<rsBlocks.length:
+    totalDataCount += rsBlocks[i].dataCount
+  totalByteCount = totalDataCount * 8
+  if buffer.length > totalByteCount:
+    throw InputTooLongException(buffer.length, totalByteCount)
+  # HUH?
+  # èIí[ÉRÅ[Éh
+  if buffer.length + 4 <= totalByteCount:
+    buffer.put(0, 4)
+  # padding
+  while buffer.length % 8 != 0:
+    buffer.putBit(false)
+  # padding
+  bitDataCount = totalDataCount * 8
+  var count = 0
+  while true:
+    if buffer.length >= bitDataCount:
+      break
+    _qPrev6 = count
+    count += 1
+    buffer.put((if (_qPrev6).isEven: _pad0 else: _pad1), 8)
+  return _createBytes(buffer, rsBlocks)
+
+_createBytes(buffer: QrBitBuffer, rsBlocks: List<QrRsBlock>) -> List<int>:
+  var offset = 0
+  var maxDcCount = 0
+  var maxEcCount = 0
+  dcData = List<List<int>?>.filled(rsBlocks.length, null)
+  ecData = List<List<int>?>.filled(rsBlocks.length, null)
+  for r in 0..<rsBlocks.length:
+    dcCount = rsBlocks[r].dataCount
+    ecCount = rsBlocks[r].totalCount - dcCount
+    maxDcCount = math.max(maxDcCount, dcCount)
+    maxEcCount = math.max(maxEcCount, ecCount)
+    _qAsg7 = Uint8List(dcCount)
+    dcData[r] = _qAsg7
+    dcItem = _qAsg7
+    for i in 0..<dcItem.length:
+      dcItem[i] = 0xff & buffer.getByte(i + offset)
+    offset += dcCount
+    rsPoly = _errorCorrectPolynomial(ecCount)
+    rawPoly = QrPolynomial(dcItem, rsPoly.length - 1)
+    modPoly = rawPoly.mod(rsPoly)
+    _qAsg8 = Uint8List(rsPoly.length - 1)
+    ecData[r] = _qAsg8
+    ecItem = _qAsg8
+    for i in 0..<ecItem.length:
+      modIndex = i + modPoly.length - ecItem.length
+      ecItem[i] = (if (modIndex >= 0): modPoly[modIndex] else: 0)
+  data = List<int>.empty(growable: true)
+  for i in 0..<maxDcCount:
+    for r in 0..<rsBlocks.length:
+      if i < dcData[r]!.length:
+        data.add(dcData[r]![i])
+  for i in 0..<maxEcCount:
+    for r in 0..<rsBlocks.length:
+      if i < ecData[r]!.length:
+        data.add(ecData[r]![i])
+  return data
+
+_lengthInBits(mode: int, type_: int) -> int:
+  if 1 <= type_ and type_ < 10:
+    # 1 - 9
+    return match mode:
+      modeNumber: 10
+      modeAlphaNum: 9
+      mode8bitByte: 8
+      modeKanji: 8
+      _: throw ArgumentError("mode:{mode}")
+  else if type_ < 27:
+    # 10 - 26
+    return match mode:
+      modeNumber: 12
+      modeAlphaNum: 11
+      mode8bitByte: 16
+      modeKanji: 10
+      _: throw ArgumentError("mode:{mode}")
+  else if type_ < 41:
+    # 27 - 40
+    return match mode:
+      modeNumber: 14
+      modeAlphaNum: 13
+      mode8bitByte: 16
+      modeKanji: 12
+      _: throw ArgumentError("mode:{mode}")
+  else:
+    throw ArgumentError("type:{type_}")
+
+_errorCorrectPolynomial(errorCorrectLength: int) -> QrPolynomial:
+  var a = QrPolynomial([1], 0)
+  for i in 0..<errorCorrectLength:
+    a = a.multiply(QrPolynomial([1, gexp(i)], 0))
+  return a

@@ -1,0 +1,15 @@
+const pattern000: int = 0
+
+const pattern001: int = 1
+
+const pattern010: int = 2
+
+const pattern011: int = 3
+
+const pattern100: int = 4
+
+const pattern101: int = 5
+
+const pattern110: int = 6
+
+const pattern111: int = 7

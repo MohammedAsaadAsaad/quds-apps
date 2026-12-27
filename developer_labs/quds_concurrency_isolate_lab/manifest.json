@@ -1,0 +1,35 @@
+{
+  "format": "qapp",
+  "id": "org.quds.concurrency_isolate_lab",
+  "name": "التزامن والعزل",
+  "version": "1.1.0",
+  "author": "",
+  "description": "النسخة 1.1: واجهة فاتحة احترافية لتجربة await race: وawait settled: وawait isolate: مع أشرطة قياس واضحة.",
+  "category": "app",
+  "tags": [
+    "quds150-159",
+    "showcase"
+  ],
+  "accentColor": "#2DD4BF",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "ui",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "quds:ui@1"
+  ],
+  "optionalCapabilities": [],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "windows",
+    "linux",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto"
+}

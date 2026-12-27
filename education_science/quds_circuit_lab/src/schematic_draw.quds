@@ -1,0 +1,372 @@
+use quds:ui as ui
+use dart:math as math
+use circuit_solver as solver
+
+# Draws an angled crisp zig-zag resistor between (x1, y1) and (x2, y2)
+drawZigZagResistor(
+  shapes: List,
+  x1: double,
+  y1: double,
+  x2: double,
+  y2: double,
+  color: String,
+  active: bool,
+  leadFrac: double = 0.27,
+  teeth: int = 6,
+  amp: double = 0.34
+) -> void:
+  dx = x2 - x1
+  dy = y2 - y1
+  len = math.sqrt(dx * dx + dy * dy)
+  if len < 0.001:
+    return
+  ux = dx / len
+  uy = dy / len
+  nx = -uy
+  ny = ux
+
+  startD = len * leadFrac
+  endD = len * (1.0 - leadFrac)
+  sx = x1 + ux * startD
+  sy = y1 + uy * startD
+  ex = x1 + ux * endD
+  ey = y1 + uy * endD
+
+  # Neutral connecting leads
+  leadCol = if active: "#CBD5E1" else: "#64748B"
+  shapes.add(ui.drawLine(x1: x1, y1: y1, x2: sx, y2: sy, color: leadCol, strokeWidth: 2.0))
+  shapes.add(ui.drawLine(x1: ex, y1: ey, x2: x2, y2: y2, color: leadCol, strokeWidth: 2.0))
+
+  # Zig-zag body
+  pts = [[sx, sy]]
+  bodyLen = endD - startD
+  seg = bodyLen / (teeth * 2.0)
+  for k in 0..<teeth:
+    dA = startD + (k * 2.0 + 0.5) * seg
+    dB = startD + (k * 2.0 + 1.5) * seg
+    pts.add([x1 + ux * dA + nx * amp, y1 + uy * dA + ny * amp])
+    pts.add([x1 + ux * dB - nx * amp, y1 + uy * dB - ny * amp])
+  pts.add([ex, ey])
+
+  shapes.add(ui.drawPolyline(
+    points: pts,
+    color: color,
+    strokeWidth: if active: 2.7 else: 2.1,
+    smooth: false,
+    glow: active
+  ))
+
+# Draws the sleek multi-plate cyan DC battery symbol matching the reference design
+drawBattery(
+  shapes: List,
+  x: double,
+  yMid: double,
+  vText: String,
+  electronMode: bool,
+  active: bool
+) -> void:
+  col = "#38BDF8"
+  # 2-cell battery plates: top = negative (short thick), bottom = positive (long thin)
+  yTop = yMid + 0.85
+  y2 = yMid + 0.35
+  y3 = yMid - 0.35
+  yBot = yMid - 0.85
+
+  # Top plate (short thick)
+  shapes.add(ui.drawLine(x1: x - 0.42, y1: yTop, x2: x + 0.42, y2: yTop, color: col, strokeWidth: 3.2, glow: active))
+  # Second plate (long)
+  shapes.add(ui.drawLine(x1: x - 0.78, y1: y2, x2: x + 0.78, y2: y2, color: col, strokeWidth: 2.0, glow: active))
+  # Dashed connector between cells
+  shapes.add(ui.drawLine(x1: x, y1: y2 - 0.08, x2: x, y2: y3 + 0.08, color: "#64748B", strokeWidth: 1.5, dashed: true))
+  # Third plate (short thick)
+  shapes.add(ui.drawLine(x1: x - 0.42, y1: y3, x2: x + 0.42, y2: y3, color: col, strokeWidth: 3.2, glow: active))
+  # Bottom plate (long)
+  shapes.add(ui.drawLine(x1: x - 0.78, y1: yBot, x2: x + 0.78, y2: yBot, color: col, strokeWidth: 2.0, glow: active))
+
+  # Polarity marks & voltage readout
+  topSign = if electronMode: "−" else: "+"
+  botSign = if electronMode: "+" else: "−"
+  shapes.add(ui.drawText(x: x + 0.65, y: yTop + 0.25, text: topSign, color: "#E2E8F0", size: 14.0, align: "center", bold: true))
+  shapes.add(ui.drawText(x: x + 0.65, y: yBot - 0.25, text: botSign, color: "#E2E8F0", size: 14.0, align: "center", bold: true))
+  shapes.add(ui.drawText(x: x + 1.05, y: yMid, text: vText, color: "#38BDF8", size: 13.0, align: "center", bold: true))
+
+drawNodeDot(shapes: List, x: double, y: double, caption: String, ox: double, oy: double, glow: bool) -> void:
+  shapes.add(ui.drawCircle(
+    cx: x,
+    cy: y,
+    pixelRadius: 5.2,
+    color: "#151D26",
+    fill: "#F8FAFC",
+    strokeWidth: 1.5,
+    glow: glow,
+    glowRadius: 12.0
+  ))
+  if caption.isNotEmpty:
+    shapes.add(ui.drawText(x: x + ox, y: y + oy, text: caption, color: "#E2E8F0", size: 12.5, align: "center", bold: true))
+
+# Builds the Wheatstone Bridge schematic & step-synchronized 60 FPS flow particles
+buildBridgeShapes(sol: Map, step: int, electronMode: bool, speedMul: double) -> List:
+  shapes = []
+  branches = sol["branches"]
+  b1 = branches[0] # Top-Left R1 (Top -> L)
+  b2 = branches[1] # Top-Right R2 (Top -> R)
+  bm = branches[2] # Middle Rm (L -> R)
+  b3 = branches[3] # Bottom-Left R3 (L -> Bot)
+  b4 = branches[4] # Bottom-Right R4 (R -> Bot)
+  it = sol["totalCurrent"]
+  srcV = sol["sourceV"]
+
+  # Key world coordinates (view: x in [-0.6, 11.4], y in [0.0, 7.6])
+  bx = 1.15
+  yMid = 3.8
+  yTop = 6.55
+  yBot = 1.05
+  tx = 6.75
+  ty = 6.55
+  lx = 3.95
+  ly = 3.8
+  rx = 9.55
+  ry = 3.8
+  botX = 6.75
+  botY = 1.05
+
+  # Outer source rails
+  railCol = "#CBD5E1"
+  shapes.add(ui.drawPolyline(
+    points: [[bx, yMid + 0.85], [bx, yTop], [tx, ty]],
+    color: railCol,
+    strokeWidth: 2.1,
+    smooth: false
+  ))
+  shapes.add(ui.drawPolyline(
+    points: [[bx, yMid - 0.85], [bx, yBot], [botX, botY]],
+    color: railCol,
+    strokeWidth: 2.1,
+    smooth: false
+  ))
+
+  # Battery symbol
+  drawBattery(shapes, bx, yMid, "{solver.fmt1(srcV)}V", electronMode, step == 0 or step == 1 or step == 4)
+
+  # 5 Resistors (exact screenshot color coding!)
+  drawZigZagResistor(shapes, tx, ty, lx, ly, "{b1['color']}", step == 0 or step == 2)
+  drawZigZagResistor(shapes, tx, ty, rx, ry, "{b2['color']}", step == 0 or step == 2)
+  drawZigZagResistor(shapes, lx, ly, rx, ry, "{bm['color']}", step == 0 or step == 3, leadFrac: 0.35, teeth: 7, amp: 0.28)
+  drawZigZagResistor(shapes, lx, ly, botX, botY, "{b3['color']}", step == 0 or step == 4)
+  drawZigZagResistor(shapes, rx, ry, botX, botY, "{b4['color']}", step == 0 or step == 4)
+
+  # Resistor value labels (Ω)
+  shapes.add(ui.drawText(x: 5.85, y: 4.95, text: "{solver.fmt1(b1['r'])}Ω", color: "{b1['color']}", size: 12.0, align: "center"))
+  shapes.add(ui.drawText(x: 7.72, y: 4.95, text: "{solver.fmt1(b2['r'])}Ω", color: "{b2['color']}", size: 12.0, align: "center"))
+  shapes.add(ui.drawText(x: 6.75, y: 3.18, text: "{solver.fmt1(bm['r'])}Ω", color: "{bm['color']}", size: 12.0, align: "center"))
+  shapes.add(ui.drawText(x: 5.85, y: 2.65, text: "{solver.fmt1(b3['r'])}Ω", color: "{b3['color']}", size: 12.0, align: "center"))
+  shapes.add(ui.drawText(x: 7.72, y: 2.65, text: "{solver.fmt1(b4['r'])}Ω", color: "{b4['color']}", size: 12.0, align: "center"))
+
+  # Current readouts with directional arrows
+  topArrow = if electronMode: "→" else: "←"
+  shapes.add(ui.drawText(x: 3.35, y: 7.02, text: "{solver.fmt2(it)}A {topArrow}", color: "#2DD4BF", size: 12.5, align: "center"))
+
+  i1Signed = if electronMode: b1["iElec"] else: b1["iConv"]
+  i2Signed = if electronMode: b2["iElec"] else: b2["iConv"]
+  imSigned = if electronMode: bm["iElec"] else: bm["iConv"]
+  i3Signed = if electronMode: b3["iElec"] else: b3["iConv"]
+  i4Signed = if electronMode: b4["iElec"] else: b4["iConv"]
+
+  a1 = if i1Signed >= 0.0: "↙" else: "↗"
+  a2 = if i2Signed >= 0.0: "↘" else: "↖"
+  am = if solver.absVal(imSigned) < 0.005: "·" else: (if imSigned > 0.0: "→" else: "←")
+  a3 = if i3Signed >= 0.0: "↘" else: "↖"
+  a4 = if i4Signed >= 0.0: "↙" else: "↗"
+
+  if step == 0 or step >= 2:
+    shapes.add(ui.drawText(x: 4.35, y: 5.65, text: "{solver.fmt2(b1['iAbs'])}A {a1}", color: "{b1['color']}", size: 11.5, align: "center"))
+    shapes.add(ui.drawText(x: 9.20, y: 5.65, text: "{a2} {solver.fmt2(b2['iAbs'])}A", color: "{b2['color']}", size: 11.5, align: "center"))
+  if step == 0 or step >= 3:
+    midTxt = if solver.absVal(imSigned) < 0.005: "0A (متوازنة)" else: "{solver.fmt2(bm['iAbs'])}A {am}"
+    shapes.add(ui.drawText(x: 6.75, y: 4.40, text: midTxt, color: "{bm['color']}", size: 11.5, align: "center"))
+  if step == 0 or step == 4:
+    shapes.add(ui.drawText(x: 4.35, y: 1.95, text: "{solver.fmt2(b3['iAbs'])}A {a3}", color: "{b3['color']}", size: 11.5, align: "center"))
+    shapes.add(ui.drawText(x: 9.20, y: 1.95, text: "{a4} {solver.fmt2(b4['iAbs'])}A", color: "{b4['color']}", size: 11.5, align: "center"))
+
+  # Junction Nodes (Top, Left L, Right R, Bottom)
+  drawNodeDot(shapes, tx, ty, "", 0.0, 0.0, step == 2)
+  drawNodeDot(shapes, lx, ly, "L", -0.52, 0.0, step == 1 or step == 3)
+  drawNodeDot(shapes, rx, ry, "R", 0.52, 0.0, step == 1 or step == 3)
+  drawNodeDot(shapes, botX, botY, "", 0.0, 0.0, step == 4)
+
+  # --- Native 60 FPS Glowing Current Flow Particles ---
+  topRailPts = if electronMode: [[bx, yMid + 0.92], [bx, yTop], [tx, ty]] else: [[tx, ty], [bx, yTop], [bx, yMid + 0.92]]
+  botRailPts = if electronMode: [[botX, botY], [bx, yBot], [bx, yMid - 0.92]] else: [[bx, yMid - 0.92], [bx, yBot], [botX, botY]]
+
+  p1Pts = if i1Signed >= 0.0: [[tx, ty], [lx, ly]] else: [[lx, ly], [tx, ty]]
+  p2Pts = if i2Signed >= 0.0: [[tx, ty], [rx, ry]] else: [[rx, ry], [tx, ty]]
+  pmPts = if imSigned >= 0.0: [[lx, ly], [rx, ry]] else: [[rx, ry], [lx, ly]]
+  p3Pts = if i3Signed >= 0.0: [[lx, ly], [botX, botY]] else: [[botX, botY], [lx, ly]]
+  p4Pts = if i4Signed >= 0.0: [[rx, ry], [botX, botY]] else: [[botX, botY], [rx, ry]]
+
+  # Helper speed scaling proportional to current magnitude
+  spdBase = 0.55 * speedMul
+  sTop = (0.85 + it * 0.25) * spdBase
+  s1 = (0.60 + b1["iAbs"] * 0.30) * spdBase
+  s2 = (0.60 + b2["iAbs"] * 0.30) * spdBase
+  sm = (0.55 + bm["iAbs"] * 0.32) * spdBase
+  s3 = (0.60 + b3["iAbs"] * 0.30) * spdBase
+  s4 = (0.60 + b4["iAbs"] * 0.30) * spdBase
+
+  if step == 0 or step == 1:
+    shapes.add(ui.drawFlow(
+      points: topRailPts,
+      color: "#2DD4BF",
+      speed: sTop,
+      count: if step == 1: 1 else: 3,
+      radius: if step == 1: 6.2 else: 4.8,
+      glow: true,
+      trail: true,
+      badge: if step == 1: "{solver.fmt2(it)}A" else: null,
+      badgeOffsetX: 26.0,
+      badgeOffsetY: 0.0
+    ))
+
+  if step == 0 or step == 2:
+    shapes.add(ui.drawFlow(
+      points: p1Pts,
+      color: "{b1['color']}",
+      speed: s1,
+      count: if step == 2: 1 else: 2,
+      radius: if step == 2: 6.0 else: 4.5,
+      glow: true,
+      trail: true,
+      badge: if step == 2: "{solver.fmt2(b1['iAbs'])}A" else: null,
+      badgeOffsetX: -30.0,
+      badgeOffsetY: -12.0
+    ))
+    shapes.add(ui.drawFlow(
+      points: p2Pts,
+      color: "{b2['color']}",
+      speed: s2,
+      count: if step == 2: 1 else: 2,
+      radius: if step == 2: 6.0 else: 4.5,
+      glow: true,
+      trail: true,
+      badge: if step == 2: "{solver.fmt2(b2['iAbs'])}A" else: null,
+      badgeOffsetX: 30.0,
+      badgeOffsetY: -12.0
+    ))
+
+  if (step == 0 or step == 3) and bm["iAbs"] > 0.005:
+    shapes.add(ui.drawFlow(
+      points: pmPts,
+      color: "{bm['color']}",
+      speed: sm,
+      count: if step == 3: 1 else: 2,
+      radius: if step == 3: 6.0 else: 4.5,
+      glow: true,
+      trail: true,
+      badge: if step == 3: "{solver.fmt2(bm['iAbs'])}A" else: null,
+      badgeOffsetX: 0.0,
+      badgeOffsetY: -22.0
+    ))
+
+  if step == 0 or step == 4:
+    shapes.add(ui.drawFlow(
+      points: p3Pts,
+      color: "{b3['color']}",
+      speed: s3,
+      count: if step == 4: 1 else: 2,
+      radius: if step == 4: 5.8 else: 4.5,
+      glow: true,
+      trail: true,
+      badge: if step == 4: "{solver.fmt2(b3['iAbs'])}A" else: null,
+      badgeOffsetX: -28.0,
+      badgeOffsetY: 14.0
+    ))
+    shapes.add(ui.drawFlow(
+      points: p4Pts,
+      color: "{b4['color']}",
+      speed: s4,
+      count: if step == 4: 1 else: 2,
+      radius: if step == 4: 5.8 else: 4.5,
+      glow: true,
+      trail: true,
+      badge: if step == 4: "{solver.fmt2(b4['iAbs'])}A" else: null,
+      badgeOffsetX: 28.0,
+      badgeOffsetY: 14.0
+    ))
+    shapes.add(ui.drawFlow(
+      points: botRailPts,
+      color: "#2DD4BF",
+      speed: sTop,
+      count: if step == 4: 1 else: 3,
+      radius: if step == 4: 6.2 else: 4.8,
+      glow: true,
+      trail: true,
+      badge: if step == 4: "{solver.fmt2(it)}A" else: null,
+      badgeOffsetX: 28.0,
+      badgeOffsetY: 0.0
+    ))
+
+  # Caption at bottom of blueprint
+  capTxt = if electronMode: "Dots show electron flow: − to +" else: "Dots show conventional current: + to −"
+  shapes.add(ui.drawText(x: 5.6, y: 0.32, text: capTxt, color: "#94A3B8", size: 10.5, align: "center", bold: false))
+
+  return shapes
+
+# Builds the Series-Parallel Network schematic using the same general primitives
+buildLadderShapes(sol: Map, step: int, electronMode: bool, speedMul: double) -> List:
+  shapes = []
+  branches = sol["branches"]
+  b1 = branches[0] # Series top R1 (Top -> A)
+  b2 = branches[1] # Parallel left R2 (A -> B)
+  b3 = branches[2] # Parallel right R3 (A -> B)
+  b4 = branches[3] # Series bottom R4 (B -> Bot)
+  it = sol["totalCurrent"]
+  srcV = sol["sourceV"]
+
+  bx = 1.25
+  yMid = 3.8
+  yTop = 6.3
+  yBot = 1.3
+  ax = 6.6
+  ay = 5.4
+  px1 = 4.9
+  px2 = 8.3
+  bx2 = 6.6
+  by2 = 2.2
+
+  railCol = "#CBD5E1"
+  shapes.add(ui.drawPolyline(points: [[bx, yMid + 0.85], [bx, yTop], [3.1, yTop]], color: railCol, strokeWidth: 2.1, smooth: false))
+  shapes.add(ui.drawPolyline(points: [[6.6, yTop], [ax, ay]], color: railCol, strokeWidth: 2.1, smooth: false))
+  shapes.add(ui.drawLine(x1: px1, y1: ay, x2: px2, y2: ay, color: railCol, strokeWidth: 2.0))
+  shapes.add(ui.drawLine(x1: px1, y1: by2, x2: px2, y2: by2, color: railCol, strokeWidth: 2.0))
+  shapes.add(ui.drawPolyline(points: [[bx2, by2], [6.6, yBot]], color: railCol, strokeWidth: 2.1, smooth: false))
+  shapes.add(ui.drawPolyline(points: [[3.1, yBot], [bx, yBot], [bx, yMid - 0.85]], color: railCol, strokeWidth: 2.1, smooth: false))
+
+  drawBattery(shapes, bx, yMid, "{solver.fmt1(srcV)}V", electronMode, true)
+
+  drawZigZagResistor(shapes, 3.1, yTop, 6.6, yTop, "{b1['color']}", step == 0 or step == 1, leadFrac: 0.20, teeth: 6, amp: 0.28)
+  drawZigZagResistor(shapes, px1, ay, px1, by2, "{b2['color']}", step == 0 or step == 2 or step == 3, leadFrac: 0.22, teeth: 6, amp: 0.28)
+  drawZigZagResistor(shapes, px2, ay, px2, by2, "{b3['color']}", step == 0 or step == 2 or step == 3, leadFrac: 0.22, teeth: 6, amp: 0.28)
+  drawZigZagResistor(shapes, 6.6, yBot, 3.1, yBot, "{b4['color']}", step == 0 or step == 4, leadFrac: 0.20, teeth: 6, amp: 0.28)
+
+  shapes.add(ui.drawText(x: 4.85, y: 6.90, text: "R1={solver.fmt1(b1['r'])}Ω · {solver.fmt2(b1['iAbs'])}A", color: "{b1['color']}", size: 11.5, align: "center"))
+  shapes.add(ui.drawText(x: 3.70, y: 3.80, text: "R2={solver.fmt1(b2['r'])}Ω\n{solver.fmt2(b2['iAbs'])}A", color: "{b2['color']}", size: 11.0, align: "center"))
+  shapes.add(ui.drawText(x: 9.55, y: 3.80, text: "R3={solver.fmt1(b3['r'])}Ω\n{solver.fmt2(b3['iAbs'])}A", color: "{b3['color']}", size: 11.0, align: "center"))
+  shapes.add(ui.drawText(x: 4.85, y: 0.72, text: "R4={solver.fmt1(b4['r'])}Ω · {solver.fmt2(b4['iAbs'])}A", color: "{b4['color']}", size: 11.5, align: "center"))
+
+  drawNodeDot(shapes, ax, ay, "A", 0.0, 0.42, step == 2)
+  drawNodeDot(shapes, bx2, by2, "B", 0.0, -0.42, step == 4)
+
+  spdBase = 0.55 * speedMul
+  topPath = if electronMode: [[bx, yMid + 0.9], [bx, yTop], [6.6, yTop], [ax, ay]] else: [[ax, ay], [6.6, yTop], [bx, yTop], [bx, yMid + 0.9]]
+  leftPath = if electronMode: [[ax, ay], [px1, ay], [px1, by2], [bx2, by2]] else: [[bx2, by2], [px1, by2], [px1, ay], [ax, ay]]
+  rightPath = if electronMode: [[ax, ay], [px2, ay], [px2, by2], [bx2, by2]] else: [[bx2, by2], [px2, by2], [px2, ay], [ax, ay]]
+  botPath = if electronMode: [[bx2, by2], [6.6, yBot], [bx, yBot], [bx, yMid - 0.9]] else: [[bx, yMid - 0.9], [bx, yBot], [6.6, yBot], [bx2, by2]]
+
+  shapes.add(ui.drawFlow(points: topPath, color: "{b1['color']}", speed: (0.8 + it * 0.25) * spdBase, count: 2, radius: 5.0, badge: if step == 1: "{solver.fmt2(it)}A" else: null))
+  shapes.add(ui.drawFlow(points: leftPath, color: "{b2['color']}", speed: (0.6 + b2["iAbs"] * 0.3) * spdBase, count: 2, radius: 4.8, badge: if step == 2 or step == 3: "{solver.fmt2(b2['iAbs'])}A" else: null))
+  shapes.add(ui.drawFlow(points: rightPath, color: "{b3['color']}", speed: (0.6 + b3["iAbs"] * 0.3) * spdBase, count: 2, radius: 4.8, badge: if step == 2 or step == 3: "{solver.fmt2(b3['iAbs'])}A" else: null))
+  shapes.add(ui.drawFlow(points: botPath, color: "{b4['color']}", speed: (0.8 + it * 0.25) * spdBase, count: 2, radius: 5.0, badge: if step == 4: "{solver.fmt2(it)}A" else: null))
+
+  capTxt = if electronMode: "Dots show electron flow: − to +" else: "Dots show conventional current: + to −"
+  shapes.add(ui.drawText(x: 5.6, y: 0.22, text: capTxt, color: "#94A3B8", size: 10.5, align: "center", bold: false))
+  return shapes

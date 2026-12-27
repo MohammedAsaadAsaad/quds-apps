@@ -1,0 +1,39 @@
+{
+  "format": "qapp",
+  "id": "quds.showcase.uv_shader_3d_studio",
+  "name": "Quds 3D UV Shader Studio",
+  "nameAr": "ستوديو مجسمات .obj وخامات Shader",
+  "version": "1.0.0",
+  "author": "",
+  "description": "Interactive GPU UV Texture Mapping studio for Wavefront .obj models (Torus, Vase, Gem) and 3D meshGrid surfaces using real quds:shader textures.",
+  "descriptionAr": "ستوديو تفاعلي لإكساء مجسمات .obj ثلاثية الأبعاد (حلقة، مزهرية، جوهرة) والسطوح الموجية بخامات quds:shader الحقيقية عبر الـ GPU.",
+  "category": "graphics",
+  "tags": [
+    "3d",
+    "obj",
+    "uv",
+    "shader",
+    "v2.1"
+  ],
+  "accentColor": "#06B6D4",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "standard",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "maxRuntime": "<2.0.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [],
+  "optionalCapabilities": [],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "windows",
+    "linux",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto"
+}

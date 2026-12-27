@@ -1,0 +1,718 @@
+use quds:ui as ui
+use circuit_solver as solver
+use schematic_draw as draw
+
+ltr(s: String) -> String = "⁦{s}⁩"
+
+ensureState(st: Map) -> Map:
+  if st["tab"] == null:
+    st["tab"] = 0
+  if st["topology"] == null:
+    st["topology"] = "bridge"
+  if st["preset"] == null:
+    st["preset"] = "classic"
+  if st["step"] == null:
+    st["step"] = 0
+  if st["playing"] == null:
+    st["playing"] = true
+  if st["autoStep"] == null:
+    st["autoStep"] = false
+  if st["electronMode"] == null:
+    st["electronMode"] = true
+  if st["speedMul"] == null:
+    st["speedMul"] = 1.0
+  if st["v"] == null:
+    st["v"] = 10.0
+  if st["r1"] == null:
+    st["r1"] = 2.0
+  if st["r2"] == null:
+    st["r2"] = 4.0
+  if st["rm"] == null:
+    st["rm"] = 2.0
+  if st["r3"] == null:
+    st["r3"] = 3.0
+  if st["r4"] == null:
+    st["r4"] = 1.0
+  return st
+
+solveCurrentCircuit(st: Map) -> Map:
+  v = st["v"] * 1.0
+  r1 = st["r1"] * 1.0
+  r2 = st["r2"] * 1.0
+  rm = st["rm"] * 1.0
+  r3 = st["r3"] * 1.0
+  r4 = st["r4"] * 1.0
+
+  if st["topology"] == "ladder":
+    # Nodes: 0=Top(0V), 1=Node A, 2=Node B, 3=Bottom(V)
+    lr1 = map:
+      "id": "r1"
+      "name": "R1 (علوي)"
+      "n1": 0
+      "n2": 1
+      "r": r1
+      "color": "#10B981"
+    lr2 = map:
+      "id": "r2"
+      "name": "R2 (فرع أيسر)"
+      "n1": 1
+      "n2": 2
+      "r": r2
+      "color": "#A78BFA"
+    lr3 = map:
+      "id": "r3"
+      "name": "R3 (فرع أيمن)"
+      "n1": 1
+      "n2": 2
+      "r": r3
+      "color": "#F59E0B"
+    lr4 = map:
+      "id": "r4"
+      "name": "R4 (سفلي)"
+      "n1": 2
+      "n2": 3
+      "r": r4
+      "color": "#38BDF8"
+    lsrc = map:
+      "id": "v1"
+      "pos": 3
+      "neg": 0
+      "v": v
+    return solver.solveNetwork(4, [lr1, lr2, lr3, lr4], [lsrc])
+
+  # Wheatstone Bridge: Nodes 0=Top(0V), 1=L, 2=R, 3=Bottom(V)
+  res1 = map:
+    "id": "r1"
+    "name": "R1 (أعلى يسار)"
+    "n1": 0
+    "n2": 1
+    "r": r1
+    "color": "#10B981"
+  res2 = map:
+    "id": "r2"
+    "name": "R2 (أعلى يمين)"
+    "n1": 0
+    "n2": 2
+    "r": r2
+    "color": "#A78BFA"
+  resM = map:
+    "id": "rm"
+    "name": "Rm (الجسر الأوسط)"
+    "n1": 1
+    "n2": 2
+    "r": rm
+    "color": "#F59E0B"
+  res3 = map:
+    "id": "r3"
+    "name": "R3 (أسفل يسار)"
+    "n1": 1
+    "n2": 3
+    "r": r3
+    "color": "#FB7185"
+  res4 = map:
+    "id": "r4"
+    "name": "R4 (أسفل يمين)"
+    "n1": 2
+    "n2": 3
+    "r": r4
+    "color": "#38BDF8"
+  src0 = map:
+    "id": "v1"
+    "pos": 3
+    "neg": 0
+    "v": v
+  return solver.solveNetwork(4, [res1, res2, resM, res3, res4], [src0])
+
+stepBtn(caption: String, active: bool, idx: int) -> Map:
+  p = map:
+    "step": idx
+  return ui.expanded(
+    child: ui.animatedBox(
+      durationMs: 220,
+      curve: "easeOutCubic",
+      px: 4,
+      py: 8,
+      radius: 10,
+      bg: if active: "#0284C7" else: "#1E293B",
+      borderColor: if active: "#38BDF8" else: "#334155",
+      borderWidth: if active: 1.4 else: 1.0,
+      align: "center",
+      onTap: "set_step",
+      payload: p,
+      child: ui.text(caption, size: 11, bold: true, color: if active: "#FFFFFF" else: "#CBD5E1", maxLines: 1)
+    )
+  )
+
+presetCard(caption: String, sub: String, active: bool, pid: String) -> Map:
+  p = map:
+    "id": pid
+  return ui.expanded(
+    child: ui.animatedBox(
+      durationMs: 240,
+      curve: "easeOutCubic",
+      px: 9,
+      py: 9,
+      radius: 13,
+      bg: if active: "#0C4A6E" else: "#1E293B",
+      borderColor: if active: "#38BDF8" else: "#334155",
+      borderWidth: if active: 1.5 else: 1.0,
+      onTap: "set_preset",
+      payload: p,
+      child: ui.column([
+        ui.text(caption, size: 11.5, bold: true, color: if active: "#E0F2FE" else: "#F1F5F9", maxLines: 1),
+        ui.sizedBox(height: 2),
+        ui.text(sub, size: 10, color: if active: "#7DD3FC" else: "#94A3B8", maxLines: 1)
+      ], crossAlign: "start")
+    )
+  )
+
+miniKpi(caption: String, val: String, color: String) -> Map:
+  return ui.expanded(
+    child: ui.box(
+      px: 9,
+      py: 9,
+      radius: 12,
+      bg: "#18212C",
+      borderColor: "#2B3A4D",
+      borderWidth: 1,
+      child: ui.column([
+        ui.text(caption, size: 10, color: "#94A3B8", bold: true),
+        ui.sizedBox(height: 3),
+        ui.ltr(ui.text(val, size: 14, bold: true, color: color, tabular: true, maxLines: 1))
+      ], crossAlign: "start")
+    )
+  )
+
+buildCalculationCard(st: Map, sol: Map) -> Map:
+  step = st["step"]
+  topo = "{st['topology']}"
+  volts = sol["voltages"]
+  branches = sol["branches"]
+  vVal = solver.fmt1(sol["sourceV"])
+  itStr = solver.fmt2(sol["totalCurrent"])
+  reqStr = solver.fmt2(sol["rEq"])
+  pwrStr = solver.fmt1(sol["totalPower"])
+
+  if topo == "ladder":
+    va = solver.fmt2(volts[1])
+    vb = solver.fmt2(volts[2])
+    b2 = branches[1]
+    b3 = branches[2]
+    r2s = solver.fmt1(b2["r"])
+    r3s = solver.fmt1(b3["r"])
+    rSum = solver.fmt1(b2["r"] + b3["r"])
+    rPar = (b2["r"] * b3["r"]) / (b2["r"] + b3["r"])
+    rParStr = solver.fmt2(rPar)
+    return ui.box(
+      px: 15,
+      py: 14,
+      radius: 18,
+      bg: "#161E29",
+      borderColor: "#2A384B",
+      borderWidth: 1.2,
+      child: ui.column([
+        ui.text("خطوات الحل التلقائي — مصفوفة العقد MNA", size: 13.5, bold: true, color: "#38BDF8", align: "center"),
+        ui.sizedBox(height: 4),
+        ui.text("توالي وتوازي محلول بنفس المحرّك العام (بدون معادلات ثابتة)", size: 11, color: "#94A3B8", align: "center"),
+        ui.sizedBox(height: 12),
+        ui.formula("R_[par] = \\frac[R_2 \\times R_3][R_2 + R_3] = \\frac[{r2s} \\times {r3s}][{rSum}] = {rParStr}\\Omega", color: "#A78BFA", size: 14.5),
+        ui.sizedBox(height: 10),
+        ui.formula("R_[eq] = R_1 + R_[par] + R_4 = {reqStr}\\Omega \\quad , \\quad V_A = {va}V , \\; V_B = {vb}V", color: "#E2E8F0", size: 14.0),
+        ui.sizedBox(height: 10),
+        ui.formula("I_T = \\frac[V][R_[eq]] = \\frac[{vVal}][{reqStr}] = {itStr}A \\quad , \\quad P = V \\cdot I_T = {pwrStr}W", color: "#2DD4BF", size: 14.5)
+      ], crossAlign: "start")
+    )
+
+  vl = volts[1]
+  vr = volts[2]
+  vlStr = solver.fmt2(vl)
+  vrStr = solver.fmt2(vr)
+  b1 = branches[0]
+  b2 = branches[1]
+  bm = branches[2]
+  b3 = branches[3]
+  b4 = branches[4]
+  r1s = solver.fmt1(b1["r"])
+  r2s = solver.fmt1(b2["r"])
+  rms = solver.fmt1(bm["r"])
+  r3s = solver.fmt1(b3["r"])
+  r4s = solver.fmt1(b4["r"])
+  i1s = solver.fmt2(b1["iAbs"])
+  i2s = solver.fmt2(b2["iAbs"])
+  ims = solver.fmt2(bm["iAbs"])
+  i3s = solver.fmt2(b3["iAbs"])
+  i4s = solver.fmt2(b4["iAbs"])
+  dvmStr = solver.fmt2(bm["dv"])
+
+  var stepSubtitle = "الوضع الحيّ الكامل — جميع التيارات تتدفق في آنٍ واحد"
+  var eqWidgets = []
+
+  if step == 1:
+    stepSubtitle = "STEP 1 : معادلات كيرشوف KCL عند العقدتين L و R (العقدة العليا = 0V)"
+    eqWidgets = [
+      ui.formula("L: \\; \\frac[V_L][{r1s}] + \\frac[V_L - V_R][{rms}] + \\frac[V_L - {vVal}][{r3s}] = 0", color: "#10B981", size: 15.0),
+      ui.sizedBox(height: 11),
+      ui.formula("R: \\; \\frac[V_R][{r2s}] + \\frac[V_R - V_L][{rms}] + \\frac[V_R - {vVal}][{r4s}] = 0", color: "#A78BFA", size: 15.0),
+      ui.sizedBox(height: 11),
+      ui.formula("\\Rightarrow \\; V_L = {vlStr}V \\quad , \\quad V_R = {vrStr}V", color: "#38BDF8", size: 15.0, bold: true)
+    ]
+  else if step == 2:
+    stepSubtitle = "STEP 2 : تفرّع التيار عند العقدة العليا (قانون أوم على الفرعين)"
+    eqWidgets = [
+      ui.formula("I_[{r1s}\\Omega] = \\frac[V_L][{r1s}] = \\frac[{vlStr}][{r1s}] = {i1s}A", color: "#10B981", size: 15.5),
+      ui.sizedBox(height: 12),
+      ui.formula("I_[{r2s}\\Omega] = \\frac[V_R][{r2s}] = \\frac[{vrStr}][{r2s}] = {i2s}A", color: "#A78BFA", size: 15.5),
+      ui.sizedBox(height: 10),
+      ui.formula("I_T = {i1s} + {i2s} = {itStr}A", color: "#2DD4BF", size: 14.5, bold: true)
+    ]
+  else if step == 3:
+    stepSubtitle = "STEP 3 : اتجاه ومقدار التيار في الجسر الأوسط (المقاومة {rms}Ω)"
+    imDir = if solver.absVal(bm["iElec"]) < 0.005: "0A" else: (if (if st["electronMode"] == true: bm["iElec"] > 0.0 else: bm["iConv"] > 0.0): "L \\rightarrow R" else: "R \\rightarrow L")
+    hiV = if vr >= vl: vrStr else: vlStr
+    loV = if vr >= vl: vlStr else: vrStr
+    eqWidgets = [
+      ui.formula("\\Delta V_m = |V_R - V_L| = |{vrStr} - {vlStr}| = {dvmStr}V", color: "#E2E8F0", size: 14.5),
+      ui.sizedBox(height: 12),
+      ui.formula("I_[{rms}\\Omega] = \\frac[{hiV} - {loV}][{rms}] = {ims}A \\quad ({imDir})", color: "#F59E0B", size: 15.5, bold: true)
+    ]
+  else if step == 4:
+    stepSubtitle = "STEP 4 : التجمّع عند العقدة السفلى والتحقق النهائي من القدرة"
+    eqWidgets = [
+      ui.formula("I_T = I_[{r3s}\\Omega] + I_[{r4s}\\Omega] = {i3s} + {i4s} = {itStr}A", color: "#2DD4BF", size: 15.0),
+      ui.sizedBox(height: 12),
+      ui.formula("R_[eq] = \\frac[V][I_T] = \\frac[{vVal}][{itStr}] = {reqStr}\\Omega", color: "#E2E8F0", size: 15.0),
+      ui.sizedBox(height: 12),
+      ui.formula("P = V \\cdot I_T = {vVal} \\times {itStr} = {pwrStr}W", color: "#F59E0B", size: 15.5, bold: true)
+    ]
+  else:
+    eqWidgets = [
+      ui.formula("V_L = {vlStr}V , \\; V_R = {vrStr}V \\quad \\Rightarrow \\quad I_m = {ims}A", color: "#F59E0B", size: 14.5),
+      ui.sizedBox(height: 10),
+      ui.formula("I_T = {i1s} + {i2s} = {i3s} + {i4s} = {itStr}A", color: "#2DD4BF", size: 14.5),
+      ui.sizedBox(height: 10),
+      ui.formula("R_[eq] = \\frac[{vVal}][{itStr}] = {reqStr}\\Omega \\quad , \\quad P = {pwrStr}W", color: "#E2E8F0", size: 14.5)
+    ]
+
+  return ui.transition(
+    routeKey: "calc_step_{step}_{topo}_{vVal}_{r1s}_{r2s}_{rms}_{r3s}_{r4s}",
+    preset: "fadeThrough",
+    durationMs: 280,
+    child: ui.box(
+      px: 15,
+      py: 14,
+      radius: 18,
+      bg: "#161E29",
+      borderColor: "#2A384B",
+      borderWidth: 1.2,
+      child: ui.column([
+        ui.text("CALCULATION STEPS · خطوات الحساب", size: 13.0, bold: true, color: "#38BDF8", align: "center"),
+        ui.sizedBox(height: 4),
+        ui.text(stepSubtitle, size: 11.0, color: "#94A3B8", align: "center"),
+        ui.sizedBox(height: 13),
+        ...eqWidgets
+      ], crossAlign: "start")
+    )
+  )
+
+onAction(action: String, st: Map, payload: Map) async -> Map:
+  ensureState(st)
+
+  if action == "set_tab":
+    st["tab"] = payload["index"]
+    return st
+
+  if action == "set_step":
+    st["step"] = payload["step"]
+    return st
+
+  if action == "next_step":
+    cur = st["step"]
+    st["step"] = if cur >= 4: 0 else: cur + 1
+    return st
+
+  if action == "prev_step":
+    cur = st["step"]
+    st["step"] = if cur <= 0: 4 else: cur - 1
+    return st
+
+  if action == "auto_next":
+    cur = st["step"]
+    st["step"] = if cur >= 4: 1 else: cur + 1
+    return st
+
+  if action == "toggle_play":
+    st["playing"] = not (st["playing"] == true)
+    return st
+
+  if action == "toggle_auto":
+    nextAuto = not (st["autoStep"] == true)
+    st["autoStep"] = nextAuto
+    if nextAuto and st["step"] == 0:
+      st["step"] = 1
+    return st
+
+  if action == "toggle_flow_mode":
+    st["electronMode"] = not (st["electronMode"] == true)
+    return st
+
+  if action == "set_preset":
+    pid = "{payload['id']}"
+    st["preset"] = pid
+    if pid == "classic":
+      st["topology"] = "bridge"
+      st["v"] = 10.0
+      st["r1"] = 2.0
+      st["r2"] = 4.0
+      st["rm"] = 2.0
+      st["r3"] = 3.0
+      st["r4"] = 1.0
+    if pid == "balanced":
+      st["topology"] = "bridge"
+      st["v"] = 10.0
+      st["r1"] = 2.0
+      st["r2"] = 4.0
+      st["rm"] = 2.0
+      st["r3"] = 1.0
+      st["r4"] = 2.0
+    if pid == "reverse":
+      st["topology"] = "bridge"
+      st["v"] = 10.0
+      st["r1"] = 4.0
+      st["r2"] = 1.0
+      st["rm"] = 2.0
+      st["r3"] = 1.0
+      st["r4"] = 4.0
+    if pid == "ladder":
+      st["topology"] = "ladder"
+      st["v"] = 12.0
+      st["r1"] = 2.0
+      st["r2"] = 6.0
+      st["r3"] = 3.0
+      st["r4"] = 2.0
+    return st
+
+  if action == "set_v":
+    st["v"] = payload["value"] * 1.0
+    st["preset"] = "custom"
+    return st
+  if action == "set_r1":
+    st["r1"] = payload["value"] * 1.0
+    st["preset"] = "custom"
+    return st
+  if action == "set_r2":
+    st["r2"] = payload["value"] * 1.0
+    st["preset"] = "custom"
+    return st
+  if action == "set_rm":
+    st["rm"] = payload["value"] * 1.0
+    st["preset"] = "custom"
+    return st
+  if action == "set_r3":
+    st["r3"] = payload["value"] * 1.0
+    st["preset"] = "custom"
+    return st
+  if action == "set_r4":
+    st["r4"] = payload["value"] * 1.0
+    st["preset"] = "custom"
+    return st
+  if action == "set_speed":
+    st["speedMul"] = payload["value"] * 1.0
+    return st
+
+  return st
+
+render(st: Map) -> Map:
+  ensureState(st)
+  tab = st["tab"]
+  sol = solveCurrentCircuit(st)
+  step = st["step"]
+  playing = st["playing"] == true
+  autoStep = st["autoStep"] == true
+  electronMode = st["electronMode"] == true
+  speedMul = st["speedMul"] * 1.0
+  topo = "{st['topology']}"
+
+  var tabBody = ui.column([])
+
+  if tab == 0:
+    shapes = if topo == "ladder": draw.buildLadderShapes(sol, step, electronMode, speedMul) else: draw.buildBridgeShapes(sol, step, electronMode, speedMul)
+    headline = if topo == "ladder": "SERIES-PARALLEL NETWORK" else: "BRIDGE CIRCUIT CURRENTS"
+    subHead = if topo == "ladder": "شبكة توالي وتوازي — حلّ حيّ بمصفوفة MNA" else: "كيف يتفرّع التيار ويتجمّع عبر الجسر؟"
+
+    canvasCard = ui.box(
+      px: 10,
+      py: 12,
+      radius: 20,
+      bg: "#151D26",
+      borderColor: "#263447",
+      borderWidth: 1.3,
+      child: ui.column([
+        ui.text(headline, size: 15.0, bold: true, color: "#F8FAFC", align: "center"),
+        ui.sizedBox(height: 3),
+        ui.box(width: 110, height: 2.5, radius: 99, bg: "#38BDF8"),
+        ui.sizedBox(height: 5),
+        ui.text(subHead, size: 11.5, color: "#94A3B8", align: "center"),
+        ui.sizedBox(height: 6),
+        ui.canvas(
+          key: "circuit_stage_{topo}",
+          height: 278,
+          bg: "#151D26",
+          gridColor: "#1F2B38",
+          xMin: -0.4,
+          xMax: 11.0,
+          yMin: 0.0,
+          yMax: 7.5,
+          showGrid: true,
+          showAxes: false,
+          interactive: true,
+          showControls: false,
+          showBounds: false,
+          allowTrace: false,
+          animate: true,
+          playing: playing,
+          timeScale: speedMul,
+          shapes: shapes
+        )
+      ], crossAlign: "center")
+    )
+
+    stepBar = ui.row([
+      stepBtn("الكل ⚡", step == 0, 0),
+      stepBtn("1 KCL", step == 1, 1),
+      stepBtn("2 تفرّع", step == 2, 2),
+      stepBtn("3 جسر", step == 3, 3),
+      stepBtn("4 تحقق", step == 4, 4)
+    ], mainSize: "max", gap: 5)
+
+    ctrlRow = ui.row([
+      ui.expanded(
+        child: ui.animatedBox(
+          durationMs: 200,
+          px: 8,
+          py: 9,
+          radius: 12,
+          bg: if autoStep: "#0284C7" else: "#1E293B",
+          borderColor: if autoStep: "#38BDF8" else: "#334155",
+          borderWidth: 1.2,
+          align: "center",
+          onTap: "toggle_auto",
+          child: ui.text(if autoStep: "⏸ إيقاف التتابع" else: "▶ عرض تلقائي", size: 11.5, bold: true, color: "#FFFFFF", maxLines: 1)
+        )
+      ),
+      ui.expanded(
+        child: ui.animatedBox(
+          durationMs: 200,
+          px: 8,
+          py: 9,
+          radius: 12,
+          bg: if playing: "#134E4A" else: "#1E293B",
+          borderColor: if playing: "#2DD4BF" else: "#334155",
+          borderWidth: 1.2,
+          align: "center",
+          onTap: "toggle_play",
+          child: ui.text(if playing: "⏸ إيقاف الحركة" else: "▶ تشغيل الحركة", size: 11.5, bold: true, color: "#CCFBF1", maxLines: 1)
+        )
+      ),
+      ui.expanded(
+        child: ui.animatedBox(
+          durationMs: 200,
+          px: 8,
+          py: 9,
+          radius: 12,
+          bg: "#1E293B",
+          borderColor: "#334155",
+          borderWidth: 1.2,
+          align: "center",
+          onTap: "toggle_flow_mode",
+          child: ui.text(if electronMode: "إلكترون −→+" else: "اصطلاحي +→−", size: 11.0, bold: true, color: "#7DD3FC", maxLines: 1)
+        )
+      )
+    ], mainSize: "max", gap: 6)
+
+    tabBody = ui.column([
+      canvasCard,
+      ui.sizedBox(height: 10),
+      stepBar,
+      ui.sizedBox(height: 8),
+      ctrlRow,
+      ui.sizedBox(height: 10),
+      buildCalculationCard(st, sol)
+    ])
+
+  if tab == 1:
+    var bridgeOnly = []
+    if topo == "bridge":
+      bridgeOnly = [
+        ui.slider(
+          key: "sl_rm",
+          label: "المقاومة الوسطى — الجسر Rm ({solver.fmt1(st['rm'])}Ω)",
+          value: st["rm"],
+          min: 1.0,
+          max: 10.0,
+          divisions: 18,
+          onChanged: "set_rm"
+        )
+      ]
+
+    tabBody = ui.column([
+      ui.box(
+        px: 14,
+        py: 13,
+        radius: 18,
+        bg: "#161E29",
+        borderColor: "#2A384B",
+        borderWidth: 1.2,
+        child: ui.column([
+          ui.text("قوالب دارات جاهزة للتجربة الفورية", size: 13.5, bold: true, color: "#38BDF8"),
+          ui.sizedBox(height: 9),
+          ui.row([
+            presetCard("قنطرة الدرس", "10V · 2,4,2,3,1Ω", st["preset"] == "classic", "classic"),
+            presetCard("قنطرة متوازنة", "تيار الجسر = 0A", st["preset"] == "balanced", "balanced")
+          ], mainSize: "max", gap: 7),
+          ui.sizedBox(height: 7),
+          ui.row([
+            presetCard("عكس الجسر", "التيار R → L", st["preset"] == "reverse", "reverse"),
+            presetCard("توالي وتوازي", "12V · 4 مقاومات", st["preset"] == "ladder", "ladder")
+          ], mainSize: "max", gap: 7)
+        ])
+      ),
+      ui.sizedBox(height: 12),
+      ui.box(
+        px: 14,
+        py: 13,
+        radius: 18,
+        bg: "#161E29",
+        borderColor: "#2A384B",
+        borderWidth: 1.2,
+        child: ui.column([
+          ui.text("تعديل الجهد والمقاومات حيّاً", size: 13.5, bold: true, color: "#F8FAFC"),
+          ui.sizedBox(height: 4),
+          ui.text("كل تغيير يُعيد حل مصفوفة العقد ويعدّل سرعة واتجاه الشحنات فوراً", size: 11, color: "#94A3B8"),
+          ui.sizedBox(height: 10),
+          ui.slider(key: "sl_v", label: "جهد المصدر V ({solver.fmt1(st['v'])}V)", value: st["v"], min: 2.0, max: 24.0, divisions: 22, onChanged: "set_v"),
+          ui.slider(key: "sl_r1", label: "المقاومة R1 ({solver.fmt1(st['r1'])}Ω)", value: st["r1"], min: 1.0, max: 10.0, divisions: 18, onChanged: "set_r1"),
+          ui.slider(key: "sl_r2", label: "المقاومة R2 ({solver.fmt1(st['r2'])}Ω)", value: st["r2"], min: 1.0, max: 10.0, divisions: 18, onChanged: "set_r2"),
+          ...bridgeOnly,
+          ui.slider(key: "sl_r3", label: "المقاومة R3 ({solver.fmt1(st['r3'])}Ω)", value: st["r3"], min: 1.0, max: 10.0, divisions: 18, onChanged: "set_r3"),
+          ui.slider(key: "sl_r4", label: "المقاومة R4 ({solver.fmt1(st['r4'])}Ω)", value: st["r4"], min: 1.0, max: 10.0, divisions: 18, onChanged: "set_r4"),
+          ui.slider(key: "sl_spd", label: "سرعة حركة الشحنات ({solver.fmt2(speedMul)}×)", value: speedMul, min: 0.3, max: 2.5, divisions: 22, onChanged: "set_speed")
+        ])
+      )
+    ])
+
+  if tab == 2:
+    branches = sol["branches"]
+    branchRows = []
+    for b in branches:
+      branchRows.add(ui.box(
+        px: 12,
+        py: 9,
+        radius: 12,
+        bg: "#111822",
+        borderColor: "#243244",
+        borderWidth: 1,
+        child: ui.row([
+          ui.box(width: 10, height: 10, circle: true, bg: "{b['color']}"),
+          ui.expanded(
+            child: ui.column([
+              ui.text("{b['name']} ({solver.fmt1(b['r'])}Ω)", size: 12, bold: true, color: "#F1F5F9"),
+              ui.ltr(ui.text("ΔV = {solver.fmt2(b['dv'])}V  ·  P = {solver.fmt2(b['power'])}W", size: 10.5, color: "#94A3B8"))
+            ], crossAlign: "start")
+          ),
+          ui.box(
+            px: 9,
+            py: 4,
+            radius: 8,
+            bg: "#1E293B",
+            borderColor: "{b['color']}",
+            borderWidth: 1,
+            child: ui.ltr(ui.text("{solver.fmt2(b['iAbs'])}A", size: 12, bold: true, color: "{b['color']}", tabular: true))
+          )
+        ], mainSize: "max", gap: 9)
+      ))
+      branchRows.add(ui.sizedBox(height: 7))
+
+    volts = sol["voltages"]
+    kclL = solver.absVal(sol["nodeNet"][1])
+    kclR = solver.absVal(sol["nodeNet"][2])
+    pDiff = solver.absVal(sol["totalPower"] - sol["sumBranchPower"])
+
+    tabBody = ui.column([
+      ui.row([
+        miniKpi("التيار الكلي", "{solver.fmt2(sol['totalCurrent'])}A", "#2DD4BF"),
+        miniKpi("المقاومة المكافئة", "{solver.fmt2(sol['rEq'])}Ω", "#38BDF8"),
+        miniKpi("القدرة الكلية", "{solver.fmt1(sol['totalPower'])}W", "#F59E0B")
+      ], mainSize: "max", gap: 7),
+      ui.sizedBox(height: 11),
+      ui.box(
+        px: 14,
+        py: 13,
+        radius: 18,
+        bg: "#161E29",
+        borderColor: "#2A384B",
+        borderWidth: 1.2,
+        child: ui.column([
+          ui.text("تحليل كل فرع (قانون أوم والقدرة المبدّدة)", size: 13.5, bold: true, color: "#F8FAFC"),
+          ui.sizedBox(height: 10),
+          ...branchRows
+        ])
+      ),
+      ui.sizedBox(height: 11),
+      ui.box(
+        px: 14,
+        py: 13,
+        radius: 18,
+        bg: "#0F2922",
+        borderColor: "#10B981",
+        borderWidth: 1.1,
+        child: ui.column([
+          ui.text("التحقق الفيزيائي التلقائي (كيرشوف + حفظ الطاقة)", size: 13, bold: true, color: "#6EE7B7"),
+          ui.sizedBox(height: 8),
+          ui.formula("V_1 = {solver.fmt2(volts[1])}V , \\; V_2 = {solver.fmt2(volts[2])}V , \\; V_3 = {solver.fmt1(volts[3])}V", color: "#D1FAE5", size: 13.5),
+          ui.sizedBox(height: 6),
+          ui.formula("\\Sigma I_[L] = {solver.fmt2(kclL)}A , \\; \\Sigma I_[R] = {solver.fmt2(kclR)}A \\; \\checkmark", color: "#34D399", size: 13.5),
+          ui.sizedBox(height: 6),
+          ui.formula("|P_[src] - \\Sigma I^2 R| = {solver.fmt2(pDiff)}W \\; \\checkmark", color: "#34D399", size: 13.5)
+        ], crossAlign: "start")
+      )
+    ])
+
+  t0 = map:
+    "title": "الدارة"
+    "icon": "bolt"
+  t1 = map:
+    "title": "القيم"
+    "icon": "tune"
+  t2 = map:
+    "title": "التحليل"
+    "icon": "analytics"
+
+  return ui.page(
+    title: "مختبر الدارات الحيّ",
+    subtitle: "محرك MNA بقدس الصافية · 60 FPS",
+    theme: "dark",
+    bg: "#0E141C",
+    accentColor: "#38BDF8",
+    rtl: true,
+    scroll: true,
+    body: ui.ticker(
+      key: "circuit_auto_step",
+      intervalMs: 3600,
+      running: autoStep and tab == 0,
+      onTick: "auto_next",
+      child: ui.segmentedTabs(
+        key: "circuit_lab_tabs",
+        tabs: [t0, t1, t2],
+        activeIndex: tab,
+        onChanged: "set_tab",
+        accentColor: "#38BDF8",
+        bg: "#161F2C",
+        pillBg: "#0E141C",
+        swipeable: true,
+        draggable: true,
+        transitionType: "slide",
+        gap: 11,
+        body: tabBody
+      )
+    )
+  )

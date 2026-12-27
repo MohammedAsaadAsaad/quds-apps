@@ -1,0 +1,55 @@
+{
+  "format": "qapp",
+  "id": "org.quds.prayer_times",
+  "name": "مواقيت الصلاة والأذان برو",
+  "nameAr": "مواقيت الصلاة والأذان برو",
+  "version": "6.0.0",
+  "author": "Quds Team",
+  "description": "Flagship Islamic Prayer Times Pro v6.0: Full Android Home Screen Widget support rendered by Flutter with automatic continuous updates & exact prayer-transition refresh, 4 responsive sizes (2x1, 4x1, 4x2, 4x4), 4 Islamic themes, configurable display modes & Hijri/Sunrise toggles, plus official Palestine & Jordan calculation methods, Monthly Hijri/Gregorian Calendar, Shamsa Qibla compass, 4 animated clocks, and live Adhan alarms.",
+  "descriptionAr": "مواقيت الصلاة والأذان برو v6.0 — يدعم الآن ودجت الشاشة الرئيسية التفاعلي (مرسوم بفلاتر بالكامل، متجاوب مع كل الأحجام 2×1 و4×1 و4×2 و4×4، يتحدث تلقائياً ومستمراً مع كل صلاة، وبإعدادات واضحة للمظهر ونمط العرض والتاريخ الهجري)، مع تقويم فلسطين والأردن الرسمي والرزنامة الشهرية والأذان.",
+  "category": "utilities",
+  "tags": [
+    "صلاة",
+    "أذان",
+    "ودجت",
+    "رزنامة",
+    "رمضان",
+    "مواقيت",
+    "قبلة",
+    "إسلامي"
+  ],
+  "accentColor": "#2DD4BF",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "ui",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "alarms",
+    "clipboard.write",
+    "location.foreground",
+    "notifications",
+    "quds:ui@1",
+    "sensors",
+    "storage"
+  ],
+  "optionalCapabilities": [
+    "location.foreground",
+    "notifications",
+    "alarms",
+    "sensors"
+  ],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "windows",
+    "linux",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto",
+  "iconPath": "assets/icon.png"
+}

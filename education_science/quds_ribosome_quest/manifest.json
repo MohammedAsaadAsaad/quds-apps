@@ -1,0 +1,45 @@
+{
+  "format": "qapp",
+  "id": "org.quds.ribosome_quest",
+  "name": "ريبوسوم قدس — تحدي mRNA و tRNA",
+  "nameAr": "ريبوسوم قدس — تحدي mRNA و tRNA",
+  "version": "1.0.0",
+  "author": "Quds BioLab",
+  "description": "Interactive Molecular Biology game for students: pair continuous mRNA codons (5'->3') with opposite tRNA anticodons (3'<-5') inside an animated glowing Ribosome, grow real polypeptide chains (Enkephalin, Oxytocin, Insulin, Hemoglobin & Endless mode), track score, combo multipliers & hearts, plus a 64-codon genetic code explorer.",
+  "descriptionAr": "لعبة تعليمية تفاعلية لطلبة الأحياء: طابق كودونات شريط mRNA المتسلسل مع الكودونات المضادة في tRNA داخل الريبوسوم المتحرك، ابنِ سلاسل بروتينية حقيقية (الإنكيفالين، الأوكسيتوسين، الأنسولين، الهيموغلوبين والوضع اللانهائي) مع نقاط الحياة والسكور ومضاعف السلسلة ومختبر الشيفرة الوراثية (64 كودوناً).",
+  "category": "education",
+  "tags": [
+    "أحياء",
+    "وراثة",
+    "mRNA",
+    "tRNA",
+    "ريبوسوم",
+    "كودون",
+    "لعبة",
+    "تعليم"
+  ],
+  "accentColor": "#2DD4BF",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "ui",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "quds:ui@1",
+    "storage"
+  ],
+  "optionalCapabilities": [],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "windows",
+    "linux",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto",
+  "iconPath": "assets/icon.png"
+}

@@ -1,0 +1,261 @@
+use quds:ui as ui
+use quds:math as math
+
+_build2dShapes(mode: String) -> List:
+  if mode == "rose":
+    pts = []
+    for i in 0..120:
+      t = (i / 120.0) * 6.2831853
+      r = 3.6 * math.cos(3.0 * t)
+      pts.add([r * math.cos(t), r * math.sin(t)])
+    return [
+      ui.drawPolyline(points: pts, color: "#F472B6", strokeWidth: 2.8, smooth: true, glow: true, label: "r = 3.6 cos(3θ)"),
+      ui.drawCircle(cx: 0.0, cy: 0.0, radius: 0.22, color: "#FDE047", fill: "#FDE047")
+    ]
+  if mode == "shapes":
+    bell = []
+    for i in 0..64:
+      x = -5.5 + i * (11.0 / 64.0)
+      y = 3.4 * math.exp(-0.22 * x * x) - 1.2
+      bell.add([x, y])
+    return [
+      ui.drawPolyline(points: bell, color: "#34D399", strokeWidth: 2.8, smooth: true, glow: true, fill: "#34D399", label: "Gaussian Bell"),
+      ui.drawRect(x: -5.2, y: 3.3, width: 2.6, height: 1.4, radius: 10.0, color: "#38BDF8", fill: "#38BDF8", strokeWidth: 2.2),
+      ui.drawCircle(cx: 3.8, cy: 2.5, radius: 0.95, color: "#F59E0B", fill: "#F59E0B", strokeWidth: 2.2),
+      ui.drawText(x: -4.9, y: 2.45, text: "Smooth Rect", color: "#E2E8F0", size: 11.0)
+    ]
+  # Default: Damped Sine + Harmonic Wave
+  pts1 = []
+  pts2 = []
+  for i in 0..72:
+    x = -6.0 + i * (12.0 / 72.0)
+    pts1.add([x, math.sin(x * 1.4) * math.exp(-0.045 * x * x) * 3.4])
+    pts2.add([x, math.cos(x * 0.85) * 1.6])
+  return [
+    ui.drawPolyline(points: pts1, color: "#38BDF8", strokeWidth: 2.8, smooth: true, glow: true, fill: "#38BDF8", label: "Damped Sine"),
+    ui.drawPolyline(points: pts2, color: "#F59E0B", strokeWidth: 2.2, smooth: true, label: "Harmonic Cos")
+  ]
+
+_build3dSurface(surf: String) -> List:
+  steps = 26
+  rows = []
+  for r in 0..steps:
+    y = -3.8 + (r / steps) * 7.6
+    row = []
+    for c in 0..steps:
+      x = -3.8 + (c / steps) * 7.6
+      var z = 0.0
+      if surf == "saddle":
+        z = (x * x - y * y) * 0.14
+      else if surf == "waves":
+        z = (math.sin(x * 1.3) + math.cos(y * 1.3)) * 0.85
+      else:
+        dist = math.sqrt(x * x + y * y)
+        z = 2.6 * math.sin(dist * 1.55) / (0.65 + dist * 0.55)
+      row.add([x, y, z])
+    rows.add(row)
+  return rows
+
+render(st: Map) -> Map:
+  tab = st["tab"] ?? "obj"
+  modelKey = st["model"] ?? "torus"
+  smoothObj = st["smoothObj"] ?? true
+  wireObj = st["wireObj"] ?? false
+  spinObj = st["spinObj"] ?? true
+  mode2d = st["mode2d"] ?? "wave"
+  surf3d = st["surf3d"] ?? "sinc"
+  pal3d = st["pal3d"] ?? "plasma"
+  wire3d = st["wire3d"] ?? false
+
+  var modelPath = "assets/torus_gem.obj"
+  var modelTitle = "جوهرة طوقية ثنائية المواد (torus_gem.obj + .mtl)"
+  if modelKey == "crystal":
+    modelPath = "assets/crystal_orb.obj"
+    modelTitle = "كرة كريستالية منحوتة (crystal_orb.obj + .mtl)"
+  else if modelKey == "rocket":
+    modelPath = "assets/rocket_spire.obj"
+    modelTitle = "صاروخ فضائي متعدد المواد (rocket_spire.obj + .mtl)"
+
+  tabsRow = ui.row(
+    gap: 8,
+    children: [
+      ui.button(label: "نماذج .obj", primary: tab == "obj", onTap: "tab_obj"),
+      ui.button(label: "دوال 2D", primary: tab == "2d", onTap: "tab_2d"),
+      ui.button(label: "أسطح 3D", primary: tab == "3d", onTap: "tab_3d")
+    ]
+  )
+
+  var content = ui.column(gap: 10, children: [])
+  if tab == "obj":
+    content = ui.column(
+      gap: 10,
+      children: [
+        ui.row(
+          gap: 8,
+          children: [
+            ui.button(label: "طوق ثنائي اللون", primary: modelKey == "torus", onTap: "model_torus"),
+            ui.button(label: "كرة كريستال", primary: modelKey == "crystal", onTap: "model_crystal"),
+            ui.button(label: "صاروخ 3D", primary: modelKey == "rocket", onTap: "model_rocket")
+          ]
+        ),
+        ui.viewport3d(
+          key: "obj_viewer_" + modelKey,
+          height: 360,
+          bg: "#070D1A",
+          yaw: 0.62,
+          pitch: 0.44,
+          zoom: 1.15,
+          wireframe: wireObj,
+          showAxes: false,
+          showBox: false,
+          autoSpin: spinObj,
+          smooth: smoothObj,
+          models: [
+            ui.model3d(path: modelPath, scale: 1.35, smooth: smoothObj, color: "#38BDF8", label: modelTitle)
+          ]
+        ),
+        ui.card(
+          title: modelTitle,
+          subtitle: "اسحب للتدوير 360° • قرّب للتكبير • يدعم vn + vt + .mtl تلقائياً",
+          body: ui.row(
+            gap: 8,
+            children: [
+              ui.button(label: if smoothObj: "تظليل Gouraud ناعم ✓" else: "تظليل مسطّح", primary: smoothObj, onTap: "toggle_smooth_obj"),
+              ui.button(label: if wireObj: "الشبكة: مفعّلة" else: "الشبكة: مخفية", primary: wireObj, onTap: "toggle_wire_obj"),
+              ui.button(label: if spinObj: "دوران: يعمل" else: "دوران: متوقف", primary: spinObj, onTap: "toggle_spin_obj")
+            ]
+          )
+        )
+      ]
+    )
+  else if tab == "2d":
+    shapes = _build2dShapes(mode2d)
+    content = ui.column(
+      gap: 10,
+      children: [
+        ui.row(
+          gap: 8,
+          children: [
+            ui.button(label: "موجة جيبية", primary: mode2d == "wave", onTap: "2d_wave"),
+            ui.button(label: "وردة بارامترية", primary: mode2d == "rose", onTap: "2d_rose"),
+            ui.button(label: "جرس غاوس وأشكال", primary: mode2d == "shapes", onTap: "2d_shapes")
+          ]
+        ),
+        ui.canvas(
+          key: "smooth_2d_" + mode2d,
+          height: 360,
+          bg: "#090F1E",
+          xMin: -6.5,
+          xMax: 6.5,
+          yMin: -4.2,
+          yMax: 4.2,
+          showGrid: true,
+          showAxes: true,
+          interactive: true,
+          shapes: shapes
+        ),
+        ui.banner(title: "منحنيات Centripetal Catmull-Rom فائقة النعومة مع Anti-Aliasing وتكبير تفاعلي", tone: "info")
+      ]
+    )
+  else:
+    rows = _build3dSurface(surf3d)
+    content = ui.column(
+      gap: 10,
+      children: [
+        ui.row(
+          gap: 8,
+          children: [
+            ui.button(label: "موجة Sinc", primary: surf3d == "sinc", onTap: "3d_sinc"),
+            ui.button(label: "سرج زائدي", primary: surf3d == "saddle", onTap: "3d_saddle"),
+            ui.button(label: "تداخل موجي", primary: surf3d == "waves", onTap: "3d_waves")
+          ]
+        ),
+        ui.viewport3d(
+          key: "smooth_surf_" + surf3d + "_" + pal3d,
+          height: 360,
+          bg: "#070D1A",
+          yaw: 0.72,
+          pitch: 0.54,
+          zoom: 1.05,
+          wireframe: wire3d,
+          showAxes: true,
+          showBox: false,
+          autoSpin: false,
+          smooth: true,
+          meshes: [
+            ui.meshGrid(rows: rows, palette: pal3d, smooth: true, opacity: 0.96, label: "z = f(x, y)")
+          ]
+        ),
+        ui.row(
+          gap: 8,
+          children: [
+            ui.button(label: "Plasma", primary: pal3d == "plasma", onTap: "pal_plasma"),
+            ui.button(label: "Ocean", primary: pal3d == "ocean", onTap: "pal_ocean"),
+            ui.button(label: "Viridis", primary: pal3d == "viridis", onTap: "pal_viridis"),
+            ui.button(label: if wire3d: "الشبكة ✓" else: "ناعم بالكامل", primary: not wire3d, onTap: "toggle_wire_3d")
+          ]
+        )
+      ]
+    )
+
+  return ui.page(
+    title: "مختبر 3D والرسوم الناعمة",
+    theme: "dark",
+    rtl: true,
+    scroll: true,
+    bg: "#060B16",
+    body: ui.column(
+      padding: 14,
+      gap: 12,
+      children: [
+        ui.banner(title: "عارض نماذج Wavefront .obj + .mtl ومنحنيات وأسطح رياضية ناعمة بـ GPU Gouraud", tone: "accent"),
+        tabsRow,
+        content
+      ]
+    )
+  )
+
+onAction(action: String, st: Map, payload: Map) -> Map:
+  if action == "tab_obj":
+    st["tab"] = "obj"
+  else if action == "tab_2d":
+    st["tab"] = "2d"
+  else if action == "tab_3d":
+    st["tab"] = "3d"
+  else if action == "model_torus":
+    st["model"] = "torus"
+  else if action == "model_crystal":
+    st["model"] = "crystal"
+  else if action == "model_rocket":
+    st["model"] = "rocket"
+  else if action == "toggle_smooth_obj":
+    cur = st["smoothObj"] ?? true
+    st["smoothObj"] = not cur
+  else if action == "toggle_wire_obj":
+    cur = st["wireObj"] ?? false
+    st["wireObj"] = not cur
+  else if action == "toggle_spin_obj":
+    cur = st["spinObj"] ?? true
+    st["spinObj"] = not cur
+  else if action == "2d_wave":
+    st["mode2d"] = "wave"
+  else if action == "2d_rose":
+    st["mode2d"] = "rose"
+  else if action == "2d_shapes":
+    st["mode2d"] = "shapes"
+  else if action == "3d_sinc":
+    st["surf3d"] = "sinc"
+  else if action == "3d_saddle":
+    st["surf3d"] = "saddle"
+  else if action == "3d_waves":
+    st["surf3d"] = "waves"
+  else if action == "pal_plasma":
+    st["pal3d"] = "plasma"
+  else if action == "pal_ocean":
+    st["pal3d"] = "ocean"
+  else if action == "pal_viridis":
+    st["pal3d"] = "viridis"
+  else if action == "toggle_wire_3d":
+    cur = st["wire3d"] ?? false
+    st["wire3d"] = not cur
+  return st

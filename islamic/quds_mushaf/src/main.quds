@@ -1,0 +1,5288 @@
+# المصحف الشريف — مصحف قدس (Quds Mushaf v4.2.0 — حزمة خفيفة فائقة السرعة)
+# بدون دمج التفسير ولا صور المصحف · عرض التحميل بأول تشغيل · شريط آية بسطر واحد وتولتيب · 6 تفاسير · التحفيظ والتسميع
+# 604 صفحة حقيقية من مصحف المدينة المنورة · تلاوة دقيقة لكل آية منفردة (Quran.com API v4)
+use quds:ui as ui
+use quds:assets as assets
+use quds:storage as storage
+use quds:runtime as rt
+use quds:json as qjson
+
+# =============================================================================
+# 1. CONSTANTS & MODULE-LEVEL CACHES
+# =============================================================================
+MUSHAF_ZIP_URL = "https://files.quran.app/hafs/madani/zips/images_1024.zip"
+MUSHAF_PAGE_BASE = "https://files.quran.app/hafs/madani/width_1024/page"
+QURAN_AYAH_AUDIO_API = "https://api.quran.com/api/v4/recitations"
+TAFSIR_CDN_BASE = "https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir"
+
+var _metaCache: Map? = null
+var _pageTextCache: Map = map:
+  "_init": true
+var _pageRectCache: Map = map:
+  "_init": true
+var _ayahPageIdxCache: Map? = null
+var _searchIdxCache: String = ""
+var _ayahAudioCache: Map = map:
+  "_init": true
+var _tafsirCache: Map = map:
+  "_init": true
+
+mkMap(pairs: List) -> Map:
+  m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    m[pairs[i]] = pairs[i + 1]
+    i += 2
+  return m
+
+getMeta() -> Map:
+  if _metaCache == null:
+    raw = assets.readJson("assets/data/meta.json")
+    if (raw is Map):
+      _metaCache = raw as Map
+    else:
+      _metaCache = mkMap(["surahs", [], "juz", [], "sajdas", []])
+  return _metaCache!
+
+juzForPage(pg: int) -> int:
+  meta = getMeta()
+  juzList = meta["juz"] as List
+  var bestJ = 1
+  for item in juzList:
+    jm = item as Map
+    jp = (jm["p"] as num).toInt()
+    if jp <= pg:
+      bestJ = (jm["j"] as num).toInt()
+    else:
+      break
+  return bestJ
+
+getPageAyahs(pg: int) -> List:
+  var p = pg
+  if p < 1:
+    p = 1
+  if p > 604:
+    p = 604
+  key = "p{p}"
+  if _pageTextCache.containsKey(key):
+    return _pageTextCache[key] as List
+  idxStr = getSearchIndex()
+  needle = "|{p}|"
+  jz = juzForPage(p)
+  var out = []
+  var cursor = 0
+  while cursor < idxStr.length:
+    pos = idxStr.indexOf(needle, cursor)
+    if pos < 0:
+      break
+    var lineStart = pos
+    while lineStart > 0 and idxStr.substring(lineStart - 1, lineStart) != "\n":
+      lineStart -= 1
+    var lineEnd = idxStr.indexOf("\n", pos)
+    if lineEnd < 0:
+      lineEnd = idxStr.length
+    line = idxStr.substring(lineStart, lineEnd)
+    parts = line.split("|")
+    if parts.length >= 4 and parts[2] == "{p}":
+      sNum = int.tryParse(parts[0]) ?? 1
+      aNum = int.tryParse(parts[1]) ?? 1
+      out.add(mkMap(["s", sNum, "a", aNum, "j", jz, "t", parts[3]]))
+    cursor = lineEnd + 1
+  _pageTextCache[key] = out
+  return out
+
+getPageRects(pg: int) -> List:
+  var p = pg
+  if p < 1:
+    p = 1
+  if p > 604:
+    p = 604
+  key = "r{p}"
+  if _pageRectCache.containsKey(key):
+    return _pageRectCache[key] as List
+  cid = (p - 1) ~/ 30
+  raw = assets.readJson("assets/data/r/r{cid}.json")
+  if (raw is Map):
+    rm = raw as Map
+    for e in rm.entries:
+      _pageRectCache["r{e.key}"] = e.value
+  if _pageRectCache.containsKey(key):
+    return _pageRectCache[key] as List
+  return []
+
+getAyahPageIndex() -> Map:
+  if _ayahPageIdxCache == null:
+    raw = assets.readJson("assets/data/ayah_page_index.json")
+    if (raw is Map):
+      _ayahPageIdxCache = raw as Map
+    else:
+      _ayahPageIdxCache = mkMap([])
+  return _ayahPageIdxCache!
+
+pageForAyah(surahNum: int, ayahNum: int) -> int:
+  idx = getAyahPageIndex()
+  rawRuns = idx["{surahNum}"]
+  if (rawRuns is List):
+    runs = rawRuns as List
+    var bestPage = 1
+    for item in runs:
+      if (item is List):
+        pair = item as List
+        if pair.length >= 2:
+          aStart = (pair[0] as num).toInt()
+          pg = (pair[1] as num).toInt()
+          if ayahNum >= aStart:
+            bestPage = pg
+          else:
+            break
+    return bestPage
+  sm = getSurahMeta(surahNum)
+  return (sm["p"] as num).toInt()
+
+getSearchIndex() -> String:
+  if _searchIdxCache.isEmpty:
+    _searchIdxCache = assets.readText("assets/data/search_index.txt")
+  return _searchIdxCache
+
+getSurahMeta(surahNum: int) -> Map:
+  meta = getMeta()
+  surahs = meta["surahs"] as List
+  idx = surahNum - 1
+  if idx >= 0 and idx < surahs.length:
+    return surahs[idx] as Map
+  return mkMap(["n", surahNum, "name", "سورة {surahNum}", "en", "Surah {surahNum}", "rev", "مكية", "ayas", 0, "p", 1, "ep", 1, "j", 1])
+
+# =============================================================================
+# 2. DIGITS, NORMALIZATION, SEARCH & PAGE GEOMETRY
+# =============================================================================
+toArabicDigits(n: int) -> String:
+  s = "{n}"
+  var out = ""
+  digits = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"]
+  var i = 0
+  while i < s.length:
+    ch = s.substring(i, i + 1)
+    v = int.tryParse(ch)
+    if v != null and v >= 0 and v <= 9:
+      out += digits[v]
+    else:
+      out += ch
+    i += 1
+  return out
+
+pad3(n: int) -> String:
+  if n < 10:
+    return "00{n}"
+  if n < 100:
+    return "0{n}"
+  return "{n}"
+
+pageRelPath(pg: int) -> String:
+  return "pages/page{pad3(pg)}.png"
+
+surahAudioDir(rid: int, surahNum: int) -> String:
+  return "audio/{rid}/s{pad3(surahNum)}"
+
+surahAudioRelPath(rid: int, surahNum: int, ayahNum: int) -> String:
+  return "audio/{rid}/s{pad3(surahNum)}/a{pad3(ayahNum)}.mp3"
+
+normalizeArabic(raw: String) -> String:
+  var s = raw.trim()
+  s = s.replaceAll("ٱ", "ا").replaceAll("أ", "ا").replaceAll("إ", "ا").replaceAll("آ", "ا")
+  s = s.replaceAll("ى", "ي").replaceAll("ة", "ه").replaceAll("ؤ", "و").replaceAll("ئ", "ي")
+  marks = ["ً", "ٌ", "ٍ", "َ", "ُ", "ِ", "ّ", "ْ", "ٓ", "ٔ", "ٕ", "ٖ", "ٗ", "ٰ", "ـ", "ۡ"]
+  for mk in marks:
+    s = s.replaceAll(mk, "")
+  while s.contains("  "):
+    s = s.replaceAll("  ", " ")
+  return s.trim()
+
+cleanAyahForCairo(raw: String) -> String:
+  var s = raw.replaceAll("ٱ", "ا").replaceAll("ۡ", "ْ")
+  strip = [
+    "ۖ", "ۗ", "ۘ", "ۙ", "ۚ", "ۛ", "ۜ", "۞", "۟", "۠",
+    "ۢ", "ۣ", "ۥ", "ۦ", "ۨ", "۩", "۪", "۫", "۬", "ۭ", "ٰ"
+  ]
+  for ch in strip:
+    s = s.replaceAll(ch, "")
+  while s.contains("  "):
+    s = s.replaceAll("  ", " ")
+  return s.trim()
+
+runInstantQuranSearch(query: String) -> Map:
+  norm = normalizeArabic(query)
+  if norm.length < 2:
+    return mkMap(["total", 0, "hits", []])
+  idxStr = getSearchIndex()
+  var hits = []
+  var total = 0
+  var cursor = 0
+  var maxScan = 500
+  while maxScan > 0:
+    foundPos = idxStr.indexOf(norm, cursor)
+    if foundPos < 0:
+      break
+    var lineStart = foundPos
+    while lineStart > 0 and idxStr.substring(lineStart - 1, lineStart) != "\n":
+      lineStart -= 1
+    var lineEnd = idxStr.indexOf("\n", foundPos)
+    if lineEnd < 0:
+      lineEnd = idxStr.length
+    line = idxStr.substring(lineStart, lineEnd)
+    parts = line.split("|")
+    if parts.length >= 4:
+      sNum = int.tryParse(parts[0]) ?? 1
+      aNum = int.tryParse(parts[1]) ?? 1
+      pgNum = int.tryParse(parts[2]) ?? 1
+      total += 1
+      if hits.length < 36:
+        sm = getSurahMeta(sNum)
+        pgList = getPageAyahs(pgNum)
+        var uthTxt = parts[3]
+        for pa in pgList:
+          pm = pa as Map
+          if (pm["s"] as num).toInt() == sNum and (pm["a"] as num).toInt() == aNum:
+            uthTxt = "{pm['t']}"
+            break
+        hits.add(mkMap(["s", sNum, "a", aNum, "p", pgNum, "sn", "{sm['name']}", "t", uthTxt]))
+    cursor = lineEnd + 1
+    if cursor >= idxStr.length:
+      break
+    maxScan -= 1
+  return mkMap(["total", total, "hits", hits])
+
+findAyahAtPoint(pg: int, nx: double, ny: double) -> Map?:
+  rects = getPageRects(pg)
+  if rects.isEmpty:
+    return null
+  px = nx * 1024.0
+  py = ny * 1656.0
+  # Direct bounding box hit (comfortable touch padding)
+  for r in rects:
+    row = r as List
+    x0 = (row[2] as num).toDouble()
+    y0 = (row[3] as num).toDouble()
+    x1 = (row[4] as num).toDouble()
+    y1 = (row[5] as num).toDouble()
+    if px >= x0 - 14.0 and px <= x1 + 14.0 and py >= y0 - 14.0 and py <= y1 + 14.0:
+      return mkMap(["s", (row[0] as num).toInt(), "a", (row[1] as num).toInt()])
+  # Closest line within modest tolerance (so tapping big empty margins returns null -> toggles chrome!)
+  var bestDist = 999999.0
+  var bestS = 0
+  var bestA = 0
+  for r in rects:
+    row = r as List
+    x0 = (row[2] as num).toDouble()
+    y0 = (row[3] as num).toDouble()
+    x1 = (row[4] as num).toDouble()
+    y1 = (row[5] as num).toDouble()
+    var dx = 0.0
+    if px < x0:
+      dx = x0 - px
+    else if px > x1:
+      dx = px - x1
+    var dy = 0.0
+    if py < y0:
+      dy = y0 - py
+    else if py > y1:
+      dy = py - y1
+    dist = dy * 2.5 + dx
+    if dy <= 34.0 and dx <= 48.0 and dist < bestDist:
+      bestDist = dist
+      bestS = (row[0] as num).toInt()
+      bestA = (row[1] as num).toInt()
+  if bestS > 0:
+    return mkMap(["s", bestS, "a", bestA])
+  return null
+
+computePopupAnchor(pg: int, selS: int, selFrom: int, selTo: int) -> Map:
+  rects = getPageRects(pg)
+  var minY = 99999.0
+  var maxY = 0.0
+  var found = false
+  endA = if selTo >= selFrom: selTo else: selFrom
+  for r in rects:
+    row = r as List
+    s = (row[0] as num).toInt()
+    a = (row[1] as num).toInt()
+    if s == selS and a >= selFrom and a <= endA:
+      y0 = (row[3] as num).toDouble()
+      y1 = (row[5] as num).toDouble()
+      if y0 < minY:
+        minY = y0
+      if y1 > maxY:
+        maxY = y1
+      found = true
+  if not found:
+    return mkMap(["mode", "edge", "placement", "top", "alignY", -1.0])
+  normTop = minY / 1656.0
+  normBot = maxY / 1656.0
+  # Guaranteed ZERO overlap across all 6,236 ayahs on every phone ratio (16:9 to 20:9+):
+  # barFrac (0.092) bounds the 47dp floating toolbar height relative to Mushaf page height,
+  # plus gapFrac (0.014) clear breathing room between toolbar edge and highlighted ayah.
+  barFrac = 0.092
+  gapFrac = 0.014
+  needed = barFrac + gapFrac
+  if normTop >= needed:
+    var t = (normTop - gapFrac - barFrac) / (1.0 - barFrac)
+    if t < 0.0:
+      t = 0.0
+    if t > 1.0:
+      t = 1.0
+    return mkMap(["mode", "inline", "placement", "above", "alignY", 2.0 * t - 1.0])
+  if (1.0 - normBot) >= needed:
+    var t = (normBot + gapFrac) / (1.0 - barFrac)
+    if t < 0.0:
+      t = 0.0
+    if t > 1.0:
+      t = 1.0
+    return mkMap(["mode", "inline", "placement", "below", "alignY", 2.0 * t - 1.0])
+  # Full-page ayah (e.g. Ayat al-Dayn 2:282) or full-page multi-select: dock cleanly in top margin
+  return mkMap(["mode", "edge", "placement", "top", "alignY", -1.0])
+
+buildPageHighlights(pg: int, recS: int, recA: int, selS: int, selFrom: int, selTo: int, isDark: bool, tasmiaMode: bool = false, revealedList: List = []) -> List:
+  var out = []
+  if not tasmiaMode and recS <= 0 and selS <= 0:
+    return out
+  endA = if selTo >= selFrom: selTo else: selFrom
+  rects = getPageRects(pg)
+  recColor = if isDark: "#66FBBF24" else: "#73F59E0B"
+  selColor = if isDark: "#452DD4BF" else: "#400D9488"
+  veilColor = if isDark: "#FF15233C" else: "#FFF0E6CC"
+  veilBorder = if isDark: "#FF3B5A8C" else: "#FFC5AB78"
+  for r in rects:
+    row = r as List
+    s = (row[0] as num).toInt()
+    a = (row[1] as num).toInt()
+    isRec = recS > 0 and s == recS and a == recA
+    isSel = selS > 0 and s == selS and a >= selFrom and a <= endA
+    var col = ""
+    var isCover = false
+    if tasmiaMode:
+      k = "{s}:{a}"
+      var isRev = false
+      for rv in revealedList:
+        if "{rv}" == k:
+          isRev = true
+          break
+      if not isRev and not isRec:
+        col = veilColor
+        isCover = true
+      else if isRec:
+        col = recColor
+    else if isRec:
+      col = recColor
+    else if isSel:
+      col = selColor
+    if col.isNotEmpty:
+      padX = if isCover: 9.0 else: 6.0
+      padY = if isCover: 8.0 else: 5.0
+      x0 = ((row[2] as num).toDouble() - padX) / 1024.0
+      y0 = ((row[3] as num).toDouble() - padY) / 1656.0
+      x1 = ((row[4] as num).toDouble() + padX) / 1024.0
+      y1 = ((row[5] as num).toDouble() + padY) / 1656.0
+      if isCover:
+        out.add(mkMap([
+          "x0", x0,
+          "y0", y0,
+          "x1", x1,
+          "y1", y1,
+          "color", col,
+          "borderColor", veilBorder,
+          "radius", 7.0,
+          "front", true
+        ]))
+      else:
+        out.add(mkMap([
+          "x0", x0,
+          "y0", y0,
+          "x1", x1,
+          "y1", y1,
+          "color", col,
+          "radius", 6.0,
+          "front", false
+        ]))
+  return out
+
+# =============================================================================
+# 3. THEMES & AUTHORITATIVE RECITERS (Quran.com API v4)
+# =============================================================================
+paletteFor(themeId: String) -> Map:
+  if themeId == "tahajjud":
+    return mkMap([
+      "id", "tahajjud",
+      "name", "التهجّد الليلي",
+      "isDark", true,
+      "bg", "#070C18",
+      "surface", "#101A2E",
+      "surfaceAlt", "#172540",
+      "pageBg", "#0B1324",
+      "text", "#F1F5F9",
+      "sub", "#94A3B8",
+      "accent", "#38BDF8",
+      "accentSoft", "#132B4A",
+      "gold", "#E8BE63",
+      "goldSoft", "#2B2418",
+      "border", "#243554",
+      "ok", "#34D399",
+      "warn", "#F59E0B",
+      "danger", "#FB7185",
+      "heroGrad", ["#0E2242", "#163561"],
+      "accentGrad", ["#0284C7", "#0EA5E9"],
+      "popupGrad", ["#E80C172C", "#E816294B"],
+      "popupBg", "#E80F1D36",
+      "banner", "assets/art/banner_night.jpg"
+    ])
+  if themeId == "andalus":
+    return mkMap([
+      "id", "andalus",
+      "name", "الزمردي الأندلسي",
+      "isDark", false,
+      "bg", "#EEF7F3",
+      "surface", "#FFFFFF",
+      "surfaceAlt", "#E2F2EB",
+      "pageBg", "#F7FCF9",
+      "text", "#0C2D22",
+      "sub", "#3F695B",
+      "accent", "#0F766E",
+      "accentSoft", "#D7F0E7",
+      "gold", "#B48324",
+      "goldSoft", "#FBF3DF",
+      "border", "#BFE0D2",
+      "ok", "#059669",
+      "warn", "#D97706",
+      "danger", "#E11D48",
+      "heroGrad", ["#064E3B", "#0F766E"],
+      "accentGrad", ["#0D9488", "#0F766E"],
+      "popupGrad", ["#EC063226", "#EC0B4B3B"],
+      "popupBg", "#EC07382B",
+      "banner", "assets/art/banner_classic.jpg"
+    ])
+  if themeId == "pure":
+    return mkMap([
+      "id", "pure",
+      "name", "الأبيض النقي",
+      "isDark", false,
+      "bg", "#F3F6FA",
+      "surface", "#FFFFFF",
+      "surfaceAlt", "#E7EEF6",
+      "pageBg", "#FFFFFF",
+      "text", "#0F172A",
+      "sub", "#475569",
+      "accent", "#0D9488",
+      "accentSoft", "#CCFBF1",
+      "gold", "#B47D18",
+      "goldSoft", "#FEF3C7",
+      "border", "#CBD5E1",
+      "ok", "#059669",
+      "warn", "#D97706",
+      "danger", "#E11D48",
+      "heroGrad", ["#0F3D36", "#115E59"],
+      "accentGrad", ["#0D9488", "#0F766E"],
+      "popupGrad", ["#EC0D2429", "#EC133840"],
+      "popupBg", "#EC102A2E",
+      "banner", "assets/art/banner_classic.jpg"
+    ])
+  return mkMap([
+    "id", "parchment",
+    "name", "ورق المصحف الكريمي",
+    "isDark", false,
+    "bg", "#F5EEDB",
+    "surface", "#FFFDF8",
+    "surfaceAlt", "#EFE4C8",
+    "pageBg", "#FCF7EA",
+    "text", "#1F1A12",
+    "sub", "#6E5D46",
+    "accent", "#0D6B4B",
+    "accentSoft", "#DCF0E7",
+    "gold", "#B07D1E",
+    "goldSoft", "#F7EBC9",
+    "border", "#DBC89E",
+    "ok", "#0D7A52",
+    "warn", "#C27803",
+    "danger", "#C81E3A",
+    "heroGrad", ["#0A3E2C", "#126347"],
+    "accentGrad", ["#0D6B4B", "#15805B"],
+    "popupGrad", ["#EE092C20", "#EE104231"],
+    "popupBg", "#EE0B3325",
+    "banner", "assets/art/banner_classic.jpg"
+  ])
+
+recitersList() -> List:
+  return [
+    mkMap(["id", 6, "name", "الشيخ محمود خليل الحصري", "short", "الحصري"]),
+    mkMap(["id", 9, "name", "الشيخ محمد صديق المنشاوي", "short", "المنشاوي"]),
+    mkMap(["id", 7, "name", "الشيخ مشاري راشد العفاسي", "short", "العفاسي"]),
+    mkMap(["id", 2, "name", "الشيخ عبد الباسط عبد الصمد", "short", "عبد الباسط"]),
+    mkMap(["id", 3, "name", "الشيخ عبد الرحمن السديس", "short", "السديس"]),
+    mkMap(["id", 10, "name", "الشيخ سعود الشريم", "short", "الشريم"])
+  ]
+
+normalizeReciterId(rid: int) -> int:
+  for r in recitersList():
+    rm = r as Map
+    if (rm["id"] as num).toInt() == rid:
+      return rid
+  return 6
+
+reciterNameById(rid: int) -> String:
+  nr = normalizeReciterId(rid)
+  for r in recitersList():
+    rm = r as Map
+    if (rm["id"] as num).toInt() == nr:
+      return "{rm['name']}"
+  return "الشيخ محمود خليل الحصري"
+
+reciterShortById(rid: int) -> String:
+  nr = normalizeReciterId(rid)
+  for r in recitersList():
+    rm = r as Map
+    if (rm["id"] as num).toInt() == nr:
+      return "{rm['short']}"
+  return "الحصري"
+
+tafsirsList() -> List:
+  return [
+    mkMap(["slug", "ar-tafsir-muyassar", "name", "التفسير الميسّر", "short", "الميسّر", "builtin", false]),
+    mkMap(["slug", "ar-tafseer-al-saddi", "name", "تفسير السعدي", "short", "السعدي", "builtin", false]),
+    mkMap(["slug", "ar-tafsir-ibn-kathir", "name", "تفسير ابن كثير", "short", "ابن كثير", "builtin", false]),
+    mkMap(["slug", "ar-tafsir-al-baghawi", "name", "تفسير البغوي", "short", "البغوي", "builtin", false]),
+    mkMap(["slug", "ar-tafseer-al-qurtubi", "name", "تفسير القرطبي", "short", "القرطبي", "builtin", false]),
+    mkMap(["slug", "ar-tafsir-al-wasit", "name", "التفسير الوسيط", "short", "الوسيط", "builtin", false])
+  ]
+
+normalizeTafsirSlug(rawSlug: String) -> String:
+  s = rawSlug.trim()
+  if s.isEmpty or s == "muyassar":
+    return "ar-tafsir-muyassar"
+  return s
+
+tafsirNameBySlug(slug: String) -> String:
+  ns = normalizeTafsirSlug(slug)
+  for t in tafsirsList():
+    tm = t as Map
+    if "{tm['slug']}" == ns:
+      return "{tm['name']}"
+  return "التفسير الميسّر"
+
+tafsirRelPath(slug: String, surahNum: int) -> String:
+  ns = normalizeTafsirSlug(slug)
+  return "tafsir/{ns}/s{pad3(surahNum)}.json"
+
+bmTagLabel(tag: String) -> String:
+  if tag == "hifz":
+    return "الحفظ"
+  if tag == "review":
+    return "المراجعة"
+  return "ختمة التلاوة"
+
+bmTagColor(tag: String) -> String:
+  if tag == "hifz":
+    return "#059669"
+  if tag == "review":
+    return "#0284C7"
+  return "#D97706"
+
+sleepModeLabel(mode: String) -> String:
+  if mode == "10":
+    return "١٠ د"
+  if mode == "20":
+    return "٢٠ د"
+  if mode == "30":
+    return "٣٠ د"
+  if mode == "60":
+    return "٦٠ د"
+  if mode == "surah":
+    return "نهاية السورة"
+  return "إيقاف"
+
+speedLabel(spd: double) -> String:
+  if spd < 0.85:
+    return "0.75x"
+  if spd > 1.38:
+    return "1.5x"
+  if spd > 1.12:
+    return "1.25x"
+  return "1x"
+
+recordPageRead(st: Map, pg: int) -> void:
+  today = rt.todayKey()
+  lastDay = "{st['lastReadDate']}"
+  var curToday = []
+  rawToday = st["todayPages"]
+  if lastDay == today and (rawToday is List):
+    for p in (rawToday as List):
+      curToday.add((p as num).toInt())
+  else if lastDay != today:
+    streak = (st["streakDays"] as num).toInt()
+    if lastDay.isEmpty:
+      st["streakDays"] = if streak > 0: streak else: 1
+    else:
+      st["streakDays"] = streak + 1
+    st["lastReadDate"] = today
+    st["todayPages"] = curToday
+  var already = false
+  for p in curToday:
+    if (p as num).toInt() == pg:
+      already = true
+      break
+  if not already:
+    curToday.add(pg)
+    st["todayPages"] = curToday
+    st["totalPagesRead"] = (st["totalPagesRead"] as num).toInt() + 1
+
+# =============================================================================
+# 4. PERSISTENCE, PAGE DOWNLOADER & RECITATION TIMING DATABASE
+# =============================================================================
+defaultState() -> Map:
+  return mkMap([
+    "hydrated", false,
+    "tab", 0,
+    "page", 1,
+    "chromeVisible", false,
+    "theme", "parchment",
+    "reciterId", 6,
+    "audioSpeed", 1.0,
+    "autoFlip", true,
+    "continuousPlay", true,
+    "wakeLock", false,
+    "khatmahReminder", false,
+    # Page download state
+    "pagesCount", 0,
+    "curPageReady", false,
+    "nextPageReady", false,
+    "prevPageReady", false,
+    "dlPromptDismissed", false,
+    "dlActive", false,
+    "dlStatus", "idle",
+    "dlPercent", 0,
+    "dlDownloadedMb", "0.0",
+    "dlTotalMb", "60.5",
+    "dlExtracted", 0,
+    "dlError", "",
+    # Selected ayah / multi-ayah range + floating popup + multi-tafsir + dialogs
+    "selSurah", 0,
+    "selAyah", 0,
+    "selEndAyah", 0,
+    "multiSelectMode", false,
+    "showTafsir", false,
+    "showHifzDialog", false,
+    "showNoteDialog", false,
+    "showBmDialog", false,
+    "showJumpDialog", false,
+    "noteDraft", "",
+    "jumpPageInput", "",
+    "activeTafsir", "ar-tafsir-muyassar",
+    "tafsirText", "",
+    "downloadedTafsirs", mkMap([]),
+    "tafsirDlActive", false,
+    "tafsirDlSlug", "",
+    "tafsirDlDone", 0,
+    "tafsirDlTotal", 114,
+    "tafsirDlPercent", 0,
+    # Live synchronized recitation + sleep timer
+    "reciting", false,
+    "recPaused", false,
+    "recPreparing", false,
+    "recOffline", false,
+    "recSeenPlaying", false,
+    "recSurah", 0,
+    "recAyah", 0,
+    "recUrl", "",
+    "recError", "",
+    "sleepMode", "off",
+    "sleepEndMs", 0,
+    # Hifz Memorization & Tasmia mode
+    "hifzActive", false,
+    "hifzSurah", 1,
+    "hifzFrom", 1,
+    "hifzTo", 7,
+    "hifzAyahReps", 3,
+    "hifzRangeReps", 3,
+    "hifzCurAyahDone", 0,
+    "hifzCurRangeDone", 0,
+    "tasmiaMode", false,
+    "tasmiaRevealed", [],
+    # Offline full-Surah & Juz audio downloader + storage info
+    "audioDlActive", false,
+    "audioDlSurah", 0,
+    "audioDlSurahs", [],
+    "audioDlLabel", "",
+    "audioDlReciter", 6,
+    "audioDlDone", 0,
+    "audioDlTotal", 0,
+    "audioDlPercent", 0,
+    "audioDlMb", "0.0",
+    "audioTotalMb", "0.0",
+    "audioFilesCount", 0,
+    "juzDlNum", 30,
+    "downloadedSurahs", mkMap([]),
+    # Index / Search / Khatmah / Notes / Bookmarks / Streak
+    "indexMode", "surah",
+    "bmFilter", "all",
+    "surahFilter", "",
+    "searchQuery", "",
+    "searchTotal", 0,
+    "searchHits", [],
+    "bookmarks", mkMap([]),
+    "notes", mkMap([]),
+    "khatmahDays", 30,
+    "khatmahCompletedDays", 0,
+    "memorizedSurahs", [],
+    "streakDays", 1,
+    "lastReadDate", "",
+    "todayPages", [],
+    "totalPagesRead", 0,
+    "toast", ""
+  ])
+
+persistPrefs(st: Map) -> void:
+  storage.set("mushaf_v3_prefs", mkMap([
+    "page", st["page"],
+    "theme", st["theme"],
+    "reciterId", st["reciterId"],
+    "audioSpeed", st["audioSpeed"],
+    "activeTafsir", st["activeTafsir"],
+    "autoFlip", st["autoFlip"],
+    "continuousPlay", st["continuousPlay"],
+    "wakeLock", st["wakeLock"],
+    "khatmahReminder", st["khatmahReminder"],
+    "dlPromptDismissed", st["dlPromptDismissed"],
+    "bookmarks", st["bookmarks"],
+    "notes", st["notes"],
+    "downloadedSurahs", st["downloadedSurahs"],
+    "downloadedTafsirs", st["downloadedTafsirs"],
+    "khatmahDays", st["khatmahDays"],
+    "khatmahCompletedDays", st["khatmahCompletedDays"],
+    "memorizedSurahs", st["memorizedSurahs"],
+    "streakDays", st["streakDays"],
+    "lastReadDate", st["lastReadDate"],
+    "todayPages", st["todayPages"],
+    "totalPagesRead", st["totalPagesRead"]
+  ]))
+
+refreshAudioStorageStats(st: Map) async -> Future<void>:
+  sz = await rt.workDirSize("audio")
+  if (sz is Map):
+    sm = sz as Map
+    b = ((sm["bytes"] as num? ?? 0).toDouble())
+    st["audioTotalMb"] = (b / (1024.0 * 1024.0)).toStringAsFixed(1)
+    st["audioFilesCount"] = ((sm["files"] as num? ?? 0).toInt())
+
+refreshNeighborFlags(st: Map, pg: int) async -> Future<void>:
+  if pg < 604:
+    cNext = await rt.workDirExists(pageRelPath(pg + 1))
+    st["nextPageReady"] = (cNext is Map) and (cNext as Map)["exists"] == true
+  else:
+    st["nextPageReady"] = false
+  if pg > 1:
+    cPrev = await rt.workDirExists(pageRelPath(pg - 1))
+    st["prevPageReady"] = (cPrev is Map) and (cPrev as Map)["exists"] == true
+  else:
+    st["prevPageReady"] = false
+
+ensurePageReady(st: Map, pg: int) async -> Future<bool>:
+  rel = pageRelPath(pg)
+  chk = await rt.workDirExists(rel)
+  if (chk is Map) and (chk as Map)["exists"] == true:
+    st["curPageReady"] = true
+    await refreshNeighborFlags(st, pg)
+    return true
+  st["curPageReady"] = false
+  url = "{MUSHAF_PAGE_BASE}{pad3(pg)}.png"
+  res = await rt.downloadFile(url, rel)
+  if (res is Map) and (res as Map)["ok"] == true:
+    st["curPageReady"] = true
+    cntRes = await rt.workDirCount("pages", ".png")
+    if (cntRes is Map):
+      st["pagesCount"] = ((cntRes as Map)["count"] as num? ?? 0).toInt()
+    await refreshNeighborFlags(st, pg)
+    return true
+  await refreshNeighborFlags(st, pg)
+  return false
+
+hydrateState(raw: Map) async -> Future<Map>:
+  st = defaultState()
+  for e in raw.entries:
+    st[e.key] = e.value
+  if st["hydrated"] == true:
+    return st
+  saved = storage.get("mushaf_v3_prefs")
+  if (saved is Map):
+    sm = saved as Map
+    for k in [
+      "page", "theme", "reciterId", "audioSpeed", "activeTafsir", "autoFlip", "continuousPlay",
+      "wakeLock", "khatmahReminder", "dlPromptDismissed", "bookmarks", "notes",
+      "downloadedSurahs", "downloadedTafsirs", "khatmahDays", "khatmahCompletedDays",
+      "memorizedSurahs", "streakDays", "lastReadDate", "todayPages", "totalPagesRead"
+    ]:
+      if sm.containsKey(k) and sm[k] != null:
+        st[k] = sm[k]
+  st["activeTafsir"] = normalizeTafsirSlug("{st['activeTafsir']}")
+  st["hydrated"] = true
+  await refreshAudioStorageStats(st)
+
+  cntRes = await rt.workDirCount("pages", ".png")
+  if (cntRes is Map):
+    st["pagesCount"] = ((cntRes as Map)["count"] as num? ?? 0).toInt()
+  pg = (st["page"] as num).toInt()
+  chk = await rt.workDirExists(pageRelPath(pg))
+  st["curPageReady"] = (chk is Map) and (chk as Map)["exists"] == true
+
+  prog = await rt.downloadProgress("mushaf_pages")
+  if (prog is Map):
+    pm = prog as Map
+    pst = "{pm['status'] ?? 'idle'}"
+    if pst == "starting" or pst == "downloading" or pst == "extracting":
+      st["dlActive"] = true
+      st["dlStatus"] = pst
+      st["dlPercent"] = ((pm["percent"] as num? ?? 0).toInt())
+      dlB = ((pm["downloadedBytes"] as num? ?? 0).toDouble())
+      totB = ((pm["totalBytes"] as num? ?? 63441877).toDouble())
+      st["dlDownloadedMb"] = (dlB / (1024.0 * 1024.0)).toStringAsFixed(1)
+      if totB > 0.0:
+        st["dlTotalMb"] = (totB / (1024.0 * 1024.0)).toStringAsFixed(1)
+      st["dlExtracted"] = ((pm["extractedCount"] as num? ?? 0).toInt())
+
+  tfProg = await rt.downloadProgress("tafsir_dl")
+  if (tfProg is Map):
+    tpm = tfProg as Map
+    tpst = "{tpm['status'] ?? 'idle'}"
+    if tpst == "starting" or tpst == "downloading" or tpst == "extracting":
+      st["tafsirDlActive"] = true
+      st["tafsirDlDone"] = ((tpm["extractedCount"] as num? ?? 0).toInt())
+      st["tafsirDlTotal"] = ((tpm["totalEntries"] as num? ?? 114).toInt())
+      st["tafsirDlPercent"] = ((tpm["percent"] as num? ?? 0).toInt())
+
+  if st["curPageReady"] != true and (st["dlPromptDismissed"] == true or (st["pagesCount"] as num).toInt() > 0):
+    await ensurePageReady(st, pg)
+  else:
+    await refreshNeighborFlags(st, pg)
+
+  return st
+
+normalizeAyahAudioUrl(rawUrl: String) -> String:
+  u = rawUrl.trim()
+  if u.isEmpty:
+    return ""
+  if u.startsWith("//"):
+    return "https:{u}"
+  if u.startsWith("http://") or u.startsWith("https://"):
+    return u
+  return "https://verses.quran.com/{u}"
+
+fetchChapterAyahUrls(reciterId: int, surahNum: int) async -> Future<Map?>:
+  rid = normalizeReciterId(reciterId)
+  cacheKey = "{rid}_{surahNum}"
+  if _ayahAudioCache.containsKey(cacheKey):
+    return _ayahAudioCache[cacheKey] as Map
+  stored = storage.get("aya_v2_{cacheKey}")
+  if (stored is Map):
+    sm = stored as Map
+    if sm.containsKey("1"):
+      _ayahAudioCache[cacheKey] = sm
+      return sm
+
+  url = "{QURAN_AYAH_AUDIO_API}/{rid}/by_chapter/{surahNum}?per_page=300"
+  resp = await rt.httpGetText(url)
+  if not (resp is Map):
+    return null
+  rm = resp as Map
+  if rm["ok"] != true:
+    return null
+  body = "{rm['body'] ?? ''}"
+  if body.isEmpty:
+    return null
+  parsed = qjson.parseJson(body)
+  if not parsed.isOk:
+    return null
+  root = parsed.unwrap()
+  if not (root is Map):
+    return null
+  rawFiles = (root as Map)["audio_files"]
+  if not (rawFiles is List):
+    return null
+  urlsMap = mkMap([])
+  for item in (rawFiles as List):
+    if (item is Map):
+      im = item as Map
+      vk = "{im['verse_key'] ?? ''}"
+      parts = vk.split(":")
+      if parts.length == 2:
+        aNum = int.tryParse(parts[1]) ?? 0
+        fullUrl = normalizeAyahAudioUrl("{im['url'] ?? ''}")
+        if aNum > 0 and fullUrl.isNotEmpty:
+          urlsMap["{aNum}"] = fullUrl
+  if not urlsMap.containsKey("1"):
+    return null
+  _ayahAudioCache[cacheKey] = urlsMap
+  storage.set("aya_v2_{cacheKey}", urlsMap)
+  return urlsMap
+
+startRecitationAt(st: Map, surahNum: int, ayahNum: int, allowPageFlip: bool = true) async -> Future<bool>:
+  rid = normalizeReciterId((st["reciterId"] as num).toInt())
+  st["reciterId"] = rid
+  st["recError"] = ""
+  localRel = surahAudioRelPath(rid, surahNum, ayahNum)
+  localChk = await rt.workDirExists(localRel)
+  isLocal = (localChk is Map) and (localChk as Map)["exists"] == true
+  var audioSource = ""
+  if isLocal:
+    audioSource = localRel
+  else:
+    urls = await fetchChapterAyahUrls(rid, surahNum)
+    if urls == null:
+      st["reciting"] = false
+      st["recPaused"] = false
+      st["recPreparing"] = false
+      st["recOffline"] = false
+      st["recSeenPlaying"] = false
+      st["recError"] = "تعذّر جلب التلاوة"
+      st["toast"] = "تعذّر جلب التلاوة — تحقق من الإنترنت"
+      return false
+    audioSource = "{urls['{ayahNum}'] ?? ''}".trim()
+    if audioSource.isEmpty:
+      st["reciting"] = false
+      st["recPaused"] = false
+      st["recPreparing"] = false
+      st["recOffline"] = false
+      st["recSeenPlaying"] = false
+      st["recError"] = "تعذّر العثور على تلاوة الآية"
+      return false
+  sm = getSurahMeta(surahNum)
+  sName = "{sm['name']}"
+  rName = reciterNameById(rid)
+  notifTitle = "{sName} · الآية {toArabicDigits(ayahNum)}"
+  spd = (st["audioSpeed"] as num? ?? 1.0).toDouble()
+  if spd != 1.0:
+    await rt.setAudioSpeed(spd)
+  res = await rt.playSoundFile(audioSource, notifTitle, rName, "إيقاف التلاوة", 0)
+  if (res is Map) and (res as Map)["ok"] == true:
+    st["reciting"] = true
+    st["recPaused"] = false
+    st["recPreparing"] = not isLocal
+    st["recOffline"] = isLocal
+    st["recSeenPlaying"] = false
+    st["recSurah"] = surahNum
+    st["recAyah"] = ayahNum
+    st["recUrl"] = audioSource
+    st["selSurah"] = 0
+    st["selAyah"] = 0
+    st["selEndAyah"] = 0
+    st["multiSelectMode"] = false
+    st["showTafsir"] = false
+    await syncInAppRecitationToWidget(surahNum, ayahNum, rid, spd, audioSource)
+    if allowPageFlip:
+      targetPg = pageForAyah(surahNum, ayahNum)
+      if (st["page"] as num).toInt() != targetPg:
+        st["page"] = targetPg
+        persistPrefs(st)
+        await ensurePageReady(st, targetPg)
+    return true
+  st["reciting"] = false
+  st["recPaused"] = false
+  st["recPreparing"] = false
+  st["recOffline"] = false
+  st["recSeenPlaying"] = false
+  st["recError"] = "تعذّر تشغيل الصوت"
+  return false
+
+getAyahDetail(pg: int, sNum: int, aNum: int) -> Map?:
+  list = getPageAyahs(pg)
+  for item in list:
+    m = item as Map
+    if (m["s"] as num).toInt() == sNum and (m["a"] as num).toInt() == aNum:
+      return m
+  return null
+
+getAyahRangeText(sNum: int, fromA: int, toA: int) -> String:
+  endA = if toA >= fromA: toA else: fromA
+  var parts = []
+  var cur = fromA
+  while cur <= endA:
+    pg = pageForAyah(sNum, cur)
+    d = getAyahDetail(pg, sNum, cur)
+    if d != null:
+      t = cleanAyahForCairo("{d['t']}")
+      if t.isNotEmpty:
+        if endA > fromA:
+          parts.add("{t} ({toArabicDigits(cur)})")
+        else:
+          parts.add(t)
+    cur += 1
+  return parts.join(" ")
+
+loadTafsirText(slug: String, pg: int, sNum: int, aNum: int) async -> Future<String>:
+  ns = normalizeTafsirSlug(slug)
+  ckey = "{ns}_{sNum}_{aNum}"
+  if _tafsirCache.containsKey(ckey):
+    return "{_tafsirCache[ckey]}"
+  # 1. Fast native Dart query against locally downloaded full-Surah file (zero multi-MB string allocation!)
+  rel = tafsirRelPath(ns, sNum)
+  qRes = await rt.workDirQueryJson(rel, "ayahs", "ayah", "{aNum}")
+  if (qRes is Map) and (qRes as Map)["found"] == true:
+    item = (qRes as Map)["item"]
+    if (item is Map):
+      t = "{(item as Map)['text'] ?? ''}".trim()
+      if t.isNotEmpty:
+        _tafsirCache[ckey] = t
+        return t
+  # 2. Fast ~2 KB per-ayah online fetch from jsDelivr CDN (zero bundled Tafsir!)
+  ayahUrl = "{TAFSIR_CDN_BASE}/{ns}/{sNum}/{aNum}.json"
+  resp = await rt.httpGetText(ayahUrl)
+  if (resp is Map) and (resp as Map)["ok"] == true:
+    body = "{(resp as Map)['body'] ?? ''}".trim()
+    if body.isNotEmpty:
+      parsed = qjson.parseJson(body)
+      if parsed.isOk:
+        root = parsed.unwrap()
+        if (root is Map):
+          t = "{(root as Map)['text'] ?? ''}".trim()
+          if t.isNotEmpty:
+            _tafsirCache[ckey] = t
+            return t
+  return "تعذّر تحميل هذا التفسير للآية — تحقق من الاتصال بالإنترنت أو حمّل التفسير من الإعدادات."
+
+firstAyahOnPage(pg: int) -> Map:
+  list = getPageAyahs(pg)
+  if list.isNotEmpty:
+    m = list[0] as Map
+    return mkMap(["s", (m["s"] as num).toInt(), "a", (m["a"] as num).toInt()])
+  return mkMap(["s", 1, "a", 1])
+
+pageHeaderInfo(pg: int) -> Map:
+  pgAyahs = getPageAyahs(pg)
+  if pgAyahs.isNotEmpty:
+    first = pgAyahs[0] as Map
+    juz = (first["j"] as num).toInt()
+    sm = getSurahMeta((first["s"] as num).toInt())
+    return mkMap(["surah", "{sm['name']}", "juz", juz])
+  return mkMap(["surah", "سورة الفاتحة", "juz", 1])
+
+# =============================================================================
+# 5. MODERN ROYAL UI PRIMITIVES & FULLSCREEN IMMERSIVE BOOK READER (TAB 0)
+# =============================================================================
+pillBtn(txt: String, action: String, bg: String, fg: String, iconName: String = "", borderCol: String = "", pay: Map? = null) -> Map:
+  var rowKids = []
+  if iconName.isNotEmpty:
+    rowKids.add(ui.icon(iconName, size: 16, color: fg))
+  if txt.isNotEmpty:
+    rowKids.add(ui.text(txt, size: 13, weight: "bold", color: fg))
+  return ui.box(
+    bg: bg,
+    borderColor: if borderCol.isNotEmpty: borderCol else: bg,
+    borderWidth: if borderCol.isNotEmpty: 1 else: 0,
+    radius: 13,
+    px: 13,
+    py: 10,
+    clip: true,
+    onTap: action,
+    payload: pay,
+    child: ui.row(gap: 6, align: "center", children: rowKids)
+  )
+
+fullPillBtn(txt: String, action: String, bg: String, fg: String, iconName: String = "", borderCol: String = "", pay: Map? = null) -> Map:
+  var rowKids = []
+  if iconName.isNotEmpty:
+    rowKids.add(ui.icon(iconName, size: 17, color: fg))
+  if txt.isNotEmpty:
+    rowKids.add(ui.flexible(child: ui.text(txt, size: 13, weight: "bold", color: fg, align: "center")))
+  return ui.box(
+    bg: bg,
+    borderColor: if borderCol.isNotEmpty: borderCol else: bg,
+    borderWidth: if borderCol.isNotEmpty: 1 else: 0,
+    radius: 13,
+    px: 14,
+    py: 11,
+    clip: true,
+    onTap: action,
+    payload: pay,
+    child: ui.row(gap: 7, mainSize: "max", align: "center", children: rowKids)
+  )
+
+iconPill(iconName: String, action: String, bg: String, fg: String, pay: Map? = null) -> Map:
+  return ui.box(
+    bg: bg,
+    radius: 11,
+    px: 9,
+    py: 8,
+    onTap: action,
+    payload: pay,
+    child: ui.icon(iconName, size: 18, color: fg)
+  )
+
+sectionHeroBanner(title: String, subtitle: String, iconName: String, badgeTxt: String, pal: Map) -> Map:
+  return ui.box(
+    gradient: pal["heroGrad"],
+    radius: 18,
+    px: 16,
+    py: 14,
+    shadow: true,
+    clip: true,
+    child: ui.row(mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.row(gap: 11, children: [
+          ui.box(
+            bg: "#26FFFFFF",
+            radius: 12,
+            padding: 9,
+            child: ui.icon(iconName, size: 22, color: "#FDE68A")
+          ),
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text(title, size: 17, weight: "bold", color: "#FFFFFF"),
+              ui.text(subtitle, size: 11, color: "#D1FAE5")
+            ])
+          )
+        ])
+      ),
+      if badgeTxt.isNotEmpty:
+        ui.box(
+          bg: "#26FDE68A",
+          borderColor: "#55FDE68A",
+          borderWidth: 1,
+          radius: 10,
+          px: 9,
+          py: 5,
+          child: ui.text(badgeTxt, size: 11, weight: "bold", color: "#FDE68A")
+        )
+    ])
+  )
+
+popupActionChip(txt: String, iconName: String, action: String, fg: String, bg: String, delayMs: int = 0, pay: Map? = null, useGrad: List? = null) -> Map:
+  return ui.expanded(
+    child: ui.box(
+      bg: if useGrad == null: bg else: null,
+      gradient: useGrad,
+      borderColor: "#22FFFFFF",
+      borderWidth: 1,
+      radius: 13,
+      px: 6,
+      py: 8,
+      animate: "pop",
+      delayMs: delayMs,
+      animateMs: 220,
+      onTap: action,
+      payload: pay,
+      child: ui.column(gap: 3, crossAlign: "center", children: [
+        ui.icon(iconName, size: 18, color: fg),
+        ui.text(txt, size: 11, weight: "bold", color: fg, align: "center")
+      ])
+    )
+  )
+
+buildDownloadWelcomeCard(st: Map, pal: Map) -> Map:
+  pagesCount = (st["pagesCount"] as num).toInt()
+  pagesDone = pagesCount >= 604
+  dlActive = st["dlActive"] == true
+  dlPct = (st["dlPercent"] as num).toInt()
+  dlStatus = "{st['dlStatus']}"
+  dlMb = "{st['dlDownloadedMb']}"
+  dlTot = "{st['dlTotalMb']}"
+  dlExt = (st["dlExtracted"] as num).toInt()
+  dlErr = "{st['dlError']}"
+
+  dlTafsirs = st["downloadedTafsirs"] as Map
+  tafsirDone = dlTafsirs.containsKey("ar-tafsir-muyassar")
+  tfActive = st["tafsirDlActive"] == true
+  tfPct = (st["tafsirDlPercent"] as num).toInt()
+  tfDone = (st["tafsirDlDone"] as num).toInt()
+  tfTot = (st["tafsirDlTotal"] as num).toInt()
+  anyActive = dlActive or tfActive
+
+  var pagesSub = "٦٠٤ صفحة من مصحف المدينة المنورة · ٦٠.٥ م.ب"
+  if pagesDone:
+    pagesSub = "جميع الصفحات جاهزة للاستخدام بدون إنترنت"
+  else if dlActive:
+    if dlStatus == "extracting":
+      pagesSub = "فك الضغط وتجهيز الصفحات ({toArabicDigits(dlExt)} / ٦٠٤)"
+    else if dlPct > 0:
+      pagesSub = "جارٍ التحميل: {dlMb} / {dlTot} م.ب ({toArabicDigits(dlPct)}٪)"
+    else:
+      pagesSub = "جارٍ الاتصال بخادم صفحات المصحف..."
+  else if dlErr.isNotEmpty:
+    pagesSub = "خطأ في التحميل: {dlErr}"
+
+  var tafsirSub = "١١٤ سورة للاستخدام بدون إنترنت (أو ٦ تفاسير من الإعدادات)"
+  if tafsirDone:
+    tafsirSub = "التفسير الميسّر جاهز بدون إنترنت"
+  else if tfActive:
+    tafsirSub = "جارٍ تحميل {tafsirNameBySlug('{st['tafsirDlSlug']}')}: {toArabicDigits(tfDone)} / {toArabicDigits(tfTot)} سورة ({toArabicDigits(tfPct)}٪)"
+
+  var pagesRowKids = [
+    ui.row(mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.row(gap: 7, children: [
+          ui.icon(if pagesDone: "check_circle" else: "menu_book", size: 17, color: if pagesDone: "{pal['ok']}" else: "{pal['gold']}"),
+          ui.flexible(child: ui.text("صفحات المصحف الشريف", size: 13, weight: "bold", color: "{pal['text']}"))
+        ])
+      ),
+      ui.badge(
+        if pagesDone: "جاهز ✓" else: "{toArabicDigits(pagesCount)} / ٦٠٤",
+        bg: if pagesDone: "{pal['accentSoft']}" else: "{pal['goldSoft']}",
+        color: if pagesDone: "{pal['ok']}" else: "{pal['gold']}"
+      )
+    ]),
+    ui.text(pagesSub, size: 11, color: "{pal['sub']}", align: "right")
+  ]
+  if dlActive:
+    pagesRowKids.add(
+      ui.progress(
+        value: if dlPct > 0: dlPct / 100.0 else: null,
+        color: "{pal['accent']}",
+        bg: "{pal['surface']}",
+        height: 5.5
+      )
+    )
+
+  var tafsirRowKids = [
+    ui.row(mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.row(gap: 7, children: [
+          ui.icon(if tafsirDone: "check_circle" else: "auto_stories", size: 17, color: if tafsirDone: "{pal['ok']}" else: "{pal['accent']}"),
+          ui.flexible(child: ui.text("التفسير الميسّر", size: 13, weight: "bold", color: "{pal['text']}"))
+        ])
+      ),
+      ui.badge(
+        if tafsirDone: "محمّل ✓" else: (if tfActive: "{toArabicDigits(tfPct)}٪" else: "١١٤ سورة"),
+        bg: if tafsirDone: "{pal['accentSoft']}" else: "{pal['goldSoft']}",
+        color: if tafsirDone: "{pal['ok']}" else: "{pal['gold']}"
+      )
+    ]),
+    ui.text(tafsirSub, size: 11, color: "{pal['sub']}", align: "right")
+  ]
+  if tfActive:
+    tafsirRowKids.add(
+      ui.progress(
+        value: if tfPct > 0: tfPct / 100.0 else: null,
+        color: "{pal['gold']}",
+        bg: "{pal['surface']}",
+        height: 5.5
+      )
+    )
+
+  var bodyItems = [
+    ui.row(mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.row(gap: 8, children: [
+          ui.icon("download", size: 20, color: "{pal['gold']}"),
+          ui.flexible(child: ui.text("تجهيز المصحف لأول مرة", size: 15, weight: "bold", color: "{pal['text']}"))
+        ])
+      ),
+      ui.box(
+        px: 6,
+        py: 4,
+        onTap: "dismiss_dl_prompt",
+        child: ui.icon("close", size: 18, color: "{pal['sub']}")
+      )
+    ]),
+    ui.box(
+      bg: "{pal['surfaceAlt']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1,
+      radius: 12,
+      padding: 10,
+      child: ui.column(gap: 5, crossAlign: "stretch", children: pagesRowKids)
+    ),
+    ui.box(
+      bg: "{pal['surfaceAlt']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1,
+      radius: 12,
+      padding: 10,
+      child: ui.column(gap: 5, crossAlign: "stretch", children: tafsirRowKids)
+    )
+  ]
+
+  if anyActive:
+    bodyItems.add(
+      fullPillBtn("متابعة القراءة أثناء التحميل", "dismiss_dl_prompt", "{pal['surfaceAlt']}", "{pal['text']}", "menu_book", "{pal['border']}")
+    )
+  else:
+    if not pagesDone and not tafsirDone:
+      bodyItems.add(
+        fullPillBtn("تحميل المصحف والتفسير معاً", "start_initial_setup_all", "{pal['accent']}", "#FFFFFF", "download")
+      )
+      bodyItems.add(
+        ui.row(gap: 6, mainSize: "max", children: [
+          ui.expanded(
+            child: fullPillBtn("الصفحات فقط", "start_full_download", "{pal['surfaceAlt']}", "{pal['text']}", "", "{pal['border']}")
+          ),
+          ui.expanded(
+            child: fullPillBtn("التفسير فقط", "download_tafsir", "{pal['surfaceAlt']}", "{pal['accent']}", "", "{pal['border']}", mkMap(["slug", "ar-tafsir-muyassar"]))
+          ),
+          pillBtn("لاحقاً", "dismiss_dl_prompt", "{pal['surfaceAlt']}", "{pal['sub']}", "", "{pal['border']}")
+        ])
+      )
+    else if not pagesDone:
+      bodyItems.add(
+        ui.row(gap: 8, mainSize: "max", children: [
+          ui.expanded(
+            child: fullPillBtn("تحميل صفحات المصحف", "start_full_download", "{pal['accent']}", "#FFFFFF", "download")
+          ),
+          pillBtn("تصفح فوري", "dismiss_dl_prompt", "{pal['surfaceAlt']}", "{pal['text']}", "", "{pal['border']}")
+        ])
+      )
+    else:
+      bodyItems.add(
+        ui.row(gap: 8, mainSize: "max", children: [
+          ui.expanded(
+            child: fullPillBtn("تحميل التفسير الميسّر", "download_tafsir", "{pal['accent']}", "#FFFFFF", "download", "", mkMap(["slug", "ar-tafsir-muyassar"]))
+          ),
+          pillBtn("تصفح فوري", "dismiss_dl_prompt", "{pal['surfaceAlt']}", "{pal['text']}", "", "{pal['border']}")
+        ])
+      )
+
+  return ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['gold']}",
+    borderWidth: 1.5,
+    radius: 18,
+    padding: 13,
+    shadow: true,
+    animate: "slideDown",
+    child: ui.column(gap: 9, crossAlign: "stretch", children: bodyItems)
+  )
+
+buildMiniDownloadBar(st: Map, pal: Map) -> Map:
+  dlPct = (st["dlPercent"] as num).toInt()
+  dlStatus = "{st['dlStatus']}"
+  dlExt = (st["dlExtracted"] as num).toInt()
+  var dlLabel = "جارٍ بدء تحميل المصحف..."
+  if dlStatus == "extracting":
+    dlLabel = "تجهيز الصفحات: {toArabicDigits(dlExt)} / ٦٠٤"
+  else if dlPct > 0:
+    dlLabel = "تحميل المصحف: {st['dlDownloadedMb']} / {st['dlTotalMb']} م.ب"
+  return ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['gold']}",
+    borderWidth: 1.2,
+    radius: 14,
+    px: 12,
+    py: 8,
+    shadow: true,
+    animate: "slideDown",
+    child: ui.column(gap: 5, children: [
+      ui.row(mainSize: "max", align: "between", children: [
+        ui.expanded(
+          child: ui.row(gap: 6, children: [
+            ui.icon("download", size: 15, color: "{pal['gold']}"),
+            ui.flexible(child: ui.text(dlLabel, size: 12, weight: "bold", color: "{pal['text']}"))
+          ])
+        ),
+        ui.text(if dlPct > 0: "{toArabicDigits(dlPct)}٪" else: "...", size: 12, weight: "bold", color: "{pal['gold']}")
+      ]),
+      ui.progress(
+        value: if dlPct > 0: dlPct / 100.0 else: null,
+        color: "{pal['gold']}",
+        bg: "{pal['surfaceAlt']}",
+        height: 4.5
+      )
+    ])
+  )
+
+buildMiniTafsirDownloadBar(st: Map, pal: Map) -> Map:
+  tfPct = (st["tafsirDlPercent"] as num).toInt()
+  tfDone = (st["tafsirDlDone"] as num).toInt()
+  tfTot = (st["tafsirDlTotal"] as num).toInt()
+  tName = tafsirNameBySlug("{st['tafsirDlSlug']}")
+  lbl = "تحميل {tName} ({toArabicDigits(tfDone)}/{toArabicDigits(tfTot)})"
+  return ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['accent']}",
+    borderWidth: 1.2,
+    radius: 14,
+    px: 12,
+    py: 8,
+    shadow: true,
+    animate: "slideDown",
+    child: ui.column(gap: 5, children: [
+      ui.row(mainSize: "max", align: "between", children: [
+        ui.expanded(
+          child: ui.row(gap: 6, children: [
+            ui.icon("auto_stories", size: 15, color: "{pal['accent']}"),
+            ui.flexible(child: ui.text(lbl, size: 12, weight: "bold", color: "{pal['text']}"))
+          ])
+        ),
+        ui.text(if tfPct > 0: "{toArabicDigits(tfPct)}٪" else: "...", size: 12, weight: "bold", color: "{pal['accent']}")
+      ]),
+      ui.progress(
+        value: if tfPct > 0: tfPct / 100.0 else: null,
+        color: "{pal['accent']}",
+        bg: "{pal['surfaceAlt']}",
+        height: 4.5
+      )
+    ])
+  )
+
+buildAudioDownloadChip(st: Map, pal: Map) -> Map:
+  sNum = (st["audioDlSurah"] as num).toInt()
+  customLbl = "{st['audioDlLabel']}".trim()
+  done = (st["audioDlDone"] as num).toInt()
+  tot = (st["audioDlTotal"] as num).toInt()
+  pct = (st["audioDlPercent"] as num).toInt()
+  sm = getSurahMeta(if sNum > 0: sNum else: 1)
+  nameLbl = if customLbl.isNotEmpty: customLbl else: "{sm['name']}"
+  lbl = if tot > 0: "تحميل {nameLbl} ({toArabicDigits(done)}/{toArabicDigits(tot)})" else: "تجهيز تحميل {nameLbl}..."
+  return ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['accent']}",
+    borderWidth: 1.2,
+    radius: 14,
+    px: 12,
+    py: 7,
+    shadow: true,
+    child: ui.column(gap: 5, children: [
+      ui.row(mainSize: "max", align: "between", children: [
+        ui.expanded(
+          child: ui.row(gap: 6, children: [
+            ui.icon("download", size: 15, color: "{pal['accent']}"),
+            ui.flexible(child: ui.text(lbl, size: 11, weight: "bold", color: "{pal['text']}"))
+          ])
+        ),
+        ui.row(gap: 6, children: [
+          ui.text(if pct > 0: "{toArabicDigits(pct)}٪" else: "...", size: 11, weight: "bold", color: "{pal['accent']}"),
+          ui.box(px: 4, py: 2, onTap: "cancel_surah_audio_dl", child: ui.icon("close", size: 15, color: "{pal['sub']}"))
+        ])
+      ]),
+      ui.progress(
+        value: if pct > 0: pct / 100.0 else: null,
+        color: "{pal['accent']}",
+        bg: "{pal['surfaceAlt']}",
+        height: 4
+      )
+    ])
+  )
+
+buildRecitationPill(st: Map, pal: Map) -> Map:
+  recS = (st["recSurah"] as num).toInt()
+  recA = (st["recAyah"] as num).toInt()
+  rid = normalizeReciterId((st["reciterId"] as num).toInt())
+  paused = st["recPaused"] == true
+  preparing = st["recPreparing"] == true
+  isOffline = st["recOffline"] == true
+  spd = (st["audioSpeed"] as num? ?? 1.0).toDouble()
+  sleepMode = "{st['sleepMode']}"
+  sleepEnd = (st["sleepEndMs"] as num? ?? 0).toInt()
+  hifzOn = st["hifzActive"] == true
+  sm = getSurahMeta(recS)
+  rShort = reciterShortById(rid)
+  dlMap = st["downloadedSurahs"] as Map
+  surahSaved = dlMap.containsKey("{rid}_{recS}")
+
+  var subParts = [rShort]
+  if isOffline:
+    subParts.add("محمّلة")
+  if hifzOn:
+    hRep = (st["hifzAyahReps"] as num).toInt()
+    hDone = (st["hifzCurAyahDone"] as num).toInt() + 1
+    if hRep > 0:
+      subParts.add("تكرار {toArabicDigits(hDone)}/{toArabicDigits(hRep)}")
+    else:
+      subParts.add("تكرار ∞")
+  if sleepMode != "off":
+    if sleepMode == "surah":
+      subParts.add("نوم: نهاية السورة")
+    else if sleepEnd > 0:
+      remMin = ((sleepEnd - rt.nowMs()) ~/ 60000) + 1
+      if remMin < 1:
+        remMin = 1
+      subParts.add("نوم: {toArabicDigits(remMin)} د")
+  subLine = subParts.join(" · ")
+  statusTxt = if preparing: "جارٍ تجهيز الصوت..." else if paused: "متوقف مؤقتاً · {sm['name']}" else: "{sm['name']} · الآية {toArabicDigits(recA)}"
+
+  var pillKids = [
+    # Row 1: Spacious Ayah/Reciter info + Download & Stop
+    ui.row(mainSize: "max", align: "between", children: [
+      ui.expanded(
+        child: ui.row(gap: 9, children: [
+          ui.box(
+            bg: "{pal['goldSoft']}",
+            radius: 10,
+            padding: 7,
+            child: ui.icon("headphones", size: 17, color: "{pal['gold']}")
+          ),
+          ui.expanded(
+            child: ui.column(gap: 1, crossAlign: "start", children: [
+              ui.text(statusTxt, size: 13, weight: "bold", color: "{pal['text']}"),
+              ui.text(subLine, size: 11, color: "{pal['sub']}")
+            ])
+          )
+        ])
+      ),
+      ui.row(gap: 6, children: [
+        iconPill(
+          if surahSaved: "check_circle" else: "download",
+          "download_surah_audio",
+          if surahSaved: "{pal['accentSoft']}" else: "{pal['surfaceAlt']}",
+          if surahSaved: "{pal['ok']}" else: "{pal['accent']}",
+          mkMap(["s", recS])
+        ),
+        iconPill("stop", "rec_stop", "{pal['surfaceAlt']}", "{pal['danger']}")
+      ])
+    ]),
+    # Row 2: Clean centered transport + Speed + Sleep + Hifz (ZERO crowding or clipping!)
+    ui.row(mainSize: "max", align: "between", children: [
+      ui.row(gap: 6, children: [
+        ui.box(
+          bg: if spd != 1.0: "{pal['goldSoft']}" else: "{pal['surfaceAlt']}",
+          borderColor: if spd != 1.0: "{pal['gold']}" else: "{pal['border']}",
+          borderWidth: 1,
+          radius: 10,
+          px: 9,
+          py: 6,
+          onTap: "cycle_audio_speed",
+          child: ui.text(speedLabel(spd), size: 11, weight: "bold", color: if spd != 1.0: "{pal['gold']}" else: "{pal['text']}")
+        ),
+        iconPill(
+          "bedtime",
+          "cycle_sleep_timer",
+          if sleepMode != "off": "{pal['goldSoft']}" else: "{pal['surfaceAlt']}",
+          if sleepMode != "off": "{pal['gold']}" else: "{pal['sub']}"
+        )
+      ]),
+      ui.row(gap: 8, children: [
+        iconPill("chevron_right", "rec_prev_ayah", "{pal['surfaceAlt']}", "{pal['text']}"),
+        ui.box(
+          gradient: pal["accentGrad"],
+          circle: true,
+          padding: 10,
+          shadow: true,
+          onTap: "rec_toggle_pause",
+          child: ui.icon(if paused: "play" else: "pause", size: 20, color: "#FFFFFF")
+        ),
+        iconPill("chevron_left", "rec_next_ayah", "{pal['surfaceAlt']}", "{pal['text']}")
+      ]),
+      iconPill(
+        "repeat",
+        "open_hifz_dialog",
+        if hifzOn: "{pal['goldSoft']}" else: "{pal['surfaceAlt']}",
+        if hifzOn: "{pal['gold']}" else: "{pal['accent']}",
+        mkMap(["s", recS, "a", recA])
+      )
+    ])
+  ]
+
+  if preparing:
+    pillKids.add(
+      ui.progress(
+        value: null,
+        color: "{pal['gold']}",
+        bg: "{pal['surfaceAlt']}",
+        height: 3
+      )
+    )
+
+  return ui.box(
+    key: "recitation_dock",
+    bg: "{pal['surface']}",
+    borderColor: "{pal['gold']}",
+    borderWidth: 1.3,
+    radius: 20,
+    px: 12,
+    py: 10,
+    shadow: true,
+    animate: "slideUp",
+    animateMs: 240,
+    child: ui.column(gap: 8, children: pillKids)
+  )
+
+popupIconAction(iconName: String, tip: String, action: String, bg: String, delayMs: int = 0, pay: Map? = null, sz: int = 36) -> Map:
+  return ui.box(
+    bg: bg,
+    circle: true,
+    width: sz,
+    height: sz,
+    align: "center",
+    animate: "pop",
+    delayMs: delayMs,
+    animateMs: 190,
+    child: ui.iconButton(
+      icon: iconName,
+      tooltip: tip,
+      onTap: action,
+      payload: pay
+    )
+  )
+
+buildFloatingAyahPopup(st: Map, pal: Map) -> Map:
+  pg = (st["page"] as num).toInt()
+  sNum = (st["selSurah"] as num).toInt()
+  aNum = (st["selAyah"] as num).toInt()
+  rawEnd = (st["selEndAyah"] as num? ?? 0).toInt()
+  endA = if rawEnd >= aNum: rawEnd else: aNum
+  multiMode = st["multiSelectMode"] == true or endA > aNum
+  sm = getSurahMeta(sNum)
+
+  if multiMode:
+    rangeBadge = if endA > aNum:
+      "{toArabicDigits(aNum)}–{toArabicDigits(endA)}"
+    else:
+      "{toArabicDigits(aNum)}…"
+    var rangeKids = [
+      ui.box(
+        bg: "{pal['goldSoft']}",
+        borderColor: "{pal['gold']}",
+        borderWidth: 1,
+        radius: 13,
+        px: 6,
+        py: 4,
+        child: ui.text(rangeBadge, size: 10.5, weight: "bold", color: "{pal['gold']}", maxLines: 1)
+      ),
+      popupIconAction("repeat", "تكرار وحفظ المحدّد ({toArabicDigits(aNum)}–{toArabicDigits(endA)})", "open_hifz_dialog", "{pal['accentSoft']}", 15, mkMap(["s", sNum, "a", aNum, "to", endA]), 32),
+      popupIconAction("play", "تلاوة من بداية المقطع", "recite_from_ayah", "transparent", 40, mkMap(["s", sNum, "a", aNum]), 32),
+      popupIconAction("add", "إضافة الآية التالية", "extend_sel_ayah", "transparent", 65, mkMap(["delta", 1]), 32)
+    ]
+    if endA > aNum:
+      rangeKids.add(popupIconAction("remove", "إنقاص آخر آية", "extend_sel_ayah", "transparent", 80, mkMap(["delta", -1]), 32))
+    rangeKids.add(popupIconAction("copy", "نسخ الآيات المحدّدة", "copy_selected_ayahs", "transparent", 100, null, 32))
+    rangeKids.add(popupIconAction("share", "مشاركة الآيات المحدّدة", "share_ayah_poster", "transparent", 120, mkMap(["s", sNum, "a", aNum, "to", endA, "p", pg]), 32))
+    rangeKids.add(popupIconAction("close", "إلغاء التحديد", "clear_sel_ayah", "transparent", 140, null, 32))
+
+    return ui.box(
+      key: "ayah_multi_popup_{sNum}",
+      bg: "{pal['surface']}",
+      borderColor: "{pal['accent']}",
+      borderWidth: 1.4,
+      radius: 26,
+      px: 5,
+      py: 4,
+      shadow: true,
+      animate: "pop",
+      animateMs: 200,
+      child: ui.row(gap: 1, mainSize: "min", align: "center", children: rangeKids)
+    )
+
+  detail = getAyahDetail(pg, sNum, aNum)
+  aText = if detail != null: "{detail['t']}" else: ""
+  bmKey = "{sNum}:{aNum}"
+  bms = st["bookmarks"] as Map
+  isBm = bms.containsKey(bmKey)
+  notesMap = st["notes"] as Map
+  hasNote = notesMap.containsKey(bmKey)
+
+  return ui.box(
+    key: "ayah_popup_{sNum}_{aNum}",
+    bg: "{pal['surface']}",
+    borderColor: "{pal['gold']}",
+    borderWidth: 1.3,
+    radius: 28,
+    px: 7,
+    py: 4,
+    shadow: true,
+    animate: "pop",
+    animateMs: 200,
+    child: ui.row(gap: 2, mainSize: "min", align: "center", children: [
+      popupIconAction("play", "تلاوة من الآية", "recite_from_ayah", "{pal['accentSoft']}", 15, mkMap(["s", sNum, "a", aNum])),
+      popupIconAction("menu_book", "التفسير", "toggle_tafsir", "transparent", 35),
+      popupIconAction("star_rounded", if isBm: "تعديل العلامة" else: "حفظ علامة ملوّنة", "open_bm_dialog", if isBm: "{pal['goldSoft']}" else: "transparent", 55),
+      popupIconAction("edit_note", if hasNote: "تعديل التدبّر" else: "إضافة تدبّر", "open_note_dialog", if hasNote: "{pal['accentSoft']}" else: "transparent", 75),
+      popupIconAction("repeat", "التحفيظ والتكرار", "open_hifz_dialog", "transparent", 95, mkMap(["s", sNum, "a", aNum])),
+      popupIconAction("layers", "تحديد عدة آيات", "toggle_multi_select", "transparent", 115),
+      popupIconAction("share", "مشاركة بطاقة الآية", "share_ayah_poster", "transparent", 135, mkMap(["s", sNum, "a", aNum, "p", pg])),
+      popupIconAction("copy", "نسخ الآية", "copy_ayah", "transparent", 155, mkMap(["text", aText, "ref", "{sm['name']} · الآية {toArabicDigits(aNum)}"]))
+    ])
+  )
+
+buildBookLeaf(pg: int, isReady: bool, pal: Map, interactive: bool, highlights: List, popupOverlay: Map? = null) -> Map:
+  isDark = pal["isDark"] == true
+  info = pageHeaderInfo(pg)
+  surahName = "{info['surah']}"
+  juzNum = (info["juz"] as num).toInt()
+
+  var imgNode = ui.center(
+    child: ui.column(gap: 12, crossAlign: "center", children: [
+      ui.icon("menu_book", size: 42, color: "{pal['gold']}"),
+      ui.text("صفحة {toArabicDigits(pg)}", size: 16, weight: "bold", color: "{pal['text']}"),
+      if interactive:
+        pillBtn("تحميل هذه الصفحة الآن", "fetch_current_page", "{pal['accent']}", "#FFFFFF", "download")
+    ])
+  )
+
+  if isReady:
+    if interactive:
+      pageImg = ui.image(
+        file: pageRelPath(pg),
+        aspectRatio: 1024.0 / 1656.0,
+        fit: "contain",
+        invert: isDark,
+        highlights: highlights,
+        onTap: "page_tap",
+        onTapCoords: true,
+        payload: mkMap(["page", pg])
+      )
+      if popupOverlay != null:
+        imgNode = ui.center(
+          child: ui.stack(
+            fit: "loose",
+            children: [pageImg, popupOverlay]
+          )
+        )
+      else:
+        imgNode = ui.center(child: pageImg)
+    else:
+      imgNode = ui.center(
+        child: ui.image(
+          file: pageRelPath(pg),
+          aspectRatio: 1024.0 / 1656.0,
+          fit: "contain",
+          invert: isDark
+        )
+      )
+
+  return ui.box(
+    bg: "{pal['pageBg']}",
+    px: 6,
+    py: 4,
+    child: ui.box(
+      bg: "{pal['pageBg']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1,
+      radius: 12,
+      px: 4,
+      py: 4,
+      child: ui.column(gap: 0, children: [
+        # Clean printed-Mushaf header with ALWAYS-EASY 1-tap Menu & Settings icons!
+        ui.box(
+          px: 8,
+          py: 3,
+          child: ui.row(mainSize: "max", align: "between", gap: 6, children: [
+            ui.expanded(
+              child: ui.box(
+                px: 2,
+                py: 2,
+                onTap: if interactive: "open_jump_dialog" else: null,
+                child: ui.text("{surahName} · الجزء {toArabicDigits(juzNum)}", size: 11.5, weight: "bold", color: "{pal['text']}", maxLines: 1)
+              )
+            ),
+            if interactive:
+              ui.row(gap: 5, children: [
+                ui.box(
+                  bg: "{pal['surfaceAlt']}",
+                  borderColor: "{pal['border']}",
+                  borderWidth: 0.9,
+                  radius: 9,
+                  px: 8,
+                  py: 4,
+                  onTap: "toggle_chrome",
+                  child: ui.row(gap: 4, children: [
+                    ui.icon("menu", size: 15, color: "{pal['accent']}"),
+                    ui.text("القائمة", size: 10, weight: "bold", color: "{pal['accent']}")
+                  ])
+                ),
+                ui.box(
+                  bg: "{pal['surfaceAlt']}",
+                  borderColor: "{pal['border']}",
+                  borderWidth: 0.9,
+                  radius: 9,
+                  px: 7,
+                  py: 4,
+                  onTap: "set_tab",
+                  payload: mkMap(["index", 4]),
+                  child: ui.icon("tune", size: 15, color: "{pal['gold']}")
+                )
+              ])
+            else:
+              ui.text("الجزء {toArabicDigits(juzNum)}", size: 11, color: "{pal['sub']}")
+          ])
+        ),
+        # Full-bleed Madinah Mushaf calligraphic page
+        ui.expanded(child: imgNode),
+        # Clean bottom page pill (tapping also opens chrome!)
+        ui.box(
+          px: 10,
+          py: 3,
+          onTap: if interactive: "toggle_chrome" else: null,
+          child: ui.row(mainSize: "max", align: "center", children: [
+            ui.box(
+              bg: "{pal['goldSoft']}",
+              radius: 9,
+              px: 10,
+              py: 2,
+              child: ui.text(toArabicDigits(pg), size: 11, weight: "bold", color: "{pal['gold']}")
+            )
+          ])
+        )
+      ])
+    )
+  )
+
+buildMushafFullscreen(st: Map, pal: Map, navBar: Map) -> Map:
+  pg = (st["page"] as num).toInt()
+  isDark = pal["isDark"] == true
+  pagesCount = (st["pagesCount"] as num).toInt()
+  curReady = st["curPageReady"] == true
+  nextReady = st["nextPageReady"] == true
+  prevReady = st["prevPageReady"] == true
+  dlActive = st["dlActive"] == true
+  dlDismissed = st["dlPromptDismissed"] == true
+  chrome = st["chromeVisible"] == true
+  reciting = st["reciting"] == true
+  tasmiaMode = st["tasmiaMode"] == true
+  revealed = st["tasmiaRevealed"] as List
+  recS = if reciting: (st["recSurah"] as num).toInt() else: 0
+  recA = if reciting: (st["recAyah"] as num).toInt() else: 0
+  selS = (st["selSurah"] as num).toInt()
+  selA = (st["selAyah"] as num).toInt()
+  rawSelEnd = (st["selEndAyah"] as num? ?? 0).toInt()
+  selEnd = if rawSelEnd >= selA: rawSelEnd else: selA
+  toast = "{st['toast']}"
+
+  # 1. Contextual Floating Ayah / Multi-Ayah Toolbar:
+  #    Placed directly ABOVE or directly BELOW the selected ayah inside the exact Mushaf page box (0% overlap)!
+  var inlinePopup: Map? = null
+  var edgeFallbackPopup = false
+  if not tasmiaMode and not chrome and selS > 0 and selA > 0:
+    anchor = computePopupAnchor(pg, selS, selA, selEnd)
+    if "{anchor['mode']}" == "inline" and curReady:
+      inlinePopup = ui.positioned(
+        alignX: 0.0,
+        alignY: (anchor["alignY"] as num).toDouble(),
+        child: buildFloatingAyahPopup(st, pal)
+      )
+    else:
+      edgeFallbackPopup = true
+
+  highlights = buildPageHighlights(pg, recS, recA, selS, selA, selEnd, isDark, tasmiaMode, revealed)
+  curLeaf = buildBookLeaf(pg, curReady, pal, true, highlights, inlinePopup)
+  nextLeaf = if pg < 604: buildBookLeaf(pg + 1, nextReady, pal, false, []) else: null
+  prevLeaf = if pg > 1: buildBookLeaf(pg - 1, prevReady, pal, false, []) else: null
+
+  var stackKids = [
+    ui.bookPager(
+      key: "mushaf_book",
+      pageKey: pg,
+      rtl: true,
+      canNext: pg < 604,
+      canPrev: pg > 1,
+      onNext: "next_page",
+      onPrev: "prev_page",
+      bg: "{pal['pageBg']}",
+      spineColor: "{pal['gold']}",
+      child: curLeaf,
+      nextChild: nextLeaf,
+      prevChild: prevLeaf
+    )
+  ]
+
+  if edgeFallbackPopup:
+    stackKids.add(
+      ui.positioned(
+        top: 6,
+        left: 8,
+        right: 8,
+        child: ui.center(child: buildFloatingAyahPopup(st, pal))
+      )
+    )
+
+  # 2. Top floating chrome OR Tasmia bar OR download prompt/progress
+  if chrome:
+    info = pageHeaderInfo(pg)
+    stackKids.add(
+      ui.positioned(
+        top: 8,
+        left: 10,
+        right: 10,
+        child: ui.box(
+          key: "mushaf_top_chrome",
+          gradient: pal["heroGrad"],
+          borderColor: "#66FDE68A",
+          borderWidth: 1.2,
+          radius: 18,
+          px: 12,
+          py: 10,
+          shadow: true,
+          animate: "slideDown",
+          animateMs: 220,
+          child: ui.row(mainSize: "max", align: "between", children: [
+            ui.expanded(
+              child: ui.box(
+                onTap: "open_jump_dialog",
+                child: ui.column(gap: 2, crossAlign: "start", children: [
+                  ui.text("{info['surah']}", size: 15, weight: "bold", color: "#FFFFFF"),
+                  ui.row(gap: 4, children: [
+                    ui.text("الجزء {toArabicDigits((info['juz'] as num).toInt())} · ص {toArabicDigits(pg)} / ٦٠٤", size: 11, color: "#FDE68A"),
+                    ui.icon("chevron_left", size: 13, color: "#FDE68A")
+                  ])
+                ])
+              )
+            ),
+            ui.row(gap: 6, children: [
+              iconPill(if reciting: "stop" else: "volume_up", "recite_current_page", if reciting: "#33FDE68A" else: "#24FFFFFF", if reciting: "#FDE68A" else: "#FFFFFF"),
+              iconPill("repeat", "open_hifz_dialog", if st["hifzActive"] == true or tasmiaMode: "#33FDE68A" else: "#24FFFFFF", if st["hifzActive"] == true or tasmiaMode: "#FDE68A" else: "#FFFFFF"),
+              iconPill(if isDark: "wb_sunny" else: "nights_stay", "toggle_night_theme", "#24FFFFFF", "#FDE68A"),
+              iconPill("close", "toggle_chrome", "#24FFFFFF", "#E2E8F0")
+            ])
+          ])
+        )
+      )
+    )
+  else if tasmiaMode:
+    stackKids.add(
+      ui.positioned(
+        top: 8,
+        left: 10,
+        right: 10,
+        child: ui.box(
+          key: "tasmia_top_bar",
+          gradient: pal["heroGrad"],
+          borderColor: "#88FDE68A",
+          borderWidth: 1.3,
+          radius: 16,
+          px: 12,
+          py: 9,
+          shadow: true,
+          animate: "slideDown",
+          animateMs: 220,
+          child: ui.row(mainSize: "max", align: "between", children: [
+            ui.expanded(
+              child: ui.row(gap: 6, children: [
+                ui.icon("visibility_off", size: 16, color: "#FDE68A"),
+                ui.flexible(child: ui.text("التسميع · اضغط لكشف الآية", size: 12, weight: "bold", color: "#FFFFFF"))
+              ])
+            ),
+            ui.row(gap: 5, children: [
+              ui.box(bg: "#26FFFFFF", radius: 9, px: 8, py: 5, onTap: "tasmia_hide_all", child: ui.text("إخفاء", size: 11, weight: "bold", color: "#FFFFFF")),
+              ui.box(bg: "#26FFFFFF", radius: 9, px: 8, py: 5, onTap: "tasmia_reveal_all", child: ui.text("كشف", size: 11, weight: "bold", color: "#FFFFFF")),
+              ui.box(bg: "{pal['danger']}", radius: 9, px: 8, py: 5, onTap: "toggle_tasmia", child: ui.text("إنهاء", size: 11, weight: "bold", color: "#FFFFFF"))
+            ])
+          ])
+        )
+      )
+    )
+  else if (pagesCount < 604 or not (st["downloadedTafsirs"] as Map).containsKey("ar-tafsir-muyassar")) and not dlDismissed:
+    stackKids.add(
+      ui.positioned(
+        top: 10,
+        left: 10,
+        right: 10,
+        child: buildDownloadWelcomeCard(st, pal)
+      )
+    )
+  else if dlActive:
+    stackKids.add(
+      ui.positioned(
+        top: 8,
+        left: 10,
+        right: 10,
+        child: buildMiniDownloadBar(st, pal)
+      )
+    )
+  else if st["tafsirDlActive"] == true:
+    stackKids.add(
+      ui.positioned(
+        top: 8,
+        left: 10,
+        right: 10,
+        child: buildMiniTafsirDownloadBar(st, pal)
+      )
+    )
+  else if st["audioDlActive"] == true:
+    stackKids.add(
+      ui.positioned(
+        top: 8,
+        left: 10,
+        right: 10,
+        child: buildAudioDownloadChip(st, pal)
+      )
+    )
+
+  # 3. Floating toast feedback
+  if toast.isNotEmpty:
+    stackKids.add(
+      ui.positioned(
+        top: if chrome or tasmiaMode: 76 else: 44,
+        left: 14,
+        right: 14,
+        child: ui.box(
+          key: "mushaf_toast",
+          gradient: pal["popupGrad"],
+          borderColor: "#88FDE68A",
+          borderWidth: 1.1,
+          radius: 14,
+          px: 13,
+          py: 9,
+          shadow: true,
+          animate: "slideDown",
+          animateMs: 200,
+          child: ui.row(mainSize: "max", align: "between", children: [
+            ui.expanded(child: ui.text(toast, size: 12, weight: "bold", color: "#FFFFFF")),
+            ui.box(px: 4, onTap: "clear_toast", child: ui.icon("close", size: 15, color: "#CBD5E1"))
+          ])
+        )
+      )
+    )
+
+  # 4. Floating bottom overlays: Recitation dock + Navigation dock
+  if chrome:
+    var bottomKids = []
+    if st["audioDlActive"] == true:
+      bottomKids.add(buildAudioDownloadChip(st, pal))
+    if reciting:
+      bottomKids.add(buildRecitationPill(st, pal))
+    bottomKids.add(
+      ui.box(
+        key: "mushaf_bottom_dock_anim",
+        animate: "slideUp",
+        animateMs: 220,
+        child: navBar
+      )
+    )
+    stackKids.add(
+      ui.positioned(
+        bottom: 8,
+        left: 10,
+        right: 10,
+        child: ui.column(gap: 7, children: bottomKids)
+      )
+    )
+  else if reciting:
+    stackKids.add(
+      ui.positioned(
+        bottom: 10,
+        left: 10,
+        right: 10,
+        child: buildRecitationPill(st, pal)
+      )
+    )
+
+  # 5. Live background tickers (explicit onTick: + stable key:)
+  if dlActive:
+    stackKids.add(ui.ticker(key: "mushaf_dl_ticker", intervalMs: 400, running: true, onTick: "dl_poll_tick"))
+  if st["audioDlActive"] == true:
+    stackKids.add(ui.ticker(key: "mushaf_audio_dl_ticker", intervalMs: 450, running: true, onTick: "audio_dl_poll_tick"))
+  if st["tafsirDlActive"] == true:
+    stackKids.add(ui.ticker(key: "mushaf_tafsir_dl_ticker", intervalMs: 450, running: true, onTick: "tafsir_dl_poll_tick"))
+  if reciting:
+    stackKids.add(ui.ticker(key: "mushaf_audio_ticker", intervalMs: 250, running: true, onTick: "audio_sync_tick"))
+
+  return ui.stack(fit: "expand", children: stackKids)
+
+# =============================================================================
+# 6. TAB 1: INDEX (SURAHS, JUZ, SAJDAS, BOOKMARKS)
+# =============================================================================
+buildIndexTab(st: Map, pal: Map) -> Map:
+  mode = "{st['indexMode']}"
+  filter = normalizeArabic("{st['surahFilter']}")
+  meta = getMeta()
+  rid = normalizeReciterId((st["reciterId"] as num).toInt())
+  dlMap = st["downloadedSurahs"] as Map
+  audioDlActive = st["audioDlActive"] == true
+  audioDlSurah = (st["audioDlSurah"] as num).toInt()
+  audioDlPct = (st["audioDlPercent"] as num).toInt()
+  var items = [
+    sectionHeroBanner("فهرس القرآن الكريم", "السور · الأجزاء · السجدات · العلامات · تدبّراتي", "layers", "١١٤ سورة", pal)
+  ]
+
+  if audioDlActive:
+    items.add(buildAudioDownloadChip(st, pal))
+
+  items.add(
+    ui.row(gap: 6, wrap: true, children: [
+      pillBtn("السور", "set_index_mode", if mode == "surah": "{pal['accent']}" else: "{pal['surface']}", if mode == "surah": "#FFFFFF" else: "{pal['text']}", "", "{pal['border']}", mkMap(["mode", "surah"])),
+      pillBtn("الأجزاء", "set_index_mode", if mode == "juz": "{pal['accent']}" else: "{pal['surface']}", if mode == "juz": "#FFFFFF" else: "{pal['text']}", "", "{pal['border']}", mkMap(["mode", "juz"])),
+      pillBtn("السجدات", "set_index_mode", if mode == "sajda": "{pal['accent']}" else: "{pal['surface']}", if mode == "sajda": "#FFFFFF" else: "{pal['text']}", "", "{pal['border']}", mkMap(["mode", "sajda"])),
+      pillBtn("العلامات", "set_index_mode", if mode == "bookmarks": "{pal['accent']}" else: "{pal['surface']}", if mode == "bookmarks": "#FFFFFF" else: "{pal['text']}", "", "{pal['border']}", mkMap(["mode", "bookmarks"])),
+      pillBtn("تدبّراتي", "set_index_mode", if mode == "notes": "{pal['accent']}" else: "{pal['surface']}", if mode == "notes": "#FFFFFF" else: "{pal['text']}", "", "{pal['border']}", mkMap(["mode", "notes"]))
+    ])
+  )
+
+  if mode == "surah":
+    items.add(
+      ui.textField(
+        hint: "ابحث باسم السورة أو رقمها...",
+        value: "{st['surahFilter']}",
+        onChanged: "set_surah_filter",
+        prefixIcon: "search",
+        filled: true
+      )
+    )
+    surahs = meta["surahs"] as List
+    var shown = 0
+    for s in surahs:
+      sm = s as Map
+      sNum = (sm["n"] as num).toInt()
+      sName = "{sm['name']}"
+      normName = normalizeArabic(sName)
+      if filter.isNotEmpty and not normName.contains(filter) and not "{sNum}".contains(filter):
+        continue
+      pg = (sm["p"] as num).toInt()
+      ayas = (sm["ayas"] as num).toInt()
+      rev = "{sm['rev']}"
+      isSaved = dlMap.containsKey("{rid}_{sNum}")
+      isDownloadingThis = audioDlActive and audioDlSurah == sNum
+      dlBtn = if isDownloadingThis:
+        ui.badge("{toArabicDigits(audioDlPct)}٪", bg: "{pal['goldSoft']}", color: "{pal['gold']}")
+      else:
+        iconPill(
+          if isSaved: "check_circle" else: "download",
+          "download_surah_audio",
+          if isSaved: "{pal['accentSoft']}" else: "{pal['surfaceAlt']}",
+          if isSaved: "{pal['ok']}" else: "{pal['accent']}",
+          mkMap(["s", sNum])
+        )
+      items.add(
+        ui.box(
+          bg: "{pal['surface']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 1,
+          radius: 12,
+          px: 12,
+          py: 10,
+          onTap: "go_page",
+          payload: mkMap(["page", pg]),
+          child: ui.row(mainSize: "max", align: "between", children: [
+            ui.expanded(
+              child: ui.row(gap: 10, children: [
+                ui.badge(toArabicDigits(sNum), bg: "{pal['goldSoft']}", color: "{pal['gold']}"),
+                ui.column(gap: 2, crossAlign: "start", children: [
+                  ui.text(sName, size: 15, weight: "bold", color: "{pal['text']}"),
+                  ui.text(if isSaved: "{rev} · {toArabicDigits(ayas)} آية · محمّلة" else: "{rev} · {toArabicDigits(ayas)} آية", size: 11, color: "{pal['sub']}")
+                ])
+              ])
+            ),
+            ui.row(gap: 6, children: [
+              dlBtn,
+              ui.badge("ص {toArabicDigits(pg)}", bg: "{pal['accentSoft']}", color: "{pal['accent']}")
+            ])
+          ])
+        )
+      )
+      shown += 1
+    if shown == 0:
+      items.add(ui.text("لا توجد سورة مطابقة", size: 13, color: "{pal['sub']}", align: "center"))
+
+  else if mode == "juz":
+    juzList = meta["juz"] as List
+    for j in juzList:
+      jm = j as Map
+      jNum = (jm["j"] as num).toInt()
+      pg = (jm["p"] as num).toInt()
+      sName = "{jm['sn']}"
+      aNum = (jm["a"] as num).toInt()
+      items.add(
+        ui.box(
+          bg: "{pal['surface']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 1,
+          radius: 12,
+          px: 12,
+          py: 10,
+          onTap: "go_page",
+          payload: mkMap(["page", pg]),
+          child: ui.row(mainSize: "max", align: "between", children: [
+            ui.row(gap: 10, children: [
+              ui.badge("الجزء {toArabicDigits(jNum)}", bg: "{pal['accentSoft']}", color: "{pal['accent']}"),
+              ui.text("{sName} · الآية {toArabicDigits(aNum)}", size: 13, color: "{pal['text']}")
+            ]),
+            ui.badge("ص {toArabicDigits(pg)}", bg: "{pal['goldSoft']}", color: "{pal['gold']}")
+          ])
+        )
+      )
+
+  else if mode == "sajda":
+    sajdas = meta["sajdas"] as List
+    for sj in sajdas:
+      sjm = sj as Map
+      sNum = (sjm["s"] as num).toInt()
+      aNum = (sjm["a"] as num).toInt()
+      pg = (sjm["p"] as num).toInt()
+      sName = "{sjm['sn']}"
+      items.add(
+        ui.box(
+          bg: "{pal['surface']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 1,
+          radius: 12,
+          px: 12,
+          py: 10,
+          onTap: "go_page",
+          payload: mkMap(["page", pg, "s", sNum, "a", aNum]),
+          child: ui.row(mainSize: "max", align: "between", children: [
+            ui.row(gap: 8, children: [
+              ui.icon("mosque", size: 18, color: "{pal['gold']}"),
+              ui.text("{sName} · الآية {toArabicDigits(aNum)}", size: 14, weight: "bold", color: "{pal['text']}")
+            ]),
+            ui.badge("ص {toArabicDigits(pg)}", bg: "{pal['goldSoft']}", color: "{pal['gold']}")
+          ])
+        )
+      )
+
+  else if mode == "notes":
+    notesMap = st["notes"] as Map
+    if notesMap.isEmpty:
+      items.add(
+        ui.box(
+          bg: "{pal['surface']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 1,
+          radius: 14,
+          padding: 20,
+          child: ui.text("لا توجد تدبّرات محفوظة بعد — اضغط على أي آية ثم «تدبّر»", size: 13, color: "{pal['sub']}", align: "center")
+        )
+      )
+    else:
+      for e in notesMap.entries:
+        nm = e.value as Map
+        pg = ((nm["page"] as num? ?? 1).toInt())
+        sn = "{nm['sn'] ?? ''}"
+        nTxt = "{nm['text'] ?? ''}"
+        parts = "{e.key}".split(":")
+        sNum = if parts.length == 2: (int.tryParse(parts[0]) ?? 1) else: 1
+        aNum = if parts.length == 2: (int.tryParse(parts[1]) ?? 1) else: 1
+        items.add(
+          ui.box(
+            bg: "{pal['surface']}",
+            borderColor: "{pal['border']}",
+            borderWidth: 1,
+            radius: 12,
+            padding: 12,
+            onTap: "go_page",
+            payload: mkMap(["page", pg, "s", sNum, "a", aNum]),
+            child: ui.column(gap: 6, crossAlign: "stretch", children: [
+              ui.row(mainSize: "max", align: "between", children: [
+                ui.row(gap: 6, children: [
+                  ui.icon("edit_note", size: 17, color: "{pal['accent']}"),
+                  ui.text("{sn} · الآية {toArabicDigits(aNum)}", size: 13, weight: "bold", color: "{pal['accent']}")
+                ]),
+                ui.row(gap: 6, children: [
+                  ui.badge("ص {toArabicDigits(pg)}", bg: "{pal['goldSoft']}", color: "{pal['gold']}"),
+                  ui.box(
+                    px: 4,
+                    py: 2,
+                    onTap: "delete_note",
+                    payload: mkMap(["key", "{e.key}"]),
+                    child: ui.icon("delete", size: 16, color: "{pal['danger']}")
+                  )
+                ])
+              ]),
+              ui.text(nTxt, size: 14, color: "{pal['text']}", align: "right", height: 1.65)
+            ])
+          )
+        )
+
+  else:
+    bmFilter = "{st['bmFilter']}"
+    items.add(
+      ui.row(gap: 6, wrap: true, children: [
+        pillBtn("الكل", "set_bm_filter", if bmFilter == "all": "{pal['accent']}" else: "{pal['surfaceAlt']}", if bmFilter == "all": "#FFFFFF" else: "{pal['text']}", "", "{pal['border']}", mkMap(["tag", "all"])),
+        pillBtn("ختمة التلاوة", "set_bm_filter", if bmFilter == "khatmah": "#D97706" else: "{pal['surfaceAlt']}", if bmFilter == "khatmah": "#FFFFFF" else: "#D97706", "star", "#D97706", mkMap(["tag", "khatmah"])),
+        pillBtn("الحفظ", "set_bm_filter", if bmFilter == "hifz": "#059669" else: "{pal['surfaceAlt']}", if bmFilter == "hifz": "#FFFFFF" else: "#059669", "star", "#059669", mkMap(["tag", "hifz"])),
+        pillBtn("المراجعة", "set_bm_filter", if bmFilter == "review": "#0284C7" else: "{pal['surfaceAlt']}", if bmFilter == "review": "#FFFFFF" else: "#0284C7", "star", "#0284C7", mkMap(["tag", "review"]))
+      ])
+    )
+    bms = st["bookmarks"] as Map
+    var shownBm = 0
+    for e in bms.entries:
+      bm = e.value as Map
+      tag = "{bm['tag'] ?? 'khatmah'}"
+      if bmFilter != "all" and tag != bmFilter:
+        continue
+      pg = ((bm["page"] as num? ?? 1).toInt())
+      sn = "{bm['sn'] ?? ''}"
+      tCol = bmTagColor(tag)
+      tLbl = bmTagLabel(tag)
+      parts = "{e.key}".split(":")
+      sNum = if parts.length == 2: (int.tryParse(parts[0]) ?? 1) else: 1
+      aNum = if parts.length == 2: (int.tryParse(parts[1]) ?? 1) else: 1
+      items.add(
+        ui.box(
+          bg: "{pal['surface']}",
+          borderColor: tCol,
+          borderWidth: 1,
+          radius: 12,
+          px: 12,
+          py: 10,
+          onTap: "go_page",
+          payload: mkMap(["page", pg, "s", sNum, "a", aNum]),
+          child: ui.row(mainSize: "max", align: "between", children: [
+            ui.expanded(
+              child: ui.row(gap: 8, children: [
+                ui.icon("star", size: 18, color: tCol),
+                ui.column(gap: 2, crossAlign: "start", children: [
+                  ui.text("{sn} · الآية {toArabicDigits(aNum)}", size: 14, weight: "bold", color: "{pal['text']}"),
+                  ui.text(tLbl, size: 11, weight: "bold", color: tCol)
+                ])
+              ])
+            ),
+            ui.row(gap: 6, children: [
+              ui.badge("ص {toArabicDigits(pg)}", bg: "{pal['accentSoft']}", color: "{pal['accent']}"),
+              ui.box(
+                px: 4,
+                py: 2,
+                onTap: "remove_bookmark",
+                payload: mkMap(["key", "{e.key}"]),
+                child: ui.icon("delete", size: 16, color: "{pal['danger']}")
+              )
+            ])
+          ])
+        )
+      )
+      shownBm += 1
+    if shownBm == 0:
+      items.add(
+        ui.box(
+          bg: "{pal['surface']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 1,
+          radius: 14,
+          padding: 20,
+          child: ui.text("لا توجد علامات محفوظة في هذا التصنيف", size: 13, color: "{pal['sub']}", align: "center")
+        )
+      )
+
+  return ui.column(gap: 8, children: items)
+
+# =============================================================================
+# 7. TAB 2: INSTANT 6,236-AYAH SEARCH
+# =============================================================================
+buildSearchTab(st: Map, pal: Map) -> Map:
+  q = "{st['searchQuery']}"
+  tot = (st["searchTotal"] as num).toInt()
+  hits = st["searchHits"] as List
+  var items = [
+    sectionHeroBanner("البحث الفوري", "ابحث في ٦٬٢٣٦ آية بدون تشكيل", "search", "٦٬٢٣٦", pal),
+    ui.textField(
+      hint: "ابحث في آيات القرآن الكريم (بدون تشكيل)...",
+      value: q,
+      onChanged: "set_search_query",
+      prefixIcon: "search",
+      filled: true
+    )
+  ]
+  if q.trim().length >= 2:
+    items.add(ui.badge("النتائج: {toArabicDigits(tot)}", bg: "{pal['accentSoft']}", color: "{pal['accent']}"))
+    for h in hits:
+      hm = h as Map
+      pg = (hm["p"] as num).toInt()
+      sNum = (hm["s"] as num).toInt()
+      aNum = (hm["a"] as num).toInt()
+      cleanTxt = cleanAyahForCairo("{hm['t']}")
+      items.add(
+        ui.box(
+          bg: "{pal['surface']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 1,
+          radius: 15,
+          padding: 13,
+          shadow: true,
+          onTap: "go_page",
+          payload: mkMap(["page", pg, "s", sNum, "a", aNum]),
+          child: ui.column(gap: 6, crossAlign: "stretch", children: [
+            ui.row(mainSize: "max", align: "between", children: [
+              ui.expanded(child: ui.text("{hm['sn']} · الآية {toArabicDigits(aNum)}", size: 13, weight: "bold", color: "{pal['accent']}")),
+              ui.badge("ص {toArabicDigits(pg)}", bg: "{pal['goldSoft']}", color: "{pal['gold']}")
+            ]),
+            ui.text(cleanTxt, size: 15, color: "{pal['text']}", align: "right", height: 1.7)
+          ])
+        )
+      )
+  return ui.column(gap: 10, children: items)
+
+# =============================================================================
+# 8. TAB 3: KHATMAH TRACKER & READING STREAK STATS
+# =============================================================================
+buildKhatmahTab(st: Map, pal: Map) -> Map:
+  days = (st["khatmahDays"] as num).toInt()
+  done = (st["khatmahCompletedDays"] as num).toInt()
+  pg = (st["page"] as num).toInt()
+  pagesPerDay = (604 + days - 1) ~/ days
+  nextTarget = (done + 1) * pagesPerDay
+  if nextTarget > 604:
+    nextTarget = 604
+  pct = (pg * 100) ~/ 604
+  memList = st["memorizedSurahs"] as List
+  streak = (st["streakDays"] as num? ?? 1).toInt()
+  todayList = st["todayPages"] as List
+  todayCnt = todayList.length
+  totalRead = (st["totalPagesRead"] as num? ?? 0).toInt()
+  todayPct = if pagesPerDay > 0: (if todayCnt >= pagesPerDay: 1.0 else: todayCnt / pagesPerDay) else: 0.0
+
+  var items = [
+    sectionHeroBanner("الختمة والمواظبة", "تابع وردك اليومي وإحصاءات تلاوتك", "event_available", "{toArabicDigits(pct)}٪", pal),
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['accent']}",
+      borderWidth: 1.3,
+      radius: 16,
+      padding: 14,
+      shadow: true,
+      child: ui.column(gap: 10, children: [
+        ui.row(mainSize: "max", align: "between", children: [
+          ui.expanded(
+            child: ui.row(gap: 6, children: [
+              ui.icon("local_fire_department", size: 20, color: "{pal['gold']}"),
+              ui.flexible(child: ui.text("إحصاءات القراءة والمواظبة", size: 15, weight: "bold", color: "{pal['text']}"))
+            ])
+          ),
+          ui.badge("{toArabicDigits(streak)} يوم", bg: "{pal['goldSoft']}", color: "{pal['gold']}")
+        ]),
+        ui.row(gap: 8, mainSize: "max", children: [
+          ui.expanded(
+            child: ui.box(
+              bg: "{pal['surfaceAlt']}",
+              radius: 10,
+              padding: 10,
+              child: ui.column(gap: 2, crossAlign: "center", children: [
+                ui.text(toArabicDigits(todayCnt), size: 18, weight: "bold", color: "{pal['accent']}"),
+                ui.text("صفحات اليوم", size: 11, color: "{pal['sub']}")
+              ])
+            )
+          ),
+          ui.expanded(
+            child: ui.box(
+              bg: "{pal['surfaceAlt']}",
+              radius: 10,
+              padding: 10,
+              child: ui.column(gap: 2, crossAlign: "center", children: [
+                ui.text(toArabicDigits(totalRead), size: 18, weight: "bold", color: "{pal['gold']}"),
+                ui.text("إجمالي المقروء", size: 11, color: "{pal['sub']}")
+              ])
+            )
+          ),
+          ui.expanded(
+            child: ui.box(
+              bg: "{pal['surfaceAlt']}",
+              radius: 10,
+              padding: 10,
+              child: ui.column(gap: 2, crossAlign: "center", children: [
+                ui.text(toArabicDigits(done), size: 18, weight: "bold", color: "{pal['ok']}"),
+                ui.text("أوراد مكتملة", size: 11, color: "{pal['sub']}")
+              ])
+            )
+          )
+        ]),
+        ui.progress(value: todayPct, color: "{pal['gold']}", bg: "{pal['surfaceAlt']}", height: 5)
+      ])
+    ),
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['gold']}",
+      borderWidth: 1.5,
+      radius: 14,
+      padding: 14,
+      child: ui.column(gap: 10, children: [
+        ui.row(mainSize: "max", align: "between", children: [
+          ui.text("خطة الختمة", size: 16, weight: "bold", color: "{pal['text']}"),
+          ui.badge("{toArabicDigits(pct)}٪", bg: "{pal['accentSoft']}", color: "{pal['accent']}")
+        ]),
+        ui.progress(value: pg / 604.0, color: "{pal['accent']}", bg: "{pal['surfaceAlt']}", height: 7),
+        ui.row(mainSize: "max", align: "between", children: [
+          ui.text("الورد اليومي: {toArabicDigits(pagesPerDay)} صفحة", size: 13, color: "{pal['sub']}"),
+          ui.text("الهدف: ص {toArabicDigits(nextTarget)}", size: 13, weight: "bold", color: "{pal['gold']}")
+        ]),
+        ui.row(gap: 8, mainSize: "max", children: [
+          ui.expanded(
+            child: pillBtn("إتمام ورد اليوم", "complete_today_wird", "{pal['accent']}", "#FFFFFF", "check_circle")
+          ),
+          pillBtn("فتح الورد", "go_page", "{pal['goldSoft']}", "{pal['gold']}", "", "{pal['gold']}", mkMap(["page", nextTarget]))
+        ])
+      ])
+    ),
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1,
+      radius: 14,
+      padding: 12,
+      child: ui.dropdown(
+        title: "مدة الختمة",
+        value: "{days}",
+        options: [
+          mkMap(["value", "15", "label", "١٥ يوماً (٤١ صفحة يومياً)"]),
+          mkMap(["value", "30", "label", "٣٠ يوماً (٢٠ صفحة يومياً)"]),
+          mkMap(["value", "60", "label", "٦٠ يوماً (١٠ صفحات يومياً)"]),
+          mkMap(["value", "90", "label", "٩٠ يوماً (٧ صفحات يومياً)"])
+        ],
+        onChanged: "set_khatmah_days",
+        bg: "{pal['surfaceAlt']}",
+        menuColor: "{pal['surface']}",
+        borderColor: "{pal['border']}",
+        accentColor: "{pal['accent']}",
+        textColor: "{pal['text']}",
+        subColor: "{pal['sub']}"
+      )
+    ),
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1,
+      radius: 14,
+      padding: 12,
+      child: ui.row(mainSize: "max", align: "between", children: [
+        ui.text("السور المحفوظة", size: 14, weight: "bold", color: "{pal['text']}"),
+        ui.badge("{toArabicDigits(memList.length)} / ١١٤", bg: "{pal['goldSoft']}", color: "{pal['gold']}")
+      ])
+    )
+  ]
+  return ui.column(gap: 10, children: items)
+
+# =============================================================================
+# 9. TAB 4: SETTINGS
+# =============================================================================
+buildSettingsTab(st: Map, pal: Map) -> Map:
+  themeId = "{st['theme']}"
+  rid = (st["reciterId"] as num).toInt()
+  pagesCount = (st["pagesCount"] as num).toInt()
+  dlActive = st["dlActive"] == true
+  dlPct = (st["dlPercent"] as num).toInt()
+
+  var recOpts = []
+  for r in recitersList():
+    rm = r as Map
+    recOpts.add(mkMap(["value", "{rm['id']}", "label", "{rm['name']}"]))
+
+  activeTafsir = normalizeTafsirSlug("{st['activeTafsir']}")
+  dlTafsirs = st["downloadedTafsirs"] as Map
+  tfDlActive = st["tafsirDlActive"] == true
+  tfDlSlug = "{st['tafsirDlSlug']}"
+  tfDlDone = (st["tafsirDlDone"] as num).toInt()
+  tfDlTot = (st["tafsirDlTotal"] as num).toInt()
+  tfDlPct = (st["tafsirDlPercent"] as num).toInt()
+
+  var tafsirRows = [
+    ui.row(mainSize: "max", align: "between", children: [
+      ui.text("التفاسير المعتمدة", size: 15, weight: "bold", color: "{pal['text']}"),
+      ui.badge(tafsirNameBySlug(activeTafsir), bg: "{pal['accentSoft']}", color: "{pal['accent']}")
+    ])
+  ]
+  if tfDlActive:
+    tafsirRows.add(
+      ui.column(gap: 4, children: [
+        ui.row(mainSize: "max", align: "between", children: [
+          ui.text("تحميل {tafsirNameBySlug(tfDlSlug)} ({toArabicDigits(tfDlDone)}/{toArabicDigits(tfDlTot)} سورة)", size: 12, weight: "bold", color: "{pal['gold']}"),
+          ui.row(gap: 6, children: [
+            ui.text("{toArabicDigits(tfDlPct)}٪", size: 12, weight: "bold", color: "{pal['gold']}"),
+            ui.box(px: 4, onTap: "cancel_tafsir_dl", child: ui.icon("close", size: 15, color: "{pal['sub']}"))
+          ])
+        ]),
+        ui.progress(
+          value: if tfDlPct > 0: tfDlPct / 100.0 else: null,
+          color: "{pal['gold']}",
+          bg: "{pal['surfaceAlt']}",
+          height: 5
+        )
+      ])
+    )
+  for tf in tafsirsList():
+    tfm = tf as Map
+    slug = "{tfm['slug']}"
+    tName = "{tfm['name']}"
+    isBuiltin = tfm["builtin"] == true
+    isSaved = isBuiltin or dlTafsirs.containsKey(slug)
+    isActiveTf = activeTafsir == slug
+    isDlThis = tfDlActive and tfDlSlug == slug
+    rightWidget = if isBuiltin:
+      ui.badge("مدمج", bg: "{pal['accentSoft']}", color: "{pal['ok']}")
+    else if isDlThis:
+      ui.badge("{toArabicDigits(tfDlPct)}٪", bg: "{pal['goldSoft']}", color: "{pal['gold']}")
+    else if isSaved:
+      ui.badge("محمّل ✓", bg: "{pal['accentSoft']}", color: "{pal['ok']}")
+    else:
+      pillBtn("تحميل", "download_tafsir", "{pal['surfaceAlt']}", "{pal['accent']}", "download", "{pal['border']}", mkMap(["slug", slug]))
+    tafsirRows.add(
+      ui.box(
+        bg: if isActiveTf: "{pal['accentSoft']}" else: "{pal['surfaceAlt']}",
+        borderColor: if isActiveTf: "{pal['accent']}" else: "{pal['border']}",
+        borderWidth: if isActiveTf: 1.3 else: 1,
+        radius: 10,
+        px: 10,
+        py: 8,
+        onTap: "select_tafsir",
+        payload: mkMap(["slug", slug]),
+        child: ui.row(mainSize: "max", align: "between", children: [
+          ui.row(gap: 8, children: [
+            ui.icon(if isActiveTf: "check_circle" else: "menu_book", size: 16, color: if isActiveTf: "{pal['accent']}" else: "{pal['sub']}"),
+            ui.text(tName, size: 13, weight: if isActiveTf: "bold" else: "normal", color: "{pal['text']}")
+          ]),
+          rightWidget
+        ])
+      )
+    )
+
+  audioDlActive = st["audioDlActive"] == true
+  audioTotalMb = "{st['audioTotalMb']}"
+  audioFilesCount = (st["audioFilesCount"] as num? ?? 0).toInt()
+  juzDlNum = (st["juzDlNum"] as num? ?? 30).toInt()
+  dlSurahsMap = st["downloadedSurahs"] as Map
+  var juzOpts = []
+  var jIdx = 1
+  while jIdx <= 30:
+    juzOpts.add(mkMap(["value", "{jIdx}", "label", "الجزء {toArabicDigits(jIdx)}"]))
+    jIdx += 1
+
+  var audioMgrKids = [
+    ui.row(mainSize: "max", align: "between", children: [
+      ui.expanded(child: ui.text("إدارة الصوتيات والأجزاء", size: 15, weight: "bold", color: "{pal['text']}")),
+      ui.badge("{audioTotalMb} م.ب · {toArabicDigits(audioFilesCount)} ملف", bg: "{pal['goldSoft']}", color: "{pal['gold']}")
+    ]),
+    ui.dropdown(
+      title: "تحميل صوتيات جزء ({reciterShortById(rid)})",
+      value: "{juzDlNum}",
+      options: juzOpts,
+      onChanged: "set_juz_dl_num",
+      bg: "{pal['surfaceAlt']}",
+      menuColor: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      accentColor: "{pal['accent']}",
+      textColor: "{pal['text']}",
+      subColor: "{pal['sub']}"
+    ),
+    fullPillBtn("تحميل الجزء {toArabicDigits(juzDlNum)} بالكامل", "download_juz_audio", "{pal['accent']}", "#FFFFFF", "download")
+  ]
+  if audioDlActive:
+    audioMgrKids.add(buildAudioDownloadChip(st, pal))
+
+  var savedSurahRows = []
+  var sCheck = 1
+  while sCheck <= 114:
+    if dlSurahsMap.containsKey("{rid}_{sCheck}"):
+      smSaved = getSurahMeta(sCheck)
+      savedSurahRows.add(
+        ui.box(
+          bg: "{pal['surfaceAlt']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 1,
+          radius: 12,
+          px: 10,
+          py: 8,
+          child: ui.row(mainSize: "max", align: "between", children: [
+            ui.expanded(
+              child: ui.row(gap: 6, children: [
+                ui.icon("volume_up", size: 15, color: "{pal['ok']}"),
+                ui.flexible(child: ui.text("{smSaved['name']}", size: 13, weight: "bold", color: "{pal['text']}"))
+              ])
+            ),
+            ui.box(
+              bg: "{pal['surface']}",
+              borderColor: "{pal['danger']}",
+              borderWidth: 1,
+              radius: 9,
+              px: 9,
+              py: 5,
+              onTap: "delete_surah_audio",
+              payload: mkMap(["s", sCheck, "rid", rid]),
+              child: ui.row(gap: 4, children: [
+                ui.icon("delete", size: 14, color: "{pal['danger']}"),
+                ui.text("حذف", size: 11, weight: "bold", color: "{pal['danger']}")
+              ])
+            )
+          ])
+        )
+      )
+    sCheck += 1
+
+  if savedSurahRows.isNotEmpty:
+    audioMgrKids.add(ui.divider(color: "{pal['border']}"))
+    audioMgrKids.add(ui.text("السور المحمّلة ({reciterShortById(rid)}): {toArabicDigits(savedSurahRows.length)}", size: 12, weight: "bold", color: "{pal['sub']}", align: "right"))
+    for rowW in savedSurahRows:
+      audioMgrKids.add(rowW)
+
+  var items = [
+    sectionHeroBanner("إعدادات المصحف", "المظهر · القارئ · التفاسير · التخزين", "tune", "v4.3", pal),
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['gold']}",
+      borderWidth: 1.5,
+      radius: 16,
+      padding: 14,
+      shadow: true,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.row(mainSize: "max", align: "between", children: [
+          ui.expanded(child: ui.text("صفحات المصحف المحمّلة", size: 15, weight: "bold", color: "{pal['text']}")),
+          ui.badge("{toArabicDigits(pagesCount)} / ٦٠٤", bg: if pagesCount >= 604: "{pal['accentSoft']}" else: "{pal['goldSoft']}", color: if pagesCount >= 604: "{pal['accent']}" else: "{pal['gold']}")
+        ]),
+        ui.progress(
+          value: if dlActive: (if dlPct > 0: dlPct / 100.0 else: null) else: pagesCount / 604.0,
+          color: "{pal['accent']}",
+          bg: "{pal['surfaceAlt']}",
+          height: 7
+        ),
+        if dlActive:
+          ui.text(if dlPct > 0: "جارٍ التحميل ({toArabicDigits(dlPct)}٪) — {st['dlDownloadedMb']} / {st['dlTotalMb']} م.ب" else: "جارٍ الاتصال وتحميل الصفحات...", size: 12, color: "{pal['gold']}", align: "right")
+        else if pagesCount < 604:
+          fullPillBtn("تحميل جميع صفحات المصحف (٦٠.٥ م.ب)", "start_full_download", "{pal['accent']}", "#FFFFFF", "download")
+        else:
+          ui.row(gap: 6, children: [
+            ui.icon("check_circle", size: 16, color: "{pal['ok']}"),
+            ui.flexible(child: ui.text("كامل المصحف جاهز بدون إنترنت", size: 13, weight: "bold", color: "{pal['ok']}"))
+          ])
+      ])
+    ),
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1,
+      radius: 16,
+      padding: 13,
+      shadow: true,
+      child: ui.dropdown(
+        title: "القارئ",
+        value: "{rid}",
+        options: recOpts,
+        onChanged: "set_reciter",
+        bg: "{pal['surfaceAlt']}",
+        menuColor: "{pal['surface']}",
+        borderColor: "{pal['border']}",
+        accentColor: "{pal['accent']}",
+        textColor: "{pal['text']}",
+        subColor: "{pal['sub']}"
+      )
+    ),
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1,
+      radius: 16,
+      padding: 13,
+      shadow: true,
+      child: ui.column(gap: 9, crossAlign: "stretch", children: audioMgrKids)
+    ),
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1,
+      radius: 16,
+      padding: 13,
+      shadow: true,
+      child: ui.column(gap: 9, crossAlign: "stretch", children: tafsirRows)
+    ),
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1,
+      radius: 14,
+      padding: 12,
+      child: ui.dropdown(
+        title: "مظهر المصحف",
+        value: themeId,
+        options: [
+          mkMap(["value", "parchment", "label", "ورق المصحف الكريمي"]),
+          mkMap(["value", "tahajjud", "label", "التهجّد الليلي (حبر مضيء)"]),
+          mkMap(["value", "andalus", "label", "الزمردي الأندلسي"]),
+          mkMap(["value", "pure", "label", "الأبيض النقي"])
+        ],
+        onChanged: "set_theme",
+        bg: "{pal['surfaceAlt']}",
+        menuColor: "{pal['surface']}",
+        borderColor: "{pal['border']}",
+        accentColor: "{pal['accent']}",
+        textColor: "{pal['text']}",
+        subColor: "{pal['sub']}"
+      )
+    ),
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1,
+      radius: 14,
+      padding: 14,
+      child: ui.column(gap: 10, children: [
+        ui.row(mainSize: "max", align: "between", children: [
+          ui.text("قلب الصفحة تلقائياً مع التلاوة", size: 14, color: "{pal['text']}"),
+          ui.switchInput(value: st["autoFlip"] == true, onChanged: "toggle_auto_flip", activeColor: "{pal['accent']}")
+        ]),
+        ui.divider(color: "{pal['border']}"),
+        ui.row(mainSize: "max", align: "between", children: [
+          ui.text("استمرار التلاوة للسورة التالية", size: 14, color: "{pal['text']}"),
+          ui.switchInput(value: st["continuousPlay"] == true, onChanged: "toggle_continuous", activeColor: "{pal['accent']}")
+        ]),
+        ui.divider(color: "{pal['border']}"),
+        ui.row(mainSize: "max", align: "between", children: [
+          ui.text("إبقاء الشاشة مضاءة", size: 14, color: "{pal['text']}"),
+          ui.switchInput(value: st["wakeLock"] == true, onChanged: "toggle_wakelock", activeColor: "{pal['accent']}")
+        ]),
+        ui.divider(color: "{pal['border']}"),
+        ui.row(mainSize: "max", align: "between", children: [
+          ui.text("تذكير يومي بورد الختمة", size: 14, color: "{pal['text']}"),
+          ui.switchInput(value: st["khatmahReminder"] == true, onChanged: "toggle_khatmah_reminder", activeColor: "{pal['accent']}")
+        ])
+      ])
+    ),
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['gold']}",
+      borderWidth: 1.2,
+      radius: 14,
+      padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.row(gap: 8, children: [
+          ui.icon("headphones", size: 20, color: "{pal['gold']}"),
+          ui.expanded(
+            child: ui.column(gap: 2, children: [
+              ui.text("ودجت مشغّل التلاوة للشاشة الرئيسية", size: 14.5, weight: "bold", color: "{pal['text']}"),
+              ui.text("تحكّم بالتلاوة والسور وشريط التقدم مباشرة من الشاشة الرئيسية دون فتح المصحف", size: 11.5, color: "{pal['sub']}")
+            ])
+          )
+        ]),
+        ui.box(
+          gradient: pal["accentGrad"],
+          radius: 12,
+          py: 10,
+          px: 14,
+          onTap: "pin_home_widget",
+          child: ui.row(align: "center", gap: 6, children: [
+            ui.icon("widgets", size: 17, color: "#FFFFFF"),
+            ui.text("إضافة ودجت مشغّل الصوت للشاشة الرئيسية", size: 13, weight: "bold", color: "#FFFFFF")
+          ])
+        )
+      ])
+    )
+  ]
+  return ui.column(gap: 10, children: items)
+
+# =============================================================================
+# 10. MODALS, ROOT RENDER & ACTION DISPATCHER
+# =============================================================================
+navTabItem(txt: String, iconName: String, idx: int, activeTab: int, pal: Map) -> Map:
+  isSel = idx == activeTab
+  fg = if isSel: "#FFFFFF" else: "{pal['sub']}"
+  return ui.box(
+    bg: if isSel: null else: "transparent",
+    gradient: if isSel: pal["accentGrad"] else: null,
+    radius: 14,
+    px: 10,
+    py: 7,
+    onTap: "set_tab",
+    payload: mkMap(["index", idx]),
+    child: ui.column(gap: 2, crossAlign: "center", children: [
+      ui.icon(iconName, size: 18, color: fg),
+      ui.text(txt, size: 10, weight: if isSel: "bold" else: "normal", color: fg)
+    ])
+  )
+
+buildTafsirDialog(st: Map, pal: Map) -> Map?:
+  if st["showTafsir"] != true:
+    return null
+  sNum = (st["selSurah"] as num).toInt()
+  aNum = (st["selAyah"] as num).toInt()
+  if sNum <= 0 or aNum <= 0:
+    return null
+  pg = (st["page"] as num).toInt()
+  sm = getSurahMeta(sNum)
+  detail = getAyahDetail(pg, sNum, aNum)
+  aText = if detail != null: cleanAyahForCairo("{detail['t']}") else: ""
+  activeSlug = normalizeTafsirSlug("{st['activeTafsir']}")
+  loadedTf = "{st['tafsirText']}".trim()
+  aTafsir = if loadedTf.isNotEmpty: loadedTf else: "جارٍ تحميل التفسير..."
+
+  var switcherChips = []
+  for tf in tafsirsList():
+    tfm = tf as Map
+    slug = "{tfm['slug']}"
+    shortLbl = "{tfm['short']}"
+    isSel = activeSlug == slug
+    switcherChips.add(
+      ui.box(
+        bg: if isSel: "{pal['accent']}" else: "{pal['surfaceAlt']}",
+        borderColor: if isSel: "{pal['accent']}" else: "{pal['border']}",
+        borderWidth: 1,
+        radius: 9,
+        px: 9,
+        py: 5,
+        onTap: "select_tafsir",
+        payload: mkMap(["slug", slug]),
+        child: ui.text(shortLbl, size: 11, weight: "bold", color: if isSel: "#FFFFFF" else: "{pal['text']}")
+      )
+    )
+
+  return ui.dialog(
+    title: tafsirNameBySlug(activeSlug),
+    subtitle: "{sm['name']} · الآية {toArabicDigits(aNum)}",
+    onDismiss: "toggle_tafsir",
+    content: ui.column(gap: 10, crossAlign: "stretch", children: [
+      ui.row(gap: 6, wrap: true, children: switcherChips),
+      if aText.isNotEmpty:
+        ui.box(
+          bg: "{pal['goldSoft']}",
+          radius: 10,
+          padding: 10,
+          child: ui.text(aText, size: 16, weight: "bold", color: "{pal['text']}", align: "right", height: 1.75)
+        ),
+      ui.text(aTafsir, size: 14, color: "{pal['text']}", align: "right", height: 1.75)
+    ]),
+    actions: [
+      pillBtn("تلاوة", "recite_from_ayah", "{pal['accent']}", "#FFFFFF", "play", "", mkMap(["s", sNum, "a", aNum])),
+      pillBtn("إغلاق", "toggle_tafsir", "{pal['surfaceAlt']}", "{pal['text']}", "", "{pal['border']}")
+    ]
+  )
+
+buildHifzDialog(st: Map, pal: Map) -> Map?:
+  if st["showHifzDialog"] != true:
+    return null
+  sNum = (st["hifzSurah"] as num).toInt()
+  hFrom = (st["hifzFrom"] as num).toInt()
+  hTo = (st["hifzTo"] as num).toInt()
+  aReps = (st["hifzAyahReps"] as num).toInt()
+  rReps = (st["hifzRangeReps"] as num).toInt()
+  hifzOn = st["hifzActive"] == true
+  tasmiaOn = st["tasmiaMode"] == true
+  sm = getSurahMeta(if sNum > 0: sNum else: 1)
+  maxA = (sm["ayas"] as num).toInt()
+
+  var ayahRepChips = []
+  for opt in [1, 3, 5, 10, 0]:
+    lbl = if opt == 0: "∞" else: toArabicDigits(opt)
+    isSel = aReps == opt
+    ayahRepChips.add(
+      ui.box(
+        bg: if isSel: "{pal['accent']}" else: "{pal['surfaceAlt']}",
+        borderColor: if isSel: "{pal['accent']}" else: "{pal['border']}",
+        borderWidth: 1,
+        radius: 9,
+        px: 10,
+        py: 6,
+        onTap: "set_hifz_ayah_reps",
+        payload: mkMap(["v", opt]),
+        child: ui.text(lbl, size: 12, weight: "bold", color: if isSel: "#FFFFFF" else: "{pal['text']}")
+      )
+    )
+
+  var rangeRepChips = []
+  for opt in [1, 3, 5, 0]:
+    lbl = if opt == 0: "∞" else: toArabicDigits(opt)
+    isSel = rReps == opt
+    rangeRepChips.add(
+      ui.box(
+        bg: if isSel: "{pal['gold']}" else: "{pal['surfaceAlt']}",
+        borderColor: if isSel: "{pal['gold']}" else: "{pal['border']}",
+        borderWidth: 1,
+        radius: 9,
+        px: 10,
+        py: 6,
+        onTap: "set_hifz_range_reps",
+        payload: mkMap(["v", opt]),
+        child: ui.text(lbl, size: 12, weight: "bold", color: if isSel: "#FFFFFF" else: "{pal['text']}")
+      )
+    )
+
+  return ui.dialog(
+    title: "وضع التحفيظ والتكرار والتسميع",
+    subtitle: "{sm['name']} (١ – {toArabicDigits(maxA)})",
+    onDismiss: "close_dialogs",
+    content: ui.column(gap: 10, crossAlign: "stretch", children: [
+      fullPillBtn("تحديد كامل آيات الصفحة الحالية", "set_hifz_whole_page", "{pal['accentSoft']}", "{pal['accent']}", "auto_stories", "{pal['accent']}"),
+      ui.row(mainSize: "max", align: "between", children: [
+        ui.text("من الآية:", size: 13, weight: "bold", color: "{pal['text']}"),
+        ui.row(gap: 8, children: [
+          iconPill("remove", "set_hifz_from", "{pal['surfaceAlt']}", "{pal['text']}", mkMap(["delta", -1])),
+          ui.badge(toArabicDigits(hFrom), bg: "{pal['accentSoft']}", color: "{pal['accent']}"),
+          iconPill("add", "set_hifz_from", "{pal['surfaceAlt']}", "{pal['text']}", mkMap(["delta", 1]))
+        ])
+      ]),
+      ui.row(mainSize: "max", align: "between", children: [
+        ui.text("إلى الآية:", size: 13, weight: "bold", color: "{pal['text']}"),
+        ui.row(gap: 8, children: [
+          iconPill("remove", "set_hifz_to", "{pal['surfaceAlt']}", "{pal['text']}", mkMap(["delta", -1])),
+          ui.badge(toArabicDigits(hTo), bg: "{pal['accentSoft']}", color: "{pal['accent']}"),
+          iconPill("add", "set_hifz_to", "{pal['surfaceAlt']}", "{pal['text']}", mkMap(["delta", 1]))
+        ])
+      ]),
+      ui.text("تكرار كل آية:", size: 12, weight: "bold", color: "{pal['sub']}", align: "right"),
+      ui.row(gap: 6, wrap: true, children: ayahRepChips),
+      ui.text("تكرار المقطع كاملاً:", size: 12, weight: "bold", color: "{pal['sub']}", align: "right"),
+      ui.row(gap: 6, wrap: true, children: rangeRepChips),
+      ui.divider(color: "{pal['border']}"),
+      fullPillBtn(
+        if tasmiaOn: "إيقاف وضع التسميع" else: "تفعيل وضع التسميع",
+        "toggle_tasmia",
+        if tasmiaOn: "{pal['goldSoft']}" else: "{pal['surfaceAlt']}",
+        if tasmiaOn: "{pal['gold']}" else: "{pal['text']}",
+        "visibility_off",
+        "{pal['gold']}"
+      ),
+      ui.text("يُخفي آيات الصفحة ببطاقات معتمة وتُكشف كل آية عند الضغط عليها.", size: 11, color: "{pal['sub']}", align: "right")
+    ]),
+    actions: [
+      if hifzOn:
+        pillBtn("إيقاف التكرار", "stop_hifz_repeat", "{pal['danger']}", "#FFFFFF", "stop")
+      else:
+        pillBtn("بدء التكرار", "start_hifz_repeat", "{pal['accent']}", "#FFFFFF", "repeat"),
+      pillBtn("إغلاق", "close_dialogs", "{pal['surfaceAlt']}", "{pal['text']}", "", "{pal['border']}")
+    ]
+  )
+
+buildNoteDialog(st: Map, pal: Map) -> Map?:
+  if st["showNoteDialog"] != true:
+    return null
+  sNum = (st["selSurah"] as num).toInt()
+  aNum = (st["selAyah"] as num).toInt()
+  if sNum <= 0 or aNum <= 0:
+    return null
+  pg = (st["page"] as num).toInt()
+  sm = getSurahMeta(sNum)
+  detail = getAyahDetail(pg, sNum, aNum)
+  aText = if detail != null: cleanAyahForCairo("{detail['t']}") else: ""
+  bmKey = "{sNum}:{aNum}"
+  notesMap = st["notes"] as Map
+  hasExisting = notesMap.containsKey(bmKey)
+
+  var actBtns = [
+    pillBtn("حفظ التدبّر", "save_note", "{pal['accent']}", "#FFFFFF", "check_circle")
+  ]
+  if hasExisting:
+    actBtns.add(pillBtn("حذف", "delete_note", "{pal['surfaceAlt']}", "{pal['danger']}", "delete", "{pal['danger']}", mkMap(["key", bmKey])))
+  actBtns.add(pillBtn("إغلاق", "close_dialogs", "{pal['surfaceAlt']}", "{pal['text']}", "", "{pal['border']}"))
+
+  return ui.dialog(
+    title: "تدبّر وخاطرة شخصية",
+    subtitle: "{sm['name']} · الآية {toArabicDigits(aNum)}",
+    onDismiss: "close_dialogs",
+    content: ui.column(gap: 10, crossAlign: "stretch", children: [
+      if aText.isNotEmpty:
+        ui.box(
+          bg: "{pal['goldSoft']}",
+          radius: 12,
+          padding: 11,
+          child: ui.text(aText, size: 15, weight: "bold", color: "{pal['text']}", align: "right", height: 1.7)
+        ),
+      ui.textField(
+        hint: "اكتب تدبّرك أو فائدتك حول هذه الآية...",
+        value: "{st['noteDraft']}",
+        onChanged: "set_note_draft",
+        filled: true
+      )
+    ]),
+    actions: actBtns
+  )
+
+buildBookmarkDialog(st: Map, pal: Map) -> Map?:
+  if st["showBmDialog"] != true:
+    return null
+  sNum = (st["selSurah"] as num).toInt()
+  aNum = (st["selAyah"] as num).toInt()
+  if sNum <= 0 or aNum <= 0:
+    return null
+  sm = getSurahMeta(sNum)
+  bmKey = "{sNum}:{aNum}"
+  bms = st["bookmarks"] as Map
+  hasBm = bms.containsKey(bmKey)
+  curTag = if hasBm: "{(bms[bmKey] as Map)['tag'] ?? 'khatmah'}" else: ""
+
+  var actBtns = []
+  if hasBm:
+    actBtns.add(pillBtn("إزالة العلامة", "remove_bookmark", "{pal['surfaceAlt']}", "{pal['danger']}", "delete", "{pal['danger']}", mkMap(["key", bmKey])))
+  actBtns.add(pillBtn("إغلاق", "close_dialogs", "{pal['surfaceAlt']}", "{pal['text']}", "", "{pal['border']}"))
+
+  return ui.dialog(
+    title: "حفظ علامة ملوّنة",
+    subtitle: "{sm['name']} · الآية {toArabicDigits(aNum)}",
+    onDismiss: "close_dialogs",
+    content: ui.column(gap: 8, crossAlign: "stretch", children: [
+      fullPillBtn("ختمة التلاوة (ذهبي)", "save_bookmark_tag", if curTag == "khatmah": "#D97706" else: "{pal['surfaceAlt']}", if curTag == "khatmah": "#FFFFFF" else: "#D97706", "star_rounded", "#D97706", mkMap(["tag", "khatmah"])),
+      fullPillBtn("موضع الحفظ (زمردي)", "save_bookmark_tag", if curTag == "hifz": "#059669" else: "{pal['surfaceAlt']}", if curTag == "hifz": "#FFFFFF" else: "#059669", "star_rounded", "#059669", mkMap(["tag", "hifz"])),
+      fullPillBtn("موضع المراجعة (سماوي)", "save_bookmark_tag", if curTag == "review": "#0284C7" else: "{pal['surfaceAlt']}", if curTag == "review": "#FFFFFF" else: "#0284C7", "star_rounded", "#0284C7", mkMap(["tag", "review"]))
+    ]),
+    actions: actBtns
+  )
+
+buildQuickJumpDialog(st: Map, pal: Map) -> Map?:
+  if st["showJumpDialog"] != true:
+    return null
+  meta = getMeta()
+  juzList = meta["juz"] as List
+  var juzChips = []
+  for j in juzList:
+    jm = j as Map
+    jNum = (jm["j"] as num).toInt()
+    jPg = (jm["p"] as num).toInt()
+    juzChips.add(
+      ui.box(
+        bg: "{pal['surfaceAlt']}",
+        borderColor: "{pal['border']}",
+        borderWidth: 1,
+        radius: 9,
+        px: 10,
+        py: 6,
+        onTap: "go_page",
+        payload: mkMap(["page", jPg]),
+        child: ui.text(toArabicDigits(jNum), size: 12, weight: "bold", color: "{pal['accent']}")
+      )
+    )
+
+  var hizbChips = []
+  var hIdx = 1
+  while hIdx <= 60:
+    hPg = 1 + (((hIdx - 1) * 604) ~/ 60)
+    if hPg > 604:
+      hPg = 604
+    hizbChips.add(
+      ui.box(
+        bg: "{pal['surfaceAlt']}",
+        borderColor: "{pal['border']}",
+        borderWidth: 1,
+        radius: 8,
+        px: 8,
+        py: 5,
+        onTap: "go_page",
+        payload: mkMap(["page", hPg]),
+        child: ui.text(toArabicDigits(hIdx), size: 11, weight: "bold", color: "{pal['gold']}")
+      )
+    )
+    hIdx += 1
+
+  return ui.dialog(
+    title: "الانتقال السريع",
+    subtitle: "اختر رقم الصفحة (١–٦٠٤) أو الجزء أو الحزب",
+    onDismiss: "close_dialogs",
+    content: ui.column(gap: 10, crossAlign: "stretch", children: [
+      ui.row(gap: 8, mainSize: "max", children: [
+        ui.expanded(
+          child: ui.textField(
+            hint: "رقم الصفحة (١ - ٦٠٤)",
+            value: "{st['jumpPageInput']}",
+            onChanged: "set_jump_input",
+            filled: true
+          )
+        ),
+        pillBtn("انتقال", "jump_to_input_page", "{pal['accent']}", "#FFFFFF")
+      ]),
+      ui.text("الأجزاء (١ – ٣٠):", size: 12, weight: "bold", color: "{pal['sub']}", align: "right"),
+      ui.row(gap: 5, wrap: true, children: juzChips),
+      ui.text("الأحزاب (١ – ٦٠):", size: 12, weight: "bold", color: "{pal['sub']}", align: "right"),
+      ui.row(gap: 5, wrap: true, children: hizbChips)
+    ]),
+    actions: [
+      pillBtn("إغلاق", "close_dialogs", "{pal['surfaceAlt']}", "{pal['text']}", "", "{pal['border']}")
+    ]
+  )
+
+buildActiveDialog(st: Map, pal: Map) -> Map?:
+  if st["showTafsir"] == true:
+    return buildTafsirDialog(st, pal)
+  if st["showHifzDialog"] == true:
+    return buildHifzDialog(st, pal)
+  if st["showNoteDialog"] == true:
+    return buildNoteDialog(st, pal)
+  if st["showBmDialog"] == true:
+    return buildBookmarkDialog(st, pal)
+  if st["showJumpDialog"] == true:
+    return buildQuickJumpDialog(st, pal)
+  return null
+
+render(rawState: Map) async -> Future<Map>:
+  st = await hydrateState(rawState)
+  pal = paletteFor("{st['theme']}")
+  isDark = pal["isDark"] == true
+  tab = (st["tab"] as num).toInt()
+  dlActive = st["dlActive"] == true
+  reciting = st["reciting"] == true
+  toast = "{st['toast']}"
+
+  navBar = ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['border']}",
+    borderWidth: 1.1,
+    radius: 20,
+    px: 6,
+    py: 6,
+    shadow: true,
+    child: ui.row(mainSize: "max", align: "around", children: [
+      navTabItem("المصحف", "menu_book", 0, tab, pal),
+      navTabItem("الفهرس", "layers", 1, tab, pal),
+      navTabItem("البحث", "search", 2, tab, pal),
+      navTabItem("الختمة", "event_available", 3, tab, pal),
+      navTabItem("الإعدادات", "tune", 4, tab, pal)
+    ])
+  )
+
+  # Tab 0: 100% Full-Screen Distraction-Free Madinah Mushaf with 3D Book Page-Turn!
+  if tab == 0:
+    return ui.page(
+      bg: "{pal['pageBg']}",
+      rtl: true,
+      scroll: false,
+      theme: if isDark: "dark" else: "light",
+      body: buildMushafFullscreen(st, pal, navBar),
+      dialog: buildActiveDialog(st, pal)
+    )
+
+  # Tabs 1..4: Clean Scrollable Index / Search / Khatmah / Settings
+  var bodyWidget = buildIndexTab(st, pal)
+  if tab == 2:
+    bodyWidget = buildSearchTab(st, pal)
+  else if tab == 3:
+    bodyWidget = buildKhatmahTab(st, pal)
+  else if tab == 4:
+    bodyWidget = buildSettingsTab(st, pal)
+
+  var pageChildren = []
+  if toast.isNotEmpty:
+    pageChildren.add(
+      ui.box(
+        bg: "{pal['accentSoft']}",
+        borderColor: "{pal['accent']}",
+        borderWidth: 1,
+        radius: 10,
+        px: 12,
+        py: 8,
+        child: ui.row(mainSize: "max", align: "between", children: [
+          ui.text(toast, size: 12, weight: "bold", color: "{pal['accent']}"),
+          iconPill("close", "clear_toast", "transparent", "{pal['accent']}")
+        ])
+      )
+    )
+
+  pageChildren.add(bodyWidget)
+
+  if dlActive:
+    pageChildren.add(ui.ticker(key: "mushaf_dl_ticker", intervalMs: 400, running: true, onTick: "dl_poll_tick"))
+  if st["audioDlActive"] == true:
+    pageChildren.add(ui.ticker(key: "mushaf_audio_dl_ticker", intervalMs: 450, running: true, onTick: "audio_dl_poll_tick"))
+  if st["tafsirDlActive"] == true:
+    pageChildren.add(ui.ticker(key: "mushaf_tafsir_dl_ticker", intervalMs: 450, running: true, onTick: "tafsir_dl_poll_tick"))
+  if reciting:
+    pageChildren.add(ui.ticker(key: "mushaf_audio_ticker", intervalMs: 250, running: true, onTick: "audio_sync_tick"))
+
+  return ui.page(
+    bg: "{pal['bg']}",
+    rtl: true,
+    scroll: true,
+    theme: if isDark: "dark" else: "light",
+    body: ui.box(
+      padding: 10,
+      child: ui.column(gap: 10, children: pageChildren)
+    ),
+    bottomBar: ui.box(px: 10, py: 6, bg: "{pal['bg']}", child: navBar)
+  )
+
+onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
+  st = await hydrateState(rawState)
+  st["toast"] = ""
+
+  if action == "clear_toast":
+    return st
+
+  if action == "close_dialogs":
+    st["showTafsir"] = false
+    st["showHifzDialog"] = false
+    st["showNoteDialog"] = false
+    st["showBmDialog"] = false
+    st["showJumpDialog"] = false
+    return st
+
+  if action == "toggle_chrome":
+    st["chromeVisible"] = not (st["chromeVisible"] == true)
+    if st["chromeVisible"] == true:
+      st["selSurah"] = 0
+      st["selAyah"] = 0
+      st["selEndAyah"] = 0
+      st["multiSelectMode"] = false
+      st["showTafsir"] = false
+    return st
+
+  if action == "set_tab":
+    newTab = ((payload["index"] as num? ?? 0).toInt())
+    st["tab"] = newTab
+    if newTab == 0:
+      st["chromeVisible"] = false
+    else if newTab == 4:
+      await refreshAudioStorageStats(st)
+    return st
+
+  if action == "set_juz_dl_num":
+    jv = int.tryParse("{payload['value'] ?? '30'}") ?? 30
+    if jv < 1:
+      jv = 1
+    if jv > 30:
+      jv = 30
+    st["juzDlNum"] = jv
+    return st
+
+  if action == "download_juz_audio":
+    if st["audioDlActive"] == true:
+      st["toast"] = "هناك تحميل صوتي جارٍ حالياً"
+      return st
+    rid = normalizeReciterId((st["reciterId"] as num).toInt())
+    jNum = (st["juzDlNum"] as num? ?? 30).toInt()
+    meta = getMeta()
+    juzList = meta["juz"] as List
+    var startPg = 1
+    var endPg = 604
+    for jItem in juzList:
+      jm = jItem as Map
+      jn = (jm["j"] as num).toInt()
+      if jn == jNum:
+        startPg = (jm["p"] as num).toInt()
+      else if jn == jNum + 1:
+        endPg = (jm["p"] as num).toInt()
+    surahs = meta["surahs"] as List
+    var targetSurahs = []
+    for sItem in surahs:
+      sm = sItem as Map
+      sp = (sm["p"] as num).toInt()
+      sep = (sm["ep"] as num).toInt()
+      if sep >= startPg and sp <= endPg:
+        targetSurahs.add((sm["n"] as num).toInt())
+    var batchItems = []
+    for ts in targetSurahs:
+      sNum = (ts as num).toInt()
+      sm = getSurahMeta(sNum)
+      maxA = (sm["ayas"] as num).toInt()
+      urls = await fetchChapterAyahUrls(rid, sNum)
+      if urls != null:
+        var aIdx = 1
+        while aIdx <= maxA:
+          u = "{urls['{aIdx}'] ?? ''}".trim()
+          if u.isNotEmpty:
+            batchItems.add(mkMap([
+              "url", u,
+              "relPath", surahAudioRelPath(rid, sNum, aIdx)
+            ]))
+          aIdx += 1
+    if batchItems.isEmpty:
+      st["toast"] = "تعذّر جلب روابط الجزء — تحقق من الإنترنت"
+      return st
+    res = await rt.startDownloadBatch("surah_audio", batchItems)
+    if (res is Map) and (res as Map)["ok"] == true:
+      st["audioDlActive"] = true
+      st["audioDlSurah"] = 0
+      st["audioDlSurahs"] = targetSurahs
+      st["audioDlLabel"] = "الجزء {toArabicDigits(jNum)}"
+      st["audioDlReciter"] = rid
+      st["audioDlDone"] = 0
+      st["audioDlTotal"] = batchItems.length
+      st["audioDlPercent"] = 0
+      st["toast"] = "بدأ تحميل صوتيات الجزء {toArabicDigits(jNum)} ({toArabicDigits(targetSurahs.length)} سورة)"
+    else:
+      st["toast"] = "تعذّر بدء تحميل الجزء"
+    return st
+
+  if action == "delete_surah_audio":
+    sNum = ((payload["s"] as num? ?? 0).toInt())
+    rid = normalizeReciterId(((payload["rid"] as num? ?? st["reciterId"]).toInt()))
+    if sNum > 0:
+      await rt.workDirDelete(surahAudioDir(rid, sNum))
+      dls = mkMap([])
+      oldDls = st["downloadedSurahs"] as Map
+      for e in oldDls.entries:
+        dls[e.key] = e.value
+      dls.remove("{rid}_{sNum}")
+      st["downloadedSurahs"] = dls
+      await refreshAudioStorageStats(st)
+      persistPrefs(st)
+      sm = getSurahMeta(sNum)
+      st["toast"] = "تم حذف صوتيات {sm['name']}"
+    return st
+
+  if action == "download_current_surah_audio" or action == "download_surah_audio":
+    rid = normalizeReciterId((st["reciterId"] as num).toInt())
+    var targetSurah = ((payload["s"] as num? ?? 0).toInt())
+    if targetSurah <= 0:
+      first = firstAyahOnPage((st["page"] as num).toInt())
+      targetSurah = (first["s"] as num).toInt()
+    sm = getSurahMeta(targetSurah)
+    sName = "{sm['name']}"
+    maxA = (sm["ayas"] as num).toInt()
+    cntRes = await rt.workDirCount(surahAudioDir(rid, targetSurah), ".mp3")
+    haveCnt = if (cntRes is Map): ((cntRes as Map)["count"] as num? ?? 0).toInt() else: 0
+    if maxA > 0 and haveCnt >= maxA:
+      dls = mkMap([])
+      oldDls = st["downloadedSurahs"] as Map
+      for e in oldDls.entries:
+        dls[e.key] = e.value
+      dls["{rid}_{targetSurah}"] = true
+      st["downloadedSurahs"] = dls
+      await refreshAudioStorageStats(st)
+      persistPrefs(st)
+      st["toast"] = "{sName} محمّلة بالكامل بالفعل"
+      return st
+    if st["audioDlActive"] == true:
+      st["toast"] = "هناك سورة قيد التحميل حالياً"
+      return st
+    urls = await fetchChapterAyahUrls(rid, targetSurah)
+    if urls == null:
+      st["toast"] = "تعذّر جلب روابط التلاوة — تحقق من الإنترنت"
+      return st
+    var batchItems = []
+    var aIdx = 1
+    while aIdx <= maxA:
+      u = "{urls['{aIdx}'] ?? ''}".trim()
+      if u.isNotEmpty:
+        batchItems.add(mkMap([
+          "url", u,
+          "relPath", surahAudioRelPath(rid, targetSurah, aIdx)
+        ]))
+      aIdx += 1
+    if batchItems.isEmpty:
+      st["toast"] = "تعذّر تجهيز ملفات السورة"
+      return st
+    res = await rt.startDownloadBatch("surah_audio", batchItems)
+    if (res is Map) and (res as Map)["ok"] == true:
+      st["audioDlActive"] = true
+      st["audioDlSurah"] = targetSurah
+      st["audioDlSurahs"] = [targetSurah]
+      st["audioDlLabel"] = ""
+      st["audioDlReciter"] = rid
+      st["audioDlDone"] = haveCnt
+      st["audioDlTotal"] = batchItems.length
+      st["audioDlPercent"] = if batchItems.length > 0: (haveCnt * 100) ~/ batchItems.length else: 0
+      st["toast"] = "بدأ تحميل {sName} ({reciterShortById(rid)})"
+    else:
+      st["toast"] = "تعذّر بدء تحميل السورة"
+    return st
+
+  if action == "cancel_surah_audio_dl":
+    await rt.cancelDownload("surah_audio")
+    st["audioDlActive"] = false
+    st["audioDlLabel"] = ""
+    await refreshAudioStorageStats(st)
+    st["toast"] = "تم إيقاف التحميل"
+    return st
+
+  if action == "audio_dl_poll_tick":
+    if st["audioDlActive"] != true:
+      return st
+    prog = await rt.downloadProgress("surah_audio")
+    if (prog is Map):
+      pm = prog as Map
+      pst = "{pm['status'] ?? 'idle'}"
+      done = ((pm["extractedCount"] as num? ?? 0).toInt())
+      tot = ((pm["totalEntries"] as num? ?? st["audioDlTotal"]).toInt())
+      pct = ((pm["percent"] as num? ?? 0).toInt())
+      dlBytes = ((pm["downloadedBytes"] as num? ?? 0).toDouble())
+      st["audioDlDone"] = done
+      st["audioDlTotal"] = tot
+      st["audioDlPercent"] = pct
+      st["audioDlMb"] = (dlBytes / (1024.0 * 1024.0)).toStringAsFixed(1)
+      if pst == "done":
+        sNum = (st["audioDlSurah"] as num).toInt()
+        rid = (st["audioDlReciter"] as num).toInt()
+        customLbl = "{st['audioDlLabel']}".trim()
+        dls = mkMap([])
+        oldDls = st["downloadedSurahs"] as Map
+        for e in oldDls.entries:
+          dls[e.key] = e.value
+        rawSurahs = st["audioDlSurahs"]
+        if (rawSurahs is List) and (rawSurahs as List).isNotEmpty:
+          for ts in (rawSurahs as List):
+            dls["{rid}_{(ts as num).toInt()}"] = true
+        else if sNum > 0:
+          dls["{rid}_{sNum}"] = true
+        st["downloadedSurahs"] = dls
+        st["audioDlActive"] = false
+        st["audioDlLabel"] = ""
+        await refreshAudioStorageStats(st)
+        persistPrefs(st)
+        if customLbl.isNotEmpty:
+          st["toast"] = "تم تحميل {customLbl} للاستماع بدون إنترنت"
+        else:
+          sm = getSurahMeta(if sNum > 0: sNum else: 1)
+          st["toast"] = "تم تحميل {sm['name']} للاستماع بدون إنترنت"
+      else if pst == "error" or pst == "cancelled":
+        st["audioDlActive"] = false
+        st["audioDlLabel"] = ""
+        await refreshAudioStorageStats(st)
+        if pst == "error":
+          st["toast"] = "توقّف التحميل — يمكنك الإكمال لاحقاً"
+    return st
+
+  if action == "start_initial_setup_all":
+    st["dlError"] = ""
+    if (st["pagesCount"] as num).toInt() < 604 and st["dlActive"] != true:
+      resP = await rt.startDownloadZip("mushaf_pages", MUSHAF_ZIP_URL, "pages", true)
+      if (resP is Map) and (resP as Map)["ok"] == true:
+        st["dlActive"] = true
+        st["dlStatus"] = "{(resP as Map)['status'] ?? 'downloading'}"
+        st["dlPercent"] = ((resP as Map)["percent"] as num? ?? 0).toInt()
+      else:
+        st["dlError"] = if (resP is Map): "{(resP as Map)['error'] ?? 'فشل بدء تحميل الصفحات'}" else: "فشل بدء تحميل الصفحات"
+    tfSlug = "ar-tafsir-muyassar"
+    dlTafsirs = st["downloadedTafsirs"] as Map
+    if not dlTafsirs.containsKey(tfSlug) and st["tafsirDlActive"] != true:
+      cntRes = await rt.workDirCount("tafsir/{tfSlug}", ".json")
+      haveCnt = if (cntRes is Map): ((cntRes as Map)["count"] as num? ?? 0).toInt() else: 0
+      if haveCnt >= 114:
+        dls = mkMap([])
+        for e in dlTafsirs.entries:
+          dls[e.key] = e.value
+        dls[tfSlug] = true
+        st["downloadedTafsirs"] = dls
+      else:
+        var batchItems = []
+        var sIdx = 1
+        while sIdx <= 114:
+          batchItems.add(mkMap([
+            "url", "{TAFSIR_CDN_BASE}/{tfSlug}/{sIdx}.json",
+            "relPath", tafsirRelPath(tfSlug, sIdx)
+          ]))
+          sIdx += 1
+        resT = await rt.startDownloadBatch("tafsir_dl", batchItems)
+        if (resT is Map) and (resT as Map)["ok"] == true:
+          st["tafsirDlActive"] = true
+          st["tafsirDlSlug"] = tfSlug
+          st["tafsirDlDone"] = haveCnt
+          st["tafsirDlTotal"] = 114
+          st["tafsirDlPercent"] = (haveCnt * 100) ~/ 114
+    persistPrefs(st)
+    if st["curPageReady"] != true:
+      await ensurePageReady(st, (st["page"] as num).toInt())
+    st["toast"] = "بدأ تحميل صفحات المصحف والتفسير الميسّر معاً"
+    return st
+
+  if action == "start_full_download":
+    st["dlError"] = ""
+    res = await rt.startDownloadZip("mushaf_pages", MUSHAF_ZIP_URL, "pages", true)
+    if (res is Map) and (res as Map)["ok"] == true:
+      st["dlActive"] = true
+      st["dlStatus"] = "{(res as Map)['status'] ?? 'downloading'}"
+      st["dlPercent"] = ((res as Map)["percent"] as num? ?? 0).toInt()
+      st["dlPromptDismissed"] = true
+      persistPrefs(st)
+      if st["curPageReady"] != true:
+        await ensurePageReady(st, (st["page"] as num).toInt())
+    else:
+      err = if (res is Map): "{(res as Map)['error'] ?? 'فشل بدء التحميل'}" else: "فشل بدء التحميل"
+      st["dlError"] = err
+      st["toast"] = err
+    return st
+
+  if action == "dismiss_dl_prompt":
+    st["dlPromptDismissed"] = true
+    persistPrefs(st)
+    await ensurePageReady(st, (st["page"] as num).toInt())
+    return st
+
+  if action == "fetch_current_page":
+    ok = await ensurePageReady(st, (st["page"] as num).toInt())
+    if not ok:
+      st["toast"] = "تعذّر تحميل الصفحة — تحقق من الإنترنت"
+    return st
+
+  if action == "dl_poll_tick":
+    prog = await rt.downloadProgress("mushaf_pages")
+    if (prog is Map):
+      pm = prog as Map
+      pst = "{pm['status'] ?? 'idle'}"
+      st["dlStatus"] = pst
+      st["dlPercent"] = ((pm["percent"] as num? ?? 0).toInt())
+      dlBytes = ((pm["downloadedBytes"] as num? ?? 0).toDouble())
+      totBytes = ((pm["totalBytes"] as num? ?? 63441877).toDouble())
+      st["dlDownloadedMb"] = (dlBytes / (1024.0 * 1024.0)).toStringAsFixed(1)
+      if totBytes > 0.0:
+        st["dlTotalMb"] = (totBytes / (1024.0 * 1024.0)).toStringAsFixed(1)
+      st["dlExtracted"] = ((pm["extractedCount"] as num? ?? 0).toInt())
+      if pst == "done":
+        st["dlActive"] = false
+        cntRes = await rt.workDirCount("pages", ".png")
+        if (cntRes is Map):
+          st["pagesCount"] = ((cntRes as Map)["count"] as num? ?? 604).toInt()
+        await ensurePageReady(st, (st["page"] as num).toInt())
+        st["toast"] = "تم تحميل جميع صفحات المصحف (٦٠٤ صفحة)"
+      else if pst == "error":
+        st["dlActive"] = false
+        st["dlError"] = "{pm['error'] ?? 'خطأ في التحميل'}"
+        st["toast"] = "توقّف التحميل — يمكنك المحاولة مجدداً"
+    return st
+
+  if action == "next_page" or action == "prev_page" or action == "go_page":
+    var target = (st["page"] as num).toInt()
+    if action == "next_page":
+      target += 1
+    else if action == "prev_page":
+      target -= 1
+    else:
+      target = ((payload["page"] as num? ?? target).toInt())
+    if target < 1:
+      target = 1
+    if target > 604:
+      target = 604
+    st["page"] = target
+    st["tab"] = 0
+    st["chromeVisible"] = false
+    st["showTafsir"] = false
+    st["showHifzDialog"] = false
+    st["showNoteDialog"] = false
+    st["showBmDialog"] = false
+    st["showJumpDialog"] = false
+    st["tasmiaRevealed"] = []
+    if payload.containsKey("s") and payload.containsKey("a"):
+      sP = (payload["s"] as num).toInt()
+      aP = (payload["a"] as num).toInt()
+      st["selSurah"] = sP
+      st["selAyah"] = aP
+      st["selEndAyah"] = aP
+      st["multiSelectMode"] = false
+    else if not (st["multiSelectMode"] == true and (action == "next_page" or action == "prev_page")):
+      st["selSurah"] = 0
+      st["selAyah"] = 0
+      st["selEndAyah"] = 0
+      st["multiSelectMode"] = false
+    recordPageRead(st, target)
+    persistPrefs(st)
+    await ensurePageReady(st, target)
+    return st
+
+  if action == "page_tap":
+    pg = (st["page"] as num).toInt()
+    nx = ((payload["nx"] as num? ?? -1.0).toDouble())
+    ny = ((payload["ny"] as num? ?? -1.0).toDouble())
+    if nx >= 0.0 and ny >= 0.0:
+      hit = findAyahAtPoint(pg, nx, ny)
+      if st["tasmiaMode"] == true:
+        if hit != null:
+          sNum = (hit["s"] as num).toInt()
+          aNum = (hit["a"] as num).toInt()
+          k = "{sNum}:{aNum}"
+          var nextRev = []
+          var found = false
+          for rk in (st["tasmiaRevealed"] as List):
+            if "{rk}" == k:
+              found = true
+            else:
+              nextRev.add("{rk}")
+          if not found:
+            nextRev.add(k)
+          st["tasmiaRevealed"] = nextRev
+          await rt.haptic("selection")
+        else:
+          st["chromeVisible"] = not (st["chromeVisible"] == true)
+        return st
+      if hit != null:
+        sNum = (hit["s"] as num).toInt()
+        aNum = (hit["a"] as num).toInt()
+        st["chromeVisible"] = false
+        st["showTafsir"] = false
+        curSelS = (st["selSurah"] as num).toInt()
+        curSelA = (st["selAyah"] as num).toInt()
+        rawEnd = (st["selEndAyah"] as num? ?? 0).toInt()
+        curEndA = if rawEnd >= curSelA: rawEnd else: curSelA
+        if st["multiSelectMode"] == true and curSelS > 0:
+          if sNum == curSelS:
+            if aNum < curSelA:
+              st["selAyah"] = aNum
+              st["selEndAyah"] = curEndA
+            else:
+              st["selEndAyah"] = aNum
+          else:
+            st["selSurah"] = sNum
+            st["selAyah"] = aNum
+            st["selEndAyah"] = aNum
+          await rt.haptic("selection")
+        else if curSelS == sNum and curSelA == aNum and curEndA == aNum:
+          st["selSurah"] = 0
+          st["selAyah"] = 0
+          st["selEndAyah"] = 0
+          st["multiSelectMode"] = false
+        else:
+          st["selSurah"] = sNum
+          st["selAyah"] = aNum
+          st["selEndAyah"] = aNum
+          st["multiSelectMode"] = false
+          await rt.haptic("selection")
+      else:
+        # Tapped empty area: close popup if open, otherwise toggle fullscreen chrome!
+        if (st["selSurah"] as num).toInt() > 0:
+          st["selSurah"] = 0
+          st["selAyah"] = 0
+          st["selEndAyah"] = 0
+          st["multiSelectMode"] = false
+          st["showTafsir"] = false
+        else:
+          st["chromeVisible"] = not (st["chromeVisible"] == true)
+    return st
+
+  if action == "toggle_multi_select":
+    sNum = (st["selSurah"] as num).toInt()
+    aNum = (st["selAyah"] as num).toInt()
+    if sNum > 0 and aNum > 0:
+      nextMulti = not (st["multiSelectMode"] == true)
+      st["multiSelectMode"] = nextMulti
+      if nextMulti:
+        rawEnd = (st["selEndAyah"] as num? ?? 0).toInt()
+        if rawEnd < aNum:
+          st["selEndAyah"] = aNum
+        if (st["selEndAyah"] as num).toInt() == aNum:
+          st["toast"] = "اضغط على آخر آية لتحديد النطاق"
+      else:
+        st["selEndAyah"] = aNum
+      await rt.haptic("selection")
+    return st
+
+  if action == "extend_sel_ayah":
+    sNum = (st["selSurah"] as num).toInt()
+    aNum = (st["selAyah"] as num).toInt()
+    delta = ((payload["delta"] as num? ?? 1).toInt())
+    if sNum > 0 and aNum > 0:
+      sm = getSurahMeta(sNum)
+      maxA = (sm["ayas"] as num).toInt()
+      rawEnd = (st["selEndAyah"] as num? ?? 0).toInt()
+      curEnd = if rawEnd >= aNum: rawEnd else: aNum
+      var nextEnd = curEnd + delta
+      if nextEnd < aNum:
+        nextEnd = aNum
+      if nextEnd > maxA:
+        nextEnd = maxA
+      st["selEndAyah"] = nextEnd
+      st["multiSelectMode"] = true
+      await rt.haptic("selection")
+    return st
+
+  if action == "clear_sel_ayah":
+    st["selSurah"] = 0
+    st["selAyah"] = 0
+    st["selEndAyah"] = 0
+    st["multiSelectMode"] = false
+    st["showTafsir"] = false
+    return st
+
+  if action == "toggle_tafsir":
+    nextShow = not (st["showTafsir"] == true)
+    st["showTafsir"] = nextShow
+    if nextShow:
+      pg = (st["page"] as num).toInt()
+      sNum = (st["selSurah"] as num).toInt()
+      aNum = (st["selAyah"] as num).toInt()
+      slug = "{st['activeTafsir']}"
+      st["tafsirText"] = await loadTafsirText(slug, pg, sNum, aNum)
+    return st
+
+  if action == "select_tafsir":
+    slug = normalizeTafsirSlug("{payload['slug'] ?? 'ar-tafsir-muyassar'}")
+    st["activeTafsir"] = slug
+    persistPrefs(st)
+    if st["showTafsir"] == true:
+      pg = (st["page"] as num).toInt()
+      sNum = (st["selSurah"] as num).toInt()
+      aNum = (st["selAyah"] as num).toInt()
+      if sNum > 0 and aNum > 0:
+        st["tafsirText"] = await loadTafsirText(slug, pg, sNum, aNum)
+    return st
+
+  if action == "download_tafsir":
+    slug = normalizeTafsirSlug("{payload['slug'] ?? 'ar-tafsir-muyassar'}")
+    tName = tafsirNameBySlug(slug)
+    cntRes = await rt.workDirCount("tafsir/{slug}", ".json")
+    haveCnt = if (cntRes is Map): ((cntRes as Map)["count"] as num? ?? 0).toInt() else: 0
+    if haveCnt >= 114:
+      dls = mkMap([])
+      oldDls = st["downloadedTafsirs"] as Map
+      for e in oldDls.entries:
+        dls[e.key] = e.value
+      dls[slug] = true
+      st["downloadedTafsirs"] = dls
+      persistPrefs(st)
+      st["toast"] = "{tName} محمّل بالكامل بالفعل"
+      return st
+    if st["tafsirDlActive"] == true:
+      st["toast"] = "هناك تفسير قيد التحميل حالياً"
+      return st
+    var batchItems = []
+    var sIdx = 1
+    while sIdx <= 114:
+      batchItems.add(mkMap([
+        "url", "{TAFSIR_CDN_BASE}/{slug}/{sIdx}.json",
+        "relPath", tafsirRelPath(slug, sIdx)
+      ]))
+      sIdx += 1
+    res = await rt.startDownloadBatch("tafsir_dl", batchItems)
+    if (res is Map) and (res as Map)["ok"] == true:
+      st["tafsirDlActive"] = true
+      st["tafsirDlSlug"] = slug
+      st["tafsirDlDone"] = haveCnt
+      st["tafsirDlTotal"] = 114
+      st["tafsirDlPercent"] = (haveCnt * 100) ~/ 114
+      st["toast"] = "بدأ تحميل {tName} (١١٤ سورة)"
+    else:
+      st["toast"] = "تعذّر بدء تحميل التفسير"
+    return st
+
+  if action == "cancel_tafsir_dl":
+    await rt.cancelDownload("tafsir_dl")
+    st["tafsirDlActive"] = false
+    st["toast"] = "تم إيقاف تحميل التفسير"
+    return st
+
+  if action == "tafsir_dl_poll_tick":
+    if st["tafsirDlActive"] != true:
+      return st
+    prog = await rt.downloadProgress("tafsir_dl")
+    if (prog is Map):
+      pm = prog as Map
+      pst = "{pm['status'] ?? 'idle'}"
+      done = ((pm["extractedCount"] as num? ?? 0).toInt())
+      tot = ((pm["totalEntries"] as num? ?? 114).toInt())
+      pct = ((pm["percent"] as num? ?? 0).toInt())
+      st["tafsirDlDone"] = done
+      st["tafsirDlTotal"] = tot
+      st["tafsirDlPercent"] = pct
+      if pst == "done":
+        slug = "{st['tafsirDlSlug']}"
+        tName = tafsirNameBySlug(slug)
+        dls = mkMap([])
+        oldDls = st["downloadedTafsirs"] as Map
+        for e in oldDls.entries:
+          dls[e.key] = e.value
+        dls[slug] = true
+        st["downloadedTafsirs"] = dls
+        st["tafsirDlActive"] = false
+        persistPrefs(st)
+        st["toast"] = "تم تحميل {tName} بالكامل للاستخدام بدون إنترنت"
+      else if pst == "error" or pst == "cancelled":
+        st["tafsirDlActive"] = false
+        if pst == "error":
+          st["toast"] = "توقّف تحميل التفسير — يمكنك الإكمال لاحقاً"
+    return st
+
+  if action == "recite_current_page":
+    if st["reciting"] == true:
+      await rt.stopSoundFile()
+      st["reciting"] = false
+      st["recPaused"] = false
+      st["recPreparing"] = false
+      await rt.refreshHomeWidgets()
+      return st
+    pg = (st["page"] as num).toInt()
+    var sNum = (st["selSurah"] as num).toInt()
+    var aNum = (st["selAyah"] as num).toInt()
+    if sNum <= 0 or aNum <= 0:
+      first = firstAyahOnPage(pg)
+      sNum = (first["s"] as num).toInt()
+      aNum = (first["a"] as num).toInt()
+    st["chromeVisible"] = false
+    await startRecitationAt(st, sNum, aNum)
+    return st
+
+  if action == "recite_from_ayah":
+    sNum = ((payload["s"] as num? ?? 1).toInt())
+    aNum = ((payload["a"] as num? ?? 1).toInt())
+    st["chromeVisible"] = false
+    await startRecitationAt(st, sNum, aNum)
+    return st
+
+  if action == "rec_toggle_pause":
+    if st["recPaused"] == true:
+      await rt.resumeAudio()
+      st["recPaused"] = false
+    else:
+      await rt.pauseAudio()
+      st["recPaused"] = true
+    await rt.refreshHomeWidgets()
+    return st
+
+  if action == "rec_stop":
+    await rt.stopSoundFile()
+    st["reciting"] = false
+    st["recPaused"] = false
+    st["recPreparing"] = false
+    st["recSeenPlaying"] = false
+    st["hifzActive"] = false
+    st["sleepMode"] = "off"
+    st["sleepEndMs"] = 0
+    await rt.refreshHomeWidgets()
+    return st
+
+  if action == "cycle_audio_speed":
+    curSpd = (st["audioSpeed"] as num? ?? 1.0).toDouble()
+    var nextSpd = 1.0
+    if curSpd < 0.85:
+      nextSpd = 1.0
+    else if curSpd < 1.12:
+      nextSpd = 1.25
+    else if curSpd < 1.38:
+      nextSpd = 1.5
+    else:
+      nextSpd = 0.75
+    st["audioSpeed"] = nextSpd
+    await rt.setAudioSpeed(nextSpd)
+    persistPrefs(st)
+    st["toast"] = "سرعة التلاوة: {speedLabel(nextSpd)}"
+    return st
+
+  if action == "cycle_sleep_timer":
+    curMode = "{st['sleepMode']}"
+    var nextMode = "off"
+    var mins = 0
+    if curMode == "off":
+      nextMode = "10"
+      mins = 10
+    else if curMode == "10":
+      nextMode = "20"
+      mins = 20
+    else if curMode == "20":
+      nextMode = "30"
+      mins = 30
+    else if curMode == "30":
+      nextMode = "60"
+      mins = 60
+    else if curMode == "60":
+      nextMode = "surah"
+      mins = 0
+    else:
+      nextMode = "off"
+      mins = 0
+    st["sleepMode"] = nextMode
+    if mins > 0:
+      st["sleepEndMs"] = rt.nowMs() + (mins * 60000)
+      st["toast"] = "مؤقت النوم: {sleepModeLabel(nextMode)}"
+    else if nextMode == "surah":
+      st["sleepEndMs"] = 0
+      st["toast"] = "مؤقت النوم: نهاية السورة الحالية"
+    else:
+      st["sleepEndMs"] = 0
+      st["toast"] = "تم إيقاف مؤقت النوم"
+    return st
+
+  if action == "open_hifz_dialog":
+    pg = (st["page"] as num).toInt()
+    var sNum = ((payload["s"] as num? ?? 0).toInt())
+    var aNum = ((payload["a"] as num? ?? 0).toInt())
+    var explicitTo = ((payload["to"] as num? ?? 0).toInt())
+    if sNum <= 0:
+      sNum = (st["selSurah"] as num).toInt()
+      aNum = (st["selAyah"] as num).toInt()
+      if explicitTo <= 0:
+        explicitTo = (st["selEndAyah"] as num? ?? 0).toInt()
+    else if explicitTo <= 0 and (st["selSurah"] as num).toInt() == sNum and (st["selEndAyah"] as num? ?? 0).toInt() > aNum:
+      explicitTo = (st["selEndAyah"] as num).toInt()
+    if sNum <= 0:
+      first = firstAyahOnPage(pg)
+      sNum = (first["s"] as num).toInt()
+      aNum = (first["a"] as num).toInt()
+    sm = getSurahMeta(sNum)
+    maxA = (sm["ayas"] as num).toInt()
+    var hTo = if explicitTo >= aNum and explicitTo > 0: explicitTo else: aNum + 4
+    if hTo > maxA:
+      hTo = maxA
+    st["hifzSurah"] = sNum
+    st["hifzFrom"] = if aNum > 0: aNum else: 1
+    st["hifzTo"] = hTo
+    st["showTafsir"] = false
+    st["showNoteDialog"] = false
+    st["showBmDialog"] = false
+    st["showJumpDialog"] = false
+    st["showHifzDialog"] = true
+    return st
+
+  if action == "set_hifz_whole_page":
+    pg = (st["page"] as num).toInt()
+    pgAyahs = getPageAyahs(pg)
+    if pgAyahs.isNotEmpty:
+      curS = (st["hifzSurah"] as num).toInt()
+      var targetS = 0
+      for it in pgAyahs:
+        m = it as Map
+        if (m["s"] as num).toInt() == curS:
+          targetS = curS
+          break
+      if targetS <= 0:
+        targetS = ((pgAyahs[0] as Map)["s"] as num).toInt()
+      var minA = 9999
+      var maxA = 0
+      for it in pgAyahs:
+        m = it as Map
+        if (m["s"] as num).toInt() == targetS:
+          av = (m["a"] as num).toInt()
+          if av < minA:
+            minA = av
+          if av > maxA:
+            maxA = av
+      if maxA >= minA:
+        st["hifzSurah"] = targetS
+        st["hifzFrom"] = minA
+        st["hifzTo"] = maxA
+        st["toast"] = "تم تحديد كامل الصفحة ({toArabicDigits(minA)} – {toArabicDigits(maxA)})"
+    return st
+
+  if action == "set_hifz_from":
+    delta = ((payload["delta"] as num? ?? 0).toInt())
+    sm = getSurahMeta((st["hifzSurah"] as num).toInt())
+    maxA = (sm["ayas"] as num).toInt()
+    var v = (st["hifzFrom"] as num).toInt() + delta
+    if v < 1:
+      v = 1
+    if v > maxA:
+      v = maxA
+    st["hifzFrom"] = v
+    if (st["hifzTo"] as num).toInt() < v:
+      st["hifzTo"] = v
+    return st
+
+  if action == "set_hifz_to":
+    delta = ((payload["delta"] as num? ?? 0).toInt())
+    sm = getSurahMeta((st["hifzSurah"] as num).toInt())
+    maxA = (sm["ayas"] as num).toInt()
+    hFrom = (st["hifzFrom"] as num).toInt()
+    var v = (st["hifzTo"] as num).toInt() + delta
+    if v < hFrom:
+      v = hFrom
+    if v > maxA:
+      v = maxA
+    st["hifzTo"] = v
+    return st
+
+  if action == "set_hifz_ayah_reps":
+    st["hifzAyahReps"] = ((payload["v"] as num? ?? 3).toInt())
+    return st
+
+  if action == "set_hifz_range_reps":
+    st["hifzRangeReps"] = ((payload["v"] as num? ?? 3).toInt())
+    return st
+
+  if action == "start_hifz_repeat":
+    sNum = (st["hifzSurah"] as num).toInt()
+    hFrom = (st["hifzFrom"] as num).toInt()
+    st["hifzActive"] = true
+    st["hifzCurAyahDone"] = 0
+    st["hifzCurRangeDone"] = 0
+    st["showHifzDialog"] = false
+    st["chromeVisible"] = false
+    await startRecitationAt(st, sNum, hFrom, true)
+    return st
+
+  if action == "stop_hifz_repeat":
+    await rt.stopSoundFile()
+    st["hifzActive"] = false
+    st["reciting"] = false
+    st["recPaused"] = false
+    st["recPreparing"] = false
+    st["recSeenPlaying"] = false
+    st["showHifzDialog"] = false
+    st["toast"] = "تم إيقاف وضع التحفيظ"
+    await rt.refreshHomeWidgets()
+    return st
+
+  if action == "toggle_tasmia":
+    nextT = not (st["tasmiaMode"] == true)
+    st["tasmiaMode"] = nextT
+    st["tasmiaRevealed"] = []
+    st["selSurah"] = 0
+    st["selAyah"] = 0
+    st["showHifzDialog"] = false
+    st["chromeVisible"] = false
+    st["toast"] = if nextT: "بدأ وضع التسميع — اضغط على الآية لكشفها" else: "تم إنهاء وضع التسميع"
+    return st
+
+  if action == "tasmia_hide_all":
+    st["tasmiaRevealed"] = []
+    return st
+
+  if action == "tasmia_reveal_all":
+    pg = (st["page"] as num).toInt()
+    var allKeys = []
+    for item in getPageAyahs(pg):
+      m = item as Map
+      allKeys.add("{(m['s'] as num).toInt()}:{(m['a'] as num).toInt()}")
+    st["tasmiaRevealed"] = allKeys
+    return st
+
+  if action == "open_note_dialog":
+    sNum = (st["selSurah"] as num).toInt()
+    aNum = (st["selAyah"] as num).toInt()
+    if sNum > 0 and aNum > 0:
+      bmKey = "{sNum}:{aNum}"
+      notesMap = st["notes"] as Map
+      var draft = ""
+      if notesMap.containsKey(bmKey):
+        draft = "{(notesMap[bmKey] as Map)['text'] ?? ''}"
+      st["noteDraft"] = draft
+      st["showTafsir"] = false
+      st["showHifzDialog"] = false
+      st["showBmDialog"] = false
+      st["showJumpDialog"] = false
+      st["showNoteDialog"] = true
+    return st
+
+  if action == "set_note_draft":
+    st["noteDraft"] = "{payload['value'] ?? ''}"
+    return st
+
+  if action == "save_note":
+    sNum = (st["selSurah"] as num).toInt()
+    aNum = (st["selAyah"] as num).toInt()
+    txt = "{st['noteDraft']}".trim()
+    if sNum > 0 and aNum > 0:
+      bmKey = "{sNum}:{aNum}"
+      pg = (st["page"] as num).toInt()
+      sm = getSurahMeta(sNum)
+      nextNotes = mkMap([])
+      oldN = st["notes"] as Map
+      for e in oldN.entries:
+        nextNotes[e.key] = e.value
+      if txt.isEmpty:
+        nextNotes.remove(bmKey)
+        st["toast"] = "تم حذف التدبّر الفارغ"
+      else:
+        nextNotes[bmKey] = mkMap(["page", pg, "sn", "{sm['name']}", "text", txt])
+        st["toast"] = "تم حفظ التدبّر"
+      st["notes"] = nextNotes
+      st["showNoteDialog"] = false
+      persistPrefs(st)
+    return st
+
+  if action == "delete_note":
+    var nKey = "{payload['key'] ?? ''}".trim()
+    if nKey.isEmpty:
+      nKey = "{(st['selSurah'] as num).toInt()}:{(st['selAyah'] as num).toInt()}"
+    nextNotes = mkMap([])
+    oldN = st["notes"] as Map
+    for e in oldN.entries:
+      nextNotes[e.key] = e.value
+    nextNotes.remove(nKey)
+    st["notes"] = nextNotes
+    st["showNoteDialog"] = false
+    persistPrefs(st)
+    st["toast"] = "تم حذف التدبّر"
+    return st
+
+  if action == "open_bm_dialog":
+    sNum = (st["selSurah"] as num).toInt()
+    aNum = (st["selAyah"] as num).toInt()
+    if sNum > 0 and aNum > 0:
+      st["showTafsir"] = false
+      st["showHifzDialog"] = false
+      st["showNoteDialog"] = false
+      st["showJumpDialog"] = false
+      st["showBmDialog"] = true
+    return st
+
+  if action == "save_bookmark_tag":
+    sNum = (st["selSurah"] as num).toInt()
+    aNum = (st["selAyah"] as num).toInt()
+    tag = "{payload['tag'] ?? 'khatmah'}"
+    if sNum > 0 and aNum > 0:
+      bmKey = "{sNum}:{aNum}"
+      pg = (st["page"] as num).toInt()
+      sm = getSurahMeta(sNum)
+      bms = mkMap([])
+      old = st["bookmarks"] as Map
+      for e in old.entries:
+        bms[e.key] = e.value
+      bms[bmKey] = mkMap(["page", pg, "sn", "{sm['name']}", "tag", tag])
+      st["bookmarks"] = bms
+      st["showBmDialog"] = false
+      persistPrefs(st)
+      st["toast"] = "تم حفظ العلامة ({bmTagLabel(tag)})"
+    return st
+
+  if action == "remove_bookmark":
+    var bmKey = "{payload['key'] ?? ''}".trim()
+    if bmKey.isEmpty:
+      bmKey = "{(st['selSurah'] as num).toInt()}:{(st['selAyah'] as num).toInt()}"
+    bms = mkMap([])
+    old = st["bookmarks"] as Map
+    for e in old.entries:
+      bms[e.key] = e.value
+    bms.remove(bmKey)
+    st["bookmarks"] = bms
+    st["showBmDialog"] = false
+    persistPrefs(st)
+    st["toast"] = "أُزيلت العلامة"
+    return st
+
+  if action == "set_bm_filter":
+    st["bmFilter"] = "{payload['tag'] ?? 'all'}"
+    return st
+
+  if action == "open_jump_dialog":
+    st["jumpPageInput"] = ""
+    st["showTafsir"] = false
+    st["showHifzDialog"] = false
+    st["showNoteDialog"] = false
+    st["showBmDialog"] = false
+    st["showJumpDialog"] = true
+    return st
+
+  if action == "set_jump_input":
+    st["jumpPageInput"] = "{payload['value'] ?? ''}"
+    return st
+
+  if action == "jump_to_input_page":
+    rawIn = "{st['jumpPageInput']}".trim()
+    var norm = rawIn
+    norm = norm.replaceAll("٠", "0").replaceAll("١", "1").replaceAll("٢", "2").replaceAll("٣", "3").replaceAll("٤", "4")
+    norm = norm.replaceAll("٥", "5").replaceAll("٦", "6").replaceAll("٧", "7").replaceAll("٨", "8").replaceAll("٩", "9")
+    parsedPg = int.tryParse(norm)
+    if parsedPg == null or parsedPg < 1 or parsedPg > 604:
+      st["toast"] = "أدخل رقم صفحة صحيحاً بين ١ و ٦٠٤"
+      return st
+    st["page"] = parsedPg
+    st["tab"] = 0
+    st["chromeVisible"] = false
+    st["showJumpDialog"] = false
+    st["selSurah"] = 0
+    st["selAyah"] = 0
+    st["tasmiaRevealed"] = []
+    recordPageRead(st, parsedPg)
+    persistPrefs(st)
+    await ensurePageReady(st, parsedPg)
+    return st
+
+  if action == "rec_next_ayah" or action == "rec_prev_ayah":
+    sNum = (st["recSurah"] as num).toInt()
+    aNum = (st["recAyah"] as num).toInt()
+    if sNum > 0:
+      sm = getSurahMeta(sNum)
+      maxA = (sm["ayas"] as num).toInt()
+      var nextS = sNum
+      var nextA = aNum
+      if action == "rec_next_ayah":
+        if aNum < maxA:
+          nextA = aNum + 1
+        else if sNum < 114:
+          nextS = sNum + 1
+          nextA = 1
+      else:
+        if aNum > 1:
+          nextA = aNum - 1
+        else if sNum > 1:
+          nextS = sNum - 1
+          prevSm = getSurahMeta(nextS)
+          nextA = (prevSm["ayas"] as num).toInt()
+      await startRecitationAt(st, nextS, nextA, st["autoFlip"] == true)
+    return st
+
+  if action == "audio_sync_tick":
+    if st["reciting"] != true:
+      return st
+    # Check timed Sleep Timer expiration
+    sleepMode = "{st['sleepMode']}"
+    sleepEnd = (st["sleepEndMs"] as num? ?? 0).toInt()
+    if sleepMode != "off" and sleepMode != "surah" and sleepEnd > 0 and rt.nowMs() >= sleepEnd:
+      await rt.stopSoundFile()
+      st["reciting"] = false
+      st["recPaused"] = false
+      st["recPreparing"] = false
+      st["recSeenPlaying"] = false
+      st["hifzActive"] = false
+      st["sleepMode"] = "off"
+      st["sleepEndMs"] = 0
+      st["toast"] = "انتهى مؤقت النوم — تم إيقاف التلاوة"
+      await rt.refreshHomeWidgets()
+      return st
+
+    status = await rt.getAudioStatus()
+    if not (status is Map):
+      return st
+    sm = status as Map
+    playing = sm["playing"] == true
+    paused = sm["paused"] == true
+    preparing = sm["preparing"] == true
+    completed = sm["completed"] == true
+    stopped = sm["stopped"] == true
+    stopReason = "{sm['stopReason'] ?? 'none'}"
+    st["recPreparing"] = preparing
+    st["recPaused"] = paused
+
+    if stopped or stopReason == "stopped" or stopReason == "error":
+      st["reciting"] = false
+      st["recPaused"] = false
+      st["recPreparing"] = false
+      st["recSeenPlaying"] = false
+      st["hifzActive"] = false
+      if stopReason == "error":
+        st["recError"] = "تعذّر تشغيل التلاوة"
+      await rt.refreshHomeWidgets()
+      return st
+
+    if playing:
+      st["recSeenPlaying"] = true
+      return st
+
+    if (completed or stopReason == "completed") and not paused and not preparing:
+      sNum = (st["recSurah"] as num).toInt()
+      aNum = (st["recAyah"] as num).toInt()
+      if sNum > 0:
+        # Hifz Repeat Engine (ayah repeat + range repeat)
+        if st["hifzActive"] == true:
+          hFrom = (st["hifzFrom"] as num).toInt()
+          hTo = (st["hifzTo"] as num).toInt()
+          aReps = (st["hifzAyahReps"] as num).toInt()
+          rReps = (st["hifzRangeReps"] as num).toInt()
+          nextADone = (st["hifzCurAyahDone"] as num).toInt() + 1
+          if aReps == 0 or nextADone < aReps:
+            st["hifzCurAyahDone"] = nextADone
+            await startRecitationAt(st, sNum, aNum, st["autoFlip"] == true)
+            return st
+          st["hifzCurAyahDone"] = 0
+          if aNum < hTo:
+            await startRecitationAt(st, sNum, aNum + 1, st["autoFlip"] == true)
+            return st
+          nextRDone = (st["hifzCurRangeDone"] as num).toInt() + 1
+          if rReps == 0 or nextRDone < rReps:
+            st["hifzCurRangeDone"] = nextRDone
+            await startRecitationAt(st, sNum, hFrom, st["autoFlip"] == true)
+            return st
+          st["hifzActive"] = false
+          st["reciting"] = false
+          st["recPaused"] = false
+          st["recPreparing"] = false
+          st["recSeenPlaying"] = false
+          st["toast"] = "اكتمل تكرار المقطع بحمد الله"
+          await rt.refreshHomeWidgets()
+          return st
+
+        surahMeta = getSurahMeta(sNum)
+        maxA = (surahMeta["ayas"] as num).toInt()
+        if aNum < maxA:
+          await startRecitationAt(st, sNum, aNum + 1, st["autoFlip"] == true)
+        else if sleepMode == "surah":
+          st["reciting"] = false
+          st["recPaused"] = false
+          st["recPreparing"] = false
+          st["recSeenPlaying"] = false
+          st["sleepMode"] = "off"
+          st["sleepEndMs"] = 0
+          st["toast"] = "انتهت السورة — تم إيقاف التلاوة"
+          await rt.refreshHomeWidgets()
+        else if st["continuousPlay"] == true and sNum < 114:
+          await startRecitationAt(st, sNum + 1, 1, st["autoFlip"] == true)
+        else:
+          st["reciting"] = false
+          st["recPaused"] = false
+          st["recPreparing"] = false
+          st["recSeenPlaying"] = false
+          await rt.refreshHomeWidgets()
+      else:
+        st["reciting"] = false
+        st["recPaused"] = false
+        st["recPreparing"] = false
+        st["recSeenPlaying"] = false
+        await rt.refreshHomeWidgets()
+      return st
+
+    if st["recSeenPlaying"] == true and not paused and not preparing:
+      st["reciting"] = false
+      st["recPaused"] = false
+      st["recPreparing"] = false
+      st["recSeenPlaying"] = false
+    return st
+
+  if action == "toggle_bookmark":
+    bmKey = "{payload['key'] ?? ''}"
+    if bmKey.isNotEmpty:
+      bms = mkMap([])
+      old = st["bookmarks"] as Map
+      for e in old.entries:
+        bms[e.key] = e.value
+      if bms.containsKey(bmKey):
+        bms.remove(bmKey)
+        st["toast"] = "أُزيلت العلامة"
+      else:
+        bms[bmKey] = mkMap(["page", payload["page"] ?? st["page"], "sn", "{payload['sn'] ?? ''}", "tag", "khatmah"])
+        st["toast"] = "تم حفظ العلامة"
+      st["bookmarks"] = bms
+      persistPrefs(st)
+    return st
+
+  if action == "copy_ayah":
+    txt = "{payload['text'] ?? ''}"
+    ref = "{payload['ref'] ?? ''}"
+    if txt.isNotEmpty:
+      await rt.clipboardWrite("﴿{txt}﴾ — {ref}")
+      st["selSurah"] = 0
+      st["selAyah"] = 0
+      st["selEndAyah"] = 0
+      st["multiSelectMode"] = false
+      st["toast"] = "تم نسخ الآية"
+    return st
+
+  if action == "copy_selected_ayahs":
+    sNum = (st["selSurah"] as num).toInt()
+    aNum = (st["selAyah"] as num).toInt()
+    rawEnd = (st["selEndAyah"] as num? ?? 0).toInt()
+    endA = if rawEnd >= aNum: rawEnd else: aNum
+    if sNum > 0 and aNum > 0:
+      sm = getSurahMeta(sNum)
+      txt = getAyahRangeText(sNum, aNum, endA)
+      if txt.isNotEmpty:
+        ref = if endA > aNum:
+          "{sm['name']} · الآيات {toArabicDigits(aNum)} – {toArabicDigits(endA)}"
+        else:
+          "{sm['name']} · الآية {toArabicDigits(aNum)}"
+        await rt.clipboardWrite("﴿{txt}﴾ — {ref}")
+        st["selSurah"] = 0
+        st["selAyah"] = 0
+        st["selEndAyah"] = 0
+        st["multiSelectMode"] = false
+        st["toast"] = if endA > aNum: "تم نسخ {toArabicDigits(endA - aNum + 1)} آيات" else: "تم نسخ الآية"
+    return st
+
+  if action == "share_ayah_poster":
+    sNum = ((payload["s"] as num? ?? 1).toInt())
+    aNum = ((payload["a"] as num? ?? 1).toInt())
+    rawTo = ((payload["to"] as num? ?? 0).toInt())
+    endA = if rawTo >= aNum: rawTo else: aNum
+    pg = ((payload["p"] as num? ?? st["page"]).toInt())
+    sm = getSurahMeta(sNum)
+    detail = getAyahDetail(pg, sNum, aNum)
+    aText = if endA > aNum:
+      getAyahRangeText(sNum, aNum, endA)
+    else if detail != null:
+      cleanAyahForCairo("{detail['t']}")
+    else:
+      ""
+    activeSlug = normalizeTafsirSlug("{st['activeTafsir']}")
+    aTafsir = if endA > aNum: "" else: await loadTafsirText(activeSlug, pg, sNum, aNum)
+    juzNum = if detail != null: ((detail["j"] as num? ?? 1).toInt()) else: ((sm["j"] as num? ?? 1).toInt())
+    pal = paletteFor("{st['theme']}")
+    isNight = pal["isDark"] == true
+    grad = if isNight: ["#060C1A", "#0B162E", "#122447", "#070E1F"] else: ["#04241A", "#073F2E", "#0B5843", "#04261C"]
+    subLbl = if endA > aNum:
+      "الآيات {toArabicDigits(aNum)} – {toArabicDigits(endA)} · صفحة {toArabicDigits(pg)} · الجزء {toArabicDigits(juzNum)}"
+    else:
+      "الآية {toArabicDigits(aNum)} · صفحة {toArabicDigits(pg)} · الجزء {toArabicDigits(juzNum)}"
+    shareT = if endA > aNum:
+      "{sm['name']} · الآيات {toArabicDigits(aNum)} – {toArabicDigits(endA)}"
+    else:
+      "{sm['name']} · الآية {toArabicDigits(aNum)}"
+    spec = mkMap([
+      "fileName", "quds_ayah_{sNum}_{aNum}.png",
+      "shareTitle", shareT,
+      "headerImage", "{pal['banner']}",
+      "badge", "المصحف الشريف",
+      "title", "{sm['name']}",
+      "subtitle", subLbl,
+      "quote", "﴿ {aText} ﴾",
+      "noteTitle", if aTafsir.isNotEmpty: tafsirNameBySlug(activeSlug) else: "",
+      "note", aTafsir,
+      "footer", "المصحف الشريف · قدس",
+      "bgGradient", grad,
+      "goldColor", "#F5C451",
+      "accentColor", "{pal['accent']}"
+    ])
+    await rt.shareImageCard(spec)
+    return st
+
+  if action == "set_index_mode":
+    st["indexMode"] = "{payload['mode'] ?? 'surah'}"
+    return st
+
+  if action == "set_surah_filter":
+    st["surahFilter"] = "{payload['value'] ?? ''}"
+    return st
+
+  if action == "set_search_query":
+    q = "{payload['value'] ?? ''}"
+    st["searchQuery"] = q
+    res = runInstantQuranSearch(q)
+    st["searchTotal"] = res["total"]
+    st["searchHits"] = res["hits"]
+    return st
+
+  if action == "set_khatmah_days":
+    v = int.tryParse("{payload['value'] ?? '30'}") ?? 30
+    st["khatmahDays"] = v
+    persistPrefs(st)
+    return st
+
+  if action == "complete_today_wird":
+    days = (st["khatmahDays"] as num).toInt()
+    done = (st["khatmahCompletedDays"] as num).toInt() + 1
+    pagesPerDay = (604 + days - 1) ~/ days
+    newPg = done * pagesPerDay
+    if newPg > 604:
+      newPg = 604
+    st["khatmahCompletedDays"] = done
+    st["page"] = newPg
+    st["tab"] = 0
+    st["chromeVisible"] = false
+    persistPrefs(st)
+    await ensurePageReady(st, newPg)
+    st["toast"] = "تم تسجيل ورد اليوم"
+    return st
+
+  if action == "set_reciter":
+    newRid = int.tryParse("{payload['value'] ?? '6'}") ?? 6
+    st["reciterId"] = newRid
+    persistPrefs(st)
+    await rt.refreshHomeWidgets()
+    if st["reciting"] == true:
+      await startRecitationAt(st, (st["recSurah"] as num).toInt(), (st["recAyah"] as num).toInt())
+    return st
+
+  if action == "pin_home_widget":
+    await rt.haptic("light")
+    pinRes = await rt.pinHomeWidget(mkMap(["packageId", "org.quds.mushaf"]))
+    if (pinRes is Map) and (pinRes as Map)["ok"] == true:
+      st["toast"] = "اختر (المصحف الشريف) من شاشة إعداد الودجت لتثبيت مشغّل التلاوة"
+    else:
+      st["toast"] = "أضف ودجت قدس من الشاشة الرئيسية (الأدوات ← مشغّل قدس)"
+    return st
+
+  if action == "set_theme":
+    st["theme"] = "{payload['value'] ?? 'parchment'}"
+    persistPrefs(st)
+    return st
+
+  if action == "toggle_night_theme":
+    cur = "{st['theme']}"
+    st["theme"] = if cur == "tahajjud": "parchment" else: "tahajjud"
+    persistPrefs(st)
+    return st
+
+  if action == "toggle_auto_flip":
+    st["autoFlip"] = not (st["autoFlip"] == true)
+    persistPrefs(st)
+    return st
+
+  if action == "toggle_continuous":
+    st["continuousPlay"] = not (st["continuousPlay"] == true)
+    persistPrefs(st)
+    return st
+
+  if action == "toggle_wakelock":
+    wl = not (st["wakeLock"] == true)
+    st["wakeLock"] = wl
+    await rt.setWakeLock(wl)
+    persistPrefs(st)
+    return st
+
+  if action == "toggle_khatmah_reminder":
+    kr = not (st["khatmahReminder"] == true)
+    st["khatmahReminder"] = kr
+    if kr:
+      await rt.scheduleAlarm("khatmah_daily", 86400, "khatmah_wird", mkMap([
+        "persistent", true,
+        "repeatDaily", true,
+        "title", "ورد المصحف اليومي",
+        "body", "حان موعد وردك اليومي من القرآن الكريم",
+        "stopLabel", "إيقاف"
+      ]))
+    else:
+      await rt.cancelAllAlarms()
+    persistPrefs(st)
+    return st
+
+  return st
+
+# =============================================================================
+# 11. INTERACTIVE ANDROID LAUNCHER AUDIO PLAYER WIDGET (v4.4.0)
+# =============================================================================
+surahChapterAudioUrl(rid: int, surahNum: int) -> String:
+  nr = normalizeReciterId(rid)
+  s = if surahNum < 1: 1 else if surahNum > 114: 114 else: surahNum
+  if nr == 9:
+    return "https://download.quranicaudio.com/qdc/siddiq_minshawi/murattal/{s}.mp3"
+  if nr == 7:
+    return "https://download.quranicaudio.com/qdc/mishari_al_afasy/murattal/{s}.mp3"
+  if nr == 2:
+    return "https://download.quranicaudio.com/qdc/abdul_baset/murattal/{s}.mp3"
+  if nr == 3:
+    return "https://download.quranicaudio.com/qdc/abdurrahmaan_as_sudais/murattal/{s}.mp3"
+  if nr == 10:
+    return "https://download.quranicaudio.com/qdc/saud_ash-shuraym/murattal/{pad3(s)}.mp3"
+  return "https://download.quranicaudio.com/qdc/khalil_al_husary/murattal/{s}.mp3"
+
+formatMediaClock(ms: int) -> String:
+  var sec = ms ~/ 1000
+  if sec < 0:
+    sec = 0
+  h = sec ~/ 3600
+  m = (sec % 3600) ~/ 60
+  s = sec % 60
+  mStr = if m < 10: "0{m}" else: "{m}"
+  sStr = if s < 10: "0{s}" else: "{s}"
+  if h > 0:
+    return "{h}:{mStr}:{sStr}"
+  return "{mStr}:{sStr}"
+
+mushafWidgetPalette(th: String) -> Map:
+  if th == "night":
+    return mkMap([
+      "grad", ["#070D1D", "#0F1D3A", "#172B54"],
+      "border", "#6638BDF8",
+      "text", "#F8FAFC",
+      "sub", "#94A3B8",
+      "gold", "#F5C451",
+      "accent", "#38BDF8",
+      "btnBg", "#1EFFFFFF",
+      "playGrad", ["#0EA5E9", "#0284C7"],
+      "playFg", "#FFFFFF",
+      "pillBg", "#2638BDF8",
+      "progBg", "#26FFFFFF",
+      "isDark", true
+    ])
+  if th == "gold":
+    return mkMap([
+      "grad", ["#1C140A", "#362511", "#4A3216"],
+      "border", "#80F5C451",
+      "text", "#FFFBEB",
+      "sub", "#E5CE9E",
+      "gold", "#FCD34D",
+      "accent", "#F59E0B",
+      "btnBg", "#22FFFFFF",
+      "playGrad", ["#F59E0B", "#D97706"],
+      "playFg", "#1C140A",
+      "pillBg", "#33F5C451",
+      "progBg", "#2EFFFFFF",
+      "isDark", true
+    ])
+  if th == "light":
+    return mkMap([
+      "grad", ["#FFFFFF", "#F4F8F6", "#E6F3ED"],
+      "border", "#990D9488",
+      "text", "#0C2D22",
+      "sub", "#4B6B5F",
+      "gold", "#0F766E",
+      "accent", "#0D9488",
+      "btnBg", "#140D6B4B",
+      "playGrad", ["#0D6B4B", "#0F766E"],
+      "playFg", "#FFFFFF",
+      "pillBg", "#200D9488",
+      "progBg", "#260D6B4B",
+      "isDark", false
+    ])
+  return mkMap([
+    "grad", ["#04241A", "#073E2E", "#0C5A43"],
+    "border", "#70F5C451",
+    "text", "#FFFFFF",
+    "sub", "#B7E4D5",
+    "gold", "#FDE68A",
+    "accent", "#10B981",
+    "btnBg", "#1EFFFFFF",
+    "playGrad", ["#F5C451", "#D99B26"],
+    "playFg", "#04241A",
+    "pillBg", "#30F5C451",
+    "progBg", "#28FFFFFF",
+    "isDark", true
+  ])
+
+homeWidgetConfigSchema() -> Map:
+  return mkMap([
+    "title", "مشغّل صوت المصحف الشريف",
+    "subtitle", "تحكّم كامل بالتلاوة والسور وشريط التقدم من الشاشة الرئيسية مباشرة",
+    "defaultRefreshMinutes", 30,
+    "fields", [
+      mkMap([
+        "key", "reciterId",
+        "label", "القارئ الافتراضي",
+        "type", "select",
+        "default", "6",
+        "options", [
+          mkMap(["value", "6", "label", "الحصري"]),
+          mkMap(["value", "9", "label", "المنشاوي"]),
+          mkMap(["value", "7", "label", "العفاسي"]),
+          mkMap(["value", "2", "label", "عبد الباسط"]),
+          mkMap(["value", "3", "label", "السديس"]),
+          mkMap(["value", "10", "label", "الشريم"])
+        ]
+      ]),
+      mkMap([
+        "key", "theme",
+        "label", "مظهر المشغّل",
+        "type", "select",
+        "default", "emerald",
+        "options", [
+          mkMap(["value", "emerald", "label", "الزمردي الإسلامي"]),
+          mkMap(["value", "night", "label", "الليلي الداكن"]),
+          mkMap(["value", "gold", "label", "الذهبي التراثي"]),
+          mkMap(["value", "light", "label", "النهاري الفاتح"])
+        ]
+      ]),
+      mkMap([
+        "key", "repeatMode",
+        "label", "التشغيل التلقائي",
+        "type", "select",
+        "default", "auto_next",
+        "options", [
+          mkMap(["value", "auto_next", "label", "السورة التالية تلقائياً"]),
+          mkMap(["value", "repeat_one", "label", "تكرار السورة الحالية"]),
+          mkMap(["value", "stop_after", "label", "إيقاف بعد السورة"])
+        ]
+      ]),
+      mkMap([
+        "key", "speed",
+        "label", "سرعة التلاوة",
+        "type", "select",
+        "default", "1.0",
+        "options", [
+          mkMap(["value", "0.75", "label", "0.75×"]),
+          mkMap(["value", "1.0", "label", "1.0×"]),
+          mkMap(["value", "1.25", "label", "1.25×"]),
+          mkMap(["value", "1.5", "label", "1.5×"])
+        ]
+      ]),
+      mkMap([
+        "key", "showDetails",
+        "label", "إظهار تفاصيل السورة والآيات",
+        "type", "bool",
+        "default", true
+      ])
+    ]
+  ])
+
+loadWidgetPlayerState(cfg: Map) -> Map:
+  cfgRid = normalizeReciterId(int.tryParse("{cfg['reciterId'] ?? '6'}") ?? 6)
+  cfgRep = "{cfg['repeatMode'] ?? 'auto_next'}"
+  cfgSpd = double.tryParse("{cfg['speed'] ?? '1.0'}") ?? 1.0
+  raw = storage.get("mushaf_widget_player_v1")
+  if (raw is Map):
+    rm = raw as Map
+    sNum = (rm["surah"] as num? ?? 1).toInt()
+    aNum = (rm["ayah"] as num? ?? 0).toInt()
+    rid = normalizeReciterId((rm["reciterId"] as num? ?? cfgRid).toInt())
+    rep = "{rm['repeatMode'] ?? cfgRep}"
+    if rep.isEmpty:
+      rep = cfgRep
+    spd = (rm["speed"] as num? ?? cfgSpd).toDouble()
+    posMs = (rm["posMs"] as num? ?? 0).toInt()
+    durMs = (rm["durMs"] as num? ?? 0).toInt()
+    src = "{rm['source'] ?? 'widget_surah'}"
+    if src != "app_ayah" and src != "widget_surah":
+      src = "widget_surah"
+    return mkMap([
+      "surah", if sNum < 1 or sNum > 114: 1 else: sNum,
+      "ayah", if aNum < 0: 0 else: aNum,
+      "reciterId", rid,
+      "repeatMode", rep,
+      "speed", spd,
+      "posMs", if posMs < 0: 0 else: posMs,
+      "durMs", if durMs < 0: 0 else: durMs,
+      "lastUrl", "{rm['lastUrl'] ?? ''}",
+      "source", src
+    ])
+  # Seed initial Surah from user's last read Mushaf page if available!
+  var initSurah = 1
+  var initRid = cfgRid
+  prefsRaw = storage.get("mushaf_prefs_v3")
+  if (prefsRaw is Map):
+    pm = prefsRaw as Map
+    pg = (pm["page"] as num? ?? 1).toInt()
+    pAyahs = getPageAyahs(pg)
+    if pAyahs.isNotEmpty:
+      first = pAyahs[0] as Map
+      fs = (first["s"] as num? ?? 1).toInt()
+      if fs >= 1 and fs <= 114:
+        initSurah = fs
+  return mkMap([
+    "surah", initSurah,
+    "ayah", 0,
+    "reciterId", initRid,
+    "repeatMode", cfgRep,
+    "speed", cfgSpd,
+    "posMs", 0,
+    "durMs", 0,
+    "lastUrl", "",
+    "source", "widget_surah"
+  ])
+
+saveWidgetPlayerState(ps: Map) -> void:
+  storage.set("mushaf_widget_player_v1", ps)
+
+syncInAppRecitationToWidget(surahNum: int, ayahNum: int, rid: int, spd: double, audioUrl: String) async -> Future<void>:
+  var curRep = "auto_next"
+  raw = storage.get("mushaf_widget_player_v1")
+  if (raw is Map):
+    rm = raw as Map
+    rStr = "{rm['repeatMode'] ?? ''}"
+    if rStr.isNotEmpty:
+      curRep = rStr
+  s = if surahNum < 1: 1 else if surahNum > 114: 114 else: surahNum
+  a = if ayahNum < 0: 0 else: ayahNum
+  saveWidgetPlayerState(mkMap([
+    "surah", s,
+    "ayah", a,
+    "reciterId", normalizeReciterId(rid),
+    "repeatMode", curRep,
+    "speed", spd,
+    "posMs", 0,
+    "durMs", 0,
+    "lastUrl", audioUrl,
+    "source", "app_ayah"
+  ]))
+  await rt.refreshHomeWidgets()
+
+isWidgetSurahTrack(source: String, lastUrl: String, activePath: String) -> bool:
+  if source != "widget_surah":
+    return false
+  if activePath.isNotEmpty and not activePath.contains("quranicaudio.com/qdc/"):
+    return false
+  if lastUrl.isNotEmpty and not lastUrl.contains("quranicaudio.com/qdc/"):
+    return false
+  return true
+
+startWidgetSurahPlayback(ps: Map, surahNum: int, startMs: int = 0) async -> Future<Map>:
+  s = if surahNum < 1: 114 else if surahNum > 114: 1 else: surahNum
+  rid = normalizeReciterId((ps["reciterId"] as num? ?? 6).toInt())
+  spd = (ps["speed"] as num? ?? 1.0).toDouble()
+  url = surahChapterAudioUrl(rid, s)
+  sm = getSurahMeta(s)
+  sName = "{sm['name']}"
+  rName = reciterNameById(rid)
+  if spd != 1.0:
+    await rt.setAudioSpeed(spd)
+  await rt.playSoundFile(url, sName, rName, "إيقاف التلاوة", startMs)
+  ps["surah"] = s
+  ps["ayah"] = 0
+  ps["reciterId"] = rid
+  ps["posMs"] = startMs
+  if startMs == 0:
+    ps["durMs"] = 0
+  ps["lastUrl"] = url
+  ps["source"] = "widget_surah"
+  saveWidgetPlayerState(ps)
+  return ps
+
+nextReciterId(curRid: int) -> int:
+  rlist = recitersList()
+  for i in 0..<rlist.length:
+    rm = rlist[i] as Map
+    if (rm["id"] as num).toInt() == curRid:
+      nx = rlist[(i + 1) % rlist.length] as Map
+      return (nx["id"] as num).toInt()
+  return 6
+
+widgetCtrlBtn(iconName: String, iconColor: String, iconSize: double, bg: String, isPrimary: bool, playGrad: List) -> Map:
+  if isPrimary:
+    return ui.expanded(
+      child: ui.box(
+        align: "center",
+        child: ui.box(
+          width: 38.0,
+          height: 38.0,
+          radius: 19.0,
+          gradient: playGrad,
+          align: "center",
+          child: ui.icon(iconName, size: iconSize, color: iconColor)
+        )
+      )
+    )
+  return ui.expanded(
+    child: ui.box(
+      align: "center",
+      child: ui.box(
+        width: 32.0,
+        height: 32.0,
+        radius: 16.0,
+        bg: bg,
+        align: "center",
+        child: ui.icon(iconName, size: iconSize, color: iconColor)
+      )
+    )
+  )
+
+renderHomeWidget(st: Map, info: Map) async -> Future<Map>:
+  rawCfg = info["config"]
+  cfg = if (rawCfg is Map): rawCfg as Map else: mkMap([])
+  th = "{cfg['theme'] ?? 'emerald'}"
+  showDetails = cfg["showDetails"] != false
+  wDp = (info["width"] as num? ?? 320.0).toDouble()
+  hDp = (info["height"] as num? ?? 160.0).toDouble()
+  sizeClass = "{info['sizeClass'] ?? 'medium'}"
+  wp = mushafWidgetPalette(th)
+
+  ps = loadWidgetPlayerState(cfg)
+  sNum = (ps["surah"] as num? ?? 1).toInt()
+  ayahNum = (ps["ayah"] as num? ?? 0).toInt()
+  source = "{ps['source'] ?? 'widget_surah'}"
+  lastUrl = "{ps['lastUrl'] ?? ''}"
+  rid = normalizeReciterId((ps["reciterId"] as num? ?? 6).toInt())
+  repMode = "{ps['repeatMode'] ?? 'auto_next'}"
+  spd = (ps["speed"] as num? ?? 1.0).toDouble()
+  expectedUrl = surahChapterAudioUrl(rid, sNum)
+
+  status = await rt.getAudioStatus()
+  var isPlaying = false
+  var isPaused = false
+  var isPreparing = false
+  var posMs = (ps["posMs"] as num? ?? 0).toInt()
+  var durMs = (ps["durMs"] as num? ?? 0).toInt()
+  if (status is Map):
+    smStat = status as Map
+    activePath = "{smStat['soundPath'] ?? ''}"
+    activePkg = "{smStat['packageId'] ?? ''}"
+    sameTrack = activePath.isNotEmpty and (activePath == expectedUrl or (lastUrl.isNotEmpty and activePath == lastUrl) or activePkg == "org.quds.mushaf" or activePath.contains("quranicaudio.com"))
+    if sameTrack:
+      isPlaying = smStat["playing"] == true
+      isPaused = smStat["paused"] == true
+      isPreparing = smStat["preparing"] == true
+      livePos = (smStat["positionMs"] as num? ?? 0).toInt()
+      liveDur = (smStat["durationMs"] as num? ?? 0).toInt()
+      if liveDur > 0:
+        durMs = liveDur
+        posMs = livePos
+        ps["durMs"] = durMs
+        ps["posMs"] = posMs
+        saveWidgetPlayerState(ps)
+      else if isPlaying or isPaused:
+        posMs = livePos
+
+  var prog = 0.0
+  if durMs > 0:
+    prog = posMs / durMs
+    if prog < 0.0:
+      prog = 0.0
+    if prog > 1.0:
+      prog = 1.0
+
+  sm = getSurahMeta(sNum)
+  sName = "{sm['name']}"
+  sRev = "{sm['rev']}"
+  sAyas = (sm["ayas"] as num? ?? 0).toInt()
+  rName = reciterNameById(rid)
+  rShort = reciterShortById(rid)
+  posStr = formatMediaClock(posMs)
+  durStr = if durMs > 0: formatMediaClock(durMs) else: "--:--"
+  isAppAyah = source == "app_ayah" and ayahNum > 0
+  ayahTag = if isAppAyah: "الآية {toArabicDigits(ayahNum)}" else: ""
+
+  var statusTxt = "جاهز للتلاوة"
+  if isPreparing:
+    statusTxt = "جارٍ التحميل..."
+  else if isPlaying:
+    statusTxt = "يتلو الآن"
+  else if isPaused:
+    statusTxt = "متوقف مؤقتاً"
+
+  playIcon = if isPlaying: "pause" else if isPreparing: "hourglass_top" else: "play"
+  repIcon = if repMode == "repeat_one": "repeat_one" else: "repeat"
+  repActive = repMode != "stop_after"
+  repColor = if repActive: "{wp['gold']}" else: "{wp['sub']}"
+  repLbl = if repMode == "repeat_one": "تكرار السورة" else if repMode == "auto_next": "تشغيل متواصل" else: "سورة واحدة"
+
+  isSmall = sizeClass == "small" or wDp < 205.0
+  isCompactH = hDp < 120.0
+  enableSeekRow = not isSmall and not isCompactH
+
+  # LTR interactive controls list (MUST match left-to-right visual button order!)
+  var controls = []
+  var ctrlWidgets = []
+  if isSmall:
+    controls = [
+      mkMap(["id", "prev_surah", "label", "السورة السابقة"]),
+      mkMap(["id", "toggle_play", "label", if isPlaying: "إيقاف مؤقت" else: "تشغيل التلاوة"]),
+      mkMap(["id", "next_surah", "label", "السورة التالية"])
+    ]
+    ctrlWidgets = [
+      widgetCtrlBtn("skip_previous", "{wp['text']}", 21.0, "{wp['btnBg']}", false, wp["playGrad"] as List),
+      widgetCtrlBtn(playIcon, "{wp['playFg']}", 23.0, "{wp['btnBg']}", true, wp["playGrad"] as List),
+      widgetCtrlBtn("skip_next", "{wp['text']}", 21.0, "{wp['btnBg']}", false, wp["playGrad"] as List)
+    ]
+  else:
+    controls = [
+      mkMap(["id", "toggle_repeat", "label", repLbl]),
+      mkMap(["id", "prev_surah", "label", "السورة السابقة"]),
+      mkMap(["id", "toggle_play", "label", if isPlaying: "إيقاف مؤقت" else: "تشغيل التلاوة"]),
+      mkMap(["id", "next_surah", "label", "السورة التالية"]),
+      mkMap(["id", "cycle_reciter", "label", "تبديل القارئ"])
+    ]
+    ctrlWidgets = [
+      widgetCtrlBtn(repIcon, repColor, 18.0, "{wp['btnBg']}", false, wp["playGrad"] as List),
+      widgetCtrlBtn("skip_previous", "{wp['text']}", 22.0, "{wp['btnBg']}", false, wp["playGrad"] as List),
+      widgetCtrlBtn(playIcon, "{wp['playFg']}", 24.0, "{wp['btnBg']}", true, wp["playGrad"] as List),
+      widgetCtrlBtn("skip_next", "{wp['text']}", 22.0, "{wp['btnBg']}", false, wp["playGrad"] as List),
+      widgetCtrlBtn("record_voice_over", "{wp['gold']}", 18.0, "{wp['btnBg']}", false, wp["playGrad"] as List)
+    ]
+
+  # Bottom 48dp LTR controls dock (pixel-aligned with Android quds_widget_controls_row)
+  controlsRowNode = ui.box(
+    height: 48.0,
+    px: 6.0,
+    py: 2.0,
+    child: ui.row(mainSize: "max", align: "center", children: ctrlWidgets)
+  )
+  controlsRowNode["rtl"] = false
+
+  # 24dp LTR seekable progress bar (pixel-aligned with Android quds_widget_seek_row)
+  seekRowNode = ui.box(
+    height: 24.0,
+    px: 12.0,
+    child: ui.row(mainSize: "max", gap: 7.0, children: [
+      ui.text(posStr, size: 9.5, bold: true, color: "{wp['sub']}", maxLines: 1),
+      ui.expanded(
+        child: ui.progress(value: prog, color: "{wp['gold']}", bg: "{wp['progBg']}", height: 5.0)
+      ),
+      ui.text(durStr, size: 9.5, bold: true, color: "{wp['sub']}", maxLines: 1)
+    ])
+  )
+  seekRowNode["rtl"] = false
+
+  # Top header region (tapping opens Mushaf)
+  var headerNode: Map = mkMap([])
+  if isSmall:
+    smallSub = if isAppAyah: "{ayahTag} · {rShort}" else: rShort
+    headerNode = ui.expanded(
+      child: ui.box(
+        px: 9.0,
+        py: 5.0,
+        child: ui.column(mainSize: "max", align: "between", crossAlign: "stretch", children: [
+          ui.row(mainSize: "max", gap: 5.0, children: [
+            ui.icon(if isPlaying: "graphic_eq" else: "mosque", size: 13.0, color: "{wp['gold']}"),
+            ui.expanded(
+              child: ui.text(sName, size: 11.5, bold: true, color: "{wp['text']}", maxLines: 1)
+            )
+          ]),
+          ui.text(smallSub, size: 9.5, color: "{wp['sub']}", maxLines: 1),
+          ui.progress(value: prog, color: "{wp['gold']}", bg: "{wp['progBg']}", height: 3.0)
+        ])
+      )
+    )
+  else if isCompactH:
+    # Wide 4x1 strip: sleek header + thin progress line above 48dp 5-button controls dock
+    compactTitle = if isAppAyah: "{sName} · {ayahTag} · {rShort}" else: "{sName} · {rShort}"
+    headerNode = ui.expanded(
+      child: ui.box(
+        px: 11.0,
+        py: 4.0,
+        child: ui.column(mainSize: "max", align: "between", crossAlign: "stretch", children: [
+          ui.row(mainSize: "max", align: "between", gap: 6.0, children: [
+            ui.expanded(
+              child: ui.row(mainSize: "max", gap: 6.0, children: [
+                ui.icon(if isPlaying: "graphic_eq" else: "headphones", size: 15.0, color: "{wp['gold']}"),
+                ui.expanded(
+                  child: ui.text(compactTitle, size: 11.5, bold: true, color: "{wp['text']}", maxLines: 1)
+                )
+              ])
+            ),
+            ui.text(if durMs > 0: "{posStr}/{durStr}" else: statusTxt, size: 9.5, bold: true, color: "{wp['gold']}", maxLines: 1)
+          ]),
+          ui.progress(value: prog, color: "{wp['gold']}", bg: "{wp['progBg']}", height: 3.0)
+        ])
+      )
+    )
+  else if sizeClass == "large":
+    nx1 = getSurahMeta(if sNum >= 114: 1 else: sNum + 1)
+    nx2 = getSurahMeta(if sNum >= 113: ((sNum + 1) % 114) + 1 else: sNum + 2)
+    largeSub = if isAppAyah: "{ayahTag} · {rName}" else: rName
+    headerNode = ui.expanded(
+      child: ui.box(
+        px: 13.0,
+        py: 11.0,
+        child: ui.column(mainSize: "max", align: "between", crossAlign: "stretch", children: [
+          ui.row(mainSize: "max", align: "between", gap: 8.0, children: [
+            ui.box(
+              width: 44.0,
+              height: 44.0,
+              radius: 14.0,
+              bg: "{wp['pillBg']}",
+              borderColor: "{wp['gold']}",
+              borderWidth: 1.0,
+              align: "center",
+              child: ui.icon(if isPlaying: "graphic_eq" else: "mosque", size: 22.0, color: "{wp['gold']}")
+            ),
+            ui.expanded(
+              child: ui.column(gap: 2.0, crossAlign: "stretch", children: [
+                ui.text(sName, size: 16.0, bold: true, color: "{wp['text']}", maxLines: 1),
+                ui.text(largeSub, size: 11.2, color: "{wp['sub']}", maxLines: 1)
+              ])
+            ),
+            ui.box(
+              bg: "{wp['pillBg']}",
+              borderColor: "{wp['gold']}",
+              borderWidth: 0.9,
+              radius: 9.0,
+              px: 8.0,
+              py: 3.5,
+              child: ui.text(statusTxt, size: 9.5, bold: true, color: "{wp['gold']}", maxLines: 1)
+            )
+          ]),
+          if showDetails:
+            ui.row(mainSize: "max", gap: 6.0, children: [
+              ui.expanded(
+                child: ui.box(
+                  bg: "{wp['btnBg']}",
+                  radius: 10.0,
+                  px: 8.0,
+                  py: 6.0,
+                  child: ui.text("سورة رقم {toArabicDigits(sNum)} · {sRev} · {toArabicDigits(sAyas)} آية", size: 10.5, bold: true, color: "{wp['text']}", maxLines: 1)
+                )
+              ),
+              ui.box(
+                bg: "{wp['btnBg']}",
+                radius: 10.0,
+                px: 8.0,
+                py: 6.0,
+                child: ui.text("{spd}×", size: 10.5, bold: true, color: "{wp['gold']}", maxLines: 1)
+              )
+            ]),
+          ui.box(
+            bg: "{wp['btnBg']}",
+            radius: 12.0,
+            px: 10.0,
+            py: 8.0,
+            child: ui.column(gap: 5.0, crossAlign: "stretch", children: [
+              ui.row(mainSize: "max", align: "between", gap: 6.0, children: [
+                ui.expanded(child: ui.text("التالي في قائمة التلاوة", size: 10.5, bold: true, color: "{wp['gold']}", maxLines: 1)),
+                ui.text(repLbl, size: 9.5, color: "{wp['sub']}", maxLines: 1)
+              ]),
+              ui.row(mainSize: "max", align: "between", gap: 6.0, children: [
+                ui.expanded(child: ui.text("١. {nx1['name']}", size: 11.0, bold: true, color: "{wp['text']}", maxLines: 1)),
+                ui.text("{toArabicDigits((nx1['ayas'] as num).toInt())} آية", size: 10.0, color: "{wp['sub']}", maxLines: 1)
+              ]),
+              ui.row(mainSize: "max", align: "between", gap: 6.0, children: [
+                ui.expanded(child: ui.text("٢. {nx2['name']}", size: 11.0, color: "{wp['sub']}", maxLines: 1)),
+                ui.text("{toArabicDigits((nx2['ayas'] as num).toInt())} آية", size: 10.0, color: "{wp['sub']}", maxLines: 1)
+              ])
+            ])
+          )
+        ])
+      )
+    )
+  else:
+    # Medium 4x2: Classic Flagship Audio Player Widget
+    var subMeta = if isAppAyah: (if showDetails: "{ayahTag} · {rShort} · {sRev}" else: "{ayahTag} · {rName}") else: (if showDetails: "{rShort} · {sRev} · {toArabicDigits(sAyas)} آية" else: rName)
+    headerNode = ui.expanded(
+      child: ui.box(
+        px: 12.0,
+        py: 9.0,
+        child: ui.row(mainSize: "max", align: "between", gap: 9.0, children: [
+          ui.box(
+            width: 42.0,
+            height: 42.0,
+            radius: 13.0,
+            bg: "{wp['pillBg']}",
+            borderColor: "{wp['gold']}",
+            borderWidth: 1.0,
+            align: "center",
+            child: ui.icon(if isPlaying: "graphic_eq" else: "mosque", size: 21.0, color: "{wp['gold']}")
+          ),
+          ui.expanded(
+            child: ui.column(gap: 2.0, crossAlign: "stretch", children: [
+              ui.text(sName, size: 14.8, bold: true, color: "{wp['text']}", maxLines: 1),
+              ui.text(subMeta, size: 10.6, color: "{wp['sub']}", maxLines: 1)
+            ])
+          ),
+          ui.box(
+            bg: "{wp['pillBg']}",
+            borderColor: "{wp['gold']}",
+            borderWidth: 0.9,
+            radius: 9.0,
+            px: 7.5,
+            py: 3.5,
+            child: ui.text(statusTxt, size: 9.2, bold: true, color: "{wp['gold']}", maxLines: 1)
+          )
+        ])
+      )
+    )
+
+  var rootChildren = [headerNode]
+  if enableSeekRow:
+    rootChildren.add(seekRowNode)
+  rootChildren.add(controlsRowNode)
+
+  tree = ui.box(
+    gradient: wp["grad"],
+    borderColor: "{wp['border']}",
+    borderWidth: 1.2,
+    radius: 20.0,
+    child: ui.column(mainSize: "max", crossAlign: "stretch", children: rootChildren)
+  )
+
+  return mkMap([
+    "ui", tree,
+    "controls", controls,
+    "seekEnabled", enableSeekRow,
+    "keepLiveProgress", isPlaying or isPreparing,
+    "hideRefreshButton", true,
+    "refreshMinutes", 30,
+    "rtl", true,
+    "isDark", wp["isDark"] == true
+  ])
+
+onHomeWidgetAction(st: Map, info: Map, action: String, payload: Map) async -> Future<Map>:
+  rawCfg = info["config"]
+  cfg = if (rawCfg is Map): rawCfg as Map else: mkMap([])
+  ps = loadWidgetPlayerState(cfg)
+  sNum = (ps["surah"] as num? ?? 1).toInt()
+  source = "{ps['source'] ?? 'widget_surah'}"
+  lastUrl = "{ps['lastUrl'] ?? ''}"
+  rid = normalizeReciterId((ps["reciterId"] as num? ?? 6).toInt())
+  repMode = "{ps['repeatMode'] ?? 'auto_next'}"
+  expectedUrl = surahChapterAudioUrl(rid, sNum)
+
+  if action != "media_completed":
+    await rt.haptic("light")
+
+  if action == "toggle_play":
+    status = await rt.getAudioStatus()
+    var isPlaying = false
+    var isPaused = false
+    var sameTrack = false
+    if (status is Map):
+      smStat = status as Map
+      activePath = "{smStat['soundPath'] ?? ''}"
+      activePkg = "{smStat['packageId'] ?? ''}"
+      sameTrack = activePath.isNotEmpty and (activePath == expectedUrl or (lastUrl.isNotEmpty and activePath == lastUrl) or activePkg == "org.quds.mushaf")
+      isPlaying = smStat["playing"] == true
+      isPaused = smStat["paused"] == true
+    if isPlaying and sameTrack:
+      await rt.pauseAudio()
+    else if isPaused and sameTrack:
+      await rt.resumeAudio()
+    else:
+      resumePos = (ps["posMs"] as num? ?? 0).toInt()
+      dur = (ps["durMs"] as num? ?? 0).toInt()
+      startAt = if source == "widget_surah" and dur > 0 and resumePos > 1000 and resumePos < dur - 2000: resumePos else: 0
+      await startWidgetSurahPlayback(ps, sNum, startAt)
+    return await renderHomeWidget(st, info)
+
+  if action == "next_surah":
+    nextS = if sNum >= 114: 1 else: sNum + 1
+    await startWidgetSurahPlayback(ps, nextS, 0)
+    return await renderHomeWidget(st, info)
+
+  if action == "prev_surah":
+    prevS = if sNum <= 1: 114 else: sNum - 1
+    await startWidgetSurahPlayback(ps, prevS, 0)
+    return await renderHomeWidget(st, info)
+
+  if action == "widget_seek":
+    frac = (payload["fraction"] as num? ?? 0.0).toDouble()
+    var clamped = frac
+    if clamped < 0.0:
+      clamped = 0.0
+    if clamped > 0.98:
+      clamped = 0.98
+    status = await rt.getAudioStatus()
+    var durMs = (ps["durMs"] as num? ?? 0).toInt()
+    var activeNow = false
+    if (status is Map):
+      smStat = status as Map
+      liveDur = (smStat["durationMs"] as num? ?? 0).toInt()
+      if liveDur > 0:
+        durMs = liveDur
+        ps["durMs"] = durMs
+      activeNow = smStat["playing"] == true or smStat["paused"] == true
+    if durMs > 0:
+      targetMs = (durMs * clamped).round()
+      ps["posMs"] = targetMs
+      saveWidgetPlayerState(ps)
+      if activeNow:
+        await rt.seekAudio(targetMs)
+      else:
+        await startWidgetSurahPlayback(ps, sNum, targetMs)
+    else if not activeNow:
+      await startWidgetSurahPlayback(ps, sNum, 0)
+    return await renderHomeWidget(st, info)
+
+  if action == "toggle_repeat":
+    nextRep = if repMode == "auto_next": "repeat_one" else if repMode == "repeat_one": "stop_after" else: "auto_next"
+    ps["repeatMode"] = nextRep
+    saveWidgetPlayerState(ps)
+    return await renderHomeWidget(st, info)
+
+  if action == "cycle_reciter":
+    nxRid = nextReciterId(rid)
+    ps["reciterId"] = nxRid
+    saveWidgetPlayerState(ps)
+    status = await rt.getAudioStatus()
+    wasActive = (status is Map) and ((status as Map)["playing"] == true or (status as Map)["paused"] == true)
+    if wasActive:
+      await startWidgetSurahPlayback(ps, sNum, 0)
+    return await renderHomeWidget(st, info)
+
+  if action == "media_completed":
+    status = await rt.getAudioStatus()
+    var activePath = ""
+    if (status is Map):
+      activePath = "{(status as Map)['soundPath'] ?? ''}"
+    # NEVER hijack in-app ayah-by-ayah recitation! Only auto-advance/repeat full-Surah widget streams.
+    if not isWidgetSurahTrack(source, lastUrl, activePath):
+      return await renderHomeWidget(st, info)
+    ps["posMs"] = 0
+    saveWidgetPlayerState(ps)
+    if repMode == "repeat_one":
+      await startWidgetSurahPlayback(ps, sNum, 0)
+    else if repMode == "auto_next":
+      nextS = if sNum >= 114: 1 else: sNum + 1
+      await startWidgetSurahPlayback(ps, nextS, 0)
+    return await renderHomeWidget(st, info)
+
+  if action == "stop_audio":
+    await rt.stopAlarmSound()
+    return await renderHomeWidget(st, info)
+
+  return await renderHomeWidget(st, info)

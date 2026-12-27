@@ -1,0 +1,41 @@
+use dart:typed_data
+use "math.dart"
+
+class QrPolynomial:
+  _values: Uint8List
+
+  factory init(thing: List<int>, shift: int):
+    var offset = 0
+    while offset < thing.length and thing[offset] == 0:
+      offset += 1
+    values = Uint8List(thing.length - offset + shift)
+    for i in 0..<thing.length - offset:
+      values[i] = thing[i + offset]
+    return QrPolynomial._internal(values)
+
+  init _internal(this._values)
+
+  operator [](index: int) -> int = _values[index]
+
+  property length: int:
+    get = _values.length
+
+  multiply(e: QrPolynomial) -> QrPolynomial:
+    foo: List<int> = Uint8List(length + e.length - 1)
+    for i in 0..<length:
+      for j in 0..<e.length:
+        foo[i + j] = foo[i + j] ^ gexp(glog(this[i]) + glog(e[j]))
+    return QrPolynomial(foo, 0)
+
+  mod(e: QrPolynomial) -> QrPolynomial:
+    if length - e.length < 0:
+      # ignore: avoid_returning_this
+      return this
+    ratio = glog(this[0]) - glog(e[0])
+    value = Uint8List(length)
+    for i in 0..<length:
+      value[i] = this[i]
+    for i in 0..<e.length:
+      value[i] = value[i] ^ gexp(glog(e[i]) + ratio)
+    # recursive call
+    return QrPolynomial(value, 0).mod(e)

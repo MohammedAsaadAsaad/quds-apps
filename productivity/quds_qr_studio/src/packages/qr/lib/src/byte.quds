@@ -1,0 +1,109 @@
+use dart:convert
+use dart:typed_data
+use "bit_buffer.dart"
+use "mode.dart"
+
+abstract class QrDatum:
+  property mode: int
+
+  property length: int
+
+  write(buffer: QrBitBuffer) -> void:
+    throw UnimplementedError()
+
+class QrByte implements QrDatum:
+  mode: int = mode8bitByte
+
+  _data: Uint8List
+
+  factory init(input: String) = QrByte.fromUint8List(utf8.encode(input))
+
+  init fromUint8List(input: Uint8List):
+    _data = input
+
+  factory init fromByteData(input: ByteData) = QrByte.fromUint8List(input.buffer.asUint8List())
+
+  property length: int:
+    get = _data.length
+
+  write(buffer: QrBitBuffer) -> void:
+    for v in _data:
+      buffer.put(v, 8)
+
+class QrNumeric implements QrDatum:
+  factory init fromString(numberString: String):
+    newList = Uint8List(numberString.length)
+    var count = 0
+    for char in numberString.codeUnits:
+      if char < 0x30 or char > 0x39:
+        throw ArgumentError("string can only contain alpha numeric 0-9")
+      _qPrev0 = count
+      count += 1
+      newList[_qPrev0] = char - 0x30
+    return QrNumeric._(newList)
+
+  init _(this._data)
+
+  _data: Uint8List
+
+  mode: int = modeNumber
+
+  write(buffer: QrBitBuffer) -> void:
+    # Walk through the list of number; attempting to encode up to 3 at a time.
+    # Write (N *3 + 1) bits.
+    leftOver = _data.length % 3
+    efficientGrab = _data.length - leftOver
+    for var i = 0 while i < efficientGrab step i += 3:
+      encoded = _data[i] * 100 + _data[i + 1] * 10 + _data[i + 2]
+      buffer.put(encoded, 10)
+    if leftOver > 1:
+      # 2 bytes
+      buffer.put(_data[_data.length - 2] * 10 + _data[_data.length - 1], 7)
+    else if leftOver > 0:
+      # 1 byte
+      buffer.put(_data.last, 4)
+
+  # This is still the *number of characters to encode*, not encoded length.
+  property length: int:
+    get = _data.length
+
+class QrAlphaNumeric implements QrDatum:
+  static const alphaNumTable = r"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
+
+  # Note: '-' anywhere in this string is a range character.
+  static validationRegex = RegExp(r"^[-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+./:]+$")
+
+  static encodeArray = (() -> :
+    array = List<int?>.filled(91, null)
+    for i in 0..<QrAlphaNumeric.alphaNumTable.length:
+      char = QrAlphaNumeric.alphaNumTable.codeUnitAt(i)
+      array[char] = i
+    return array
+  )()
+
+  _string: String
+
+  factory init fromString(alphaNumeric: String):
+    if not alphaNumeric.contains(QrAlphaNumeric.validationRegex):
+      throw ArgumentError("String does not contain valid ALPHA-NUM " + "character set: {alphaNumeric}")
+    return QrAlphaNumeric._(alphaNumeric)
+
+  init _(this._string)
+
+  mode: int = modeAlphaNum
+
+  write(buffer: QrBitBuffer) -> void:
+    # Walk through the list of number; attempting to encode up to 2 at a time.
+    # Write (N *5 + 1) bits.
+    leftOver = _string.length % 2
+    efficientGrab = _string.length - leftOver
+    for var i = 0 while i < efficientGrab step i += 2:
+      encoded = QrAlphaNumeric.encodeArray[_string.codeUnitAt(i)]! * 45 + QrAlphaNumeric.encodeArray[_string.codeUnitAt(i + 1)]!
+      buffer.put(encoded, 11)
+    if leftOver > 0:
+      # N*5 + 1 = 6
+      buffer.put(QrAlphaNumeric.encodeArray[_string.codeUnitAt(_string.length - 1)]!, 6)
+
+  # This is still the *number of characters to encode*, not encoded length.
+  property length: int:
+    get = _string.length

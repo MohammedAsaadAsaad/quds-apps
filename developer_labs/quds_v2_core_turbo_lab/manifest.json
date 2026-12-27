@@ -1,0 +1,31 @@
+{
+  "format": "qapp",
+  "id": "org.quds.v2.core_turbo_lab",
+  "name": "مختبر نواة قدس v2 (1–8)",
+  "version": "2.0.1",
+  "author": "",
+  "description": "النسخة 2.0.1 المحدّثة: عرض عربي واضح ومنظم بالبطاقات لجميع النقاط 1–8 مع تمرير كامل والتفاف أزرار.",
+  "category": "app",
+  "accentColor": "#2DD4BF",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "ui",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "quds:ui@1"
+  ],
+  "optionalCapabilities": [],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "windows",
+    "linux",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto"
+}

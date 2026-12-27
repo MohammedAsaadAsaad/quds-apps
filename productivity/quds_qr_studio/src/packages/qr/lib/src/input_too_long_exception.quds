@@ -1,0 +1,14 @@
+class InputTooLongException implements Exception:
+  providedInput: int
+
+  inputLimit: int
+
+  message: String
+
+  factory init(providedInput: int, inputLimit: int):
+    message = "Input too long. {providedInput} > {inputLimit}"
+    return InputTooLongException._internal(providedInput, inputLimit, message)
+
+  init _internal(this.providedInput, this.inputLimit, this.message)
+
+  toString() -> String = "QrInputTooLongException: {message}"

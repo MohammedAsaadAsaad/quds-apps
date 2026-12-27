@@ -1,0 +1,54 @@
+{
+  "format": "qapp",
+  "id": "org.quds.hadith",
+  "name": "Quds Nine Books & Isnad",
+  "nameAr": "موسوعة الكتب التسعة والأسانيد",
+  "version": "6.1.0",
+  "author": "Quds Runtime Studio",
+  "description": "Ultra-light (<700 KB) Nine Canonical Hadith Books encyclopedia featuring complete aggregated per-book narrator statistics across all branches for all 9 books + All-9 combined (sortable by hadith count or Arabic name), interactive Mustalah grading guide, 9 independent per-book Prophetic Isnad Trees, 4,760 Taqrib al-Tahdhib biographies, and 131,222 Matn-only similar hadiths.",
+  "descriptionAr": "موسوعة الكتب التسعة والأسانيد v6.1.0 — حزمة خفيفة (< ٧٠٠ كب) مع إحصائيات كاملة لرواة كل كتاب من الكتب التسعة بمجموع الأحاديث التي مرّ بها كل راوٍ عبر جميع الفروع والطبقات والترتيب حسب عدد الأحاديث أو الاسم الأبجدي، ودليل تفاعلي لدرجات الحديث النبوي.",
+  "category": "app",
+  "tags": [
+    "hadith",
+    "bukhari",
+    "muslim",
+    "abudawud",
+    "tirmidhi",
+    "nasai",
+    "ibnmajah",
+    "malik",
+    "ahmed",
+    "darimi",
+    "grading",
+    "mustalah",
+    "similarity",
+    "isnad",
+    "rijal",
+    "tree",
+    "islamic",
+    "sunnah"
+  ],
+  "accentColor": "#0B5D44",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "ui",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "storage"
+  ],
+  "optionalCapabilities": [
+    "clipboard_write"
+  ],
+  "supportedPlatforms": [
+    "android",
+    "linux",
+    "windows",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto"
+}

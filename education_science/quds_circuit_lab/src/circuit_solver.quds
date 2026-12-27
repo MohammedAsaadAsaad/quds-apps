@@ -1,0 +1,197 @@
+absVal(x: double) -> double:
+  if x < 0.0:
+    return -x
+  return x
+
+fmt1(x: double) -> String:
+  v = (x * 10.0).round() / 10.0
+  s = v.toStringAsFixed(1)
+  if s.endsWith(".0"):
+    return s.substring(0, s.length - 2)
+  return s
+
+fmt2(x: double) -> String:
+  v = (x * 100.0).round() / 100.0
+  s = v.toStringAsFixed(2)
+  if s.endsWith("00"):
+    return s.substring(0, s.length - 3)
+  if s.endsWith("0"):
+    return s.substring(0, s.length - 1)
+  return s
+
+# General N x N linear system solver A * x = b (Gaussian elimination + partial pivoting)
+solveLinearSystem(aIn: List, bIn: List) -> List:
+  n = bIn.length
+  a = []
+  b = []
+  for i in 0..<n:
+    row = []
+    srcRow = aIn[i]
+    for j in 0..<n:
+      row.add(srcRow[j] * 1.0)
+    a.add(row)
+    b.add(bIn[i] * 1.0)
+
+  for col in 0..<n:
+    var piv = col
+    var maxVal = absVal(a[col][col])
+    for r in (col + 1)..<n:
+      cand = absVal(a[r][col])
+      if cand > maxVal:
+        maxVal = cand
+        piv = r
+    if piv != col:
+      tmpRow = a[col]
+      a[col] = a[piv]
+      a[piv] = tmpRow
+      tmpB = b[col]
+      b[col] = b[piv]
+      b[piv] = tmpB
+
+    diag = a[col][col]
+    if absVal(diag) < 0.0000000001:
+      continue
+
+    for r in (col + 1)..<n:
+      factor = a[r][col] / diag
+      if absVal(factor) < 0.000000000001:
+        continue
+      for c in col..<n:
+        a[r][c] = a[r][c] - factor * a[col][c]
+      b[r] = b[r] - factor * b[col]
+
+  x = []
+  for i in 0..<n:
+    x.add(0.0)
+
+  var r = n - 1
+  while r >= 0:
+    var sum = b[r]
+    for c in (r + 1)..<n:
+      sum = sum - a[r][c] * x[c]
+    diag = a[r][r]
+    if absVal(diag) > 0.0000000001:
+      x[r] = sum / diag
+    r -= 1
+
+  return x
+
+# General Modified Nodal Analysis (MNA) solver for ANY resistive DC network.
+# Node 0 is reference ground (0V).
+# resistors: list of {"id", "name", "n1", "n2", "r", "color"}
+# sources:   list of {"id", "pos", "neg", "v"}  (V_pos - V_neg = v)
+solveNetwork(nodeCount: int, resistors: List, sources: List) -> Map:
+  unkNodes = nodeCount - 1
+  srcCount = sources.length
+  dim = unkNodes + srcCount
+
+  mat = []
+  rhs = []
+  for i in 0..<dim:
+    row = []
+    for j in 0..<dim:
+      row.add(0.0)
+    mat.add(row)
+    rhs.add(0.0)
+
+  # Stamp resistors (conductance G = 1 / R)
+  for res in resistors:
+    n1 = res["n1"]
+    n2 = res["n2"]
+    rVal = res["r"] * 1.0
+    g = 1.0 / (if rVal < 0.01: 0.01 else: rVal)
+    if n1 > 0:
+      i1 = n1 - 1
+      mat[i1][i1] = mat[i1][i1] + g
+    if n2 > 0:
+      i2 = n2 - 1
+      mat[i2][i2] = mat[i2][i2] + g
+    if n1 > 0 and n2 > 0:
+      i1 = n1 - 1
+      i2 = n2 - 1
+      mat[i1][i2] = mat[i1][i2] - g
+      mat[i2][i1] = mat[i2][i1] - g
+
+  # Stamp independent voltage sources
+  for sIdx in 0..<srcCount:
+    src = sources[sIdx]
+    pos = src["pos"]
+    neg = src["neg"]
+    vVal = src["v"] * 1.0
+    rowIdx = unkNodes + sIdx
+    if pos > 0:
+      mat[pos - 1][rowIdx] = mat[pos - 1][rowIdx] + 1.0
+      mat[rowIdx][pos - 1] = mat[rowIdx][pos - 1] + 1.0
+    if neg > 0:
+      mat[neg - 1][rowIdx] = mat[neg - 1][rowIdx] - 1.0
+      mat[rowIdx][neg - 1] = mat[rowIdx][neg - 1] - 1.0
+    rhs[rowIdx] = vVal
+
+  sol = solveLinearSystem(mat, rhs)
+
+  voltages = [0.0]
+  for i in 0..<unkNodes:
+    voltages.add(sol[i])
+
+  # Source current (positive magnitude delivered by first source)
+  var totalCurrent = 0.0
+  var sourceV = 10.0
+  if srcCount > 0:
+    totalCurrent = absVal(sol[unkNodes])
+    sourceV = sources[0]["v"] * 1.0
+
+  branches = []
+  var sumBranchPower = 0.0
+  for res in resistors:
+    n1 = res["n1"]
+    n2 = res["n2"]
+    rVal = res["r"] * 1.0
+    v1 = voltages[n1]
+    v2 = voltages[n2]
+    # Electron flow current from n1 -> n2 is (v2 - v1) / R (electrons move low V -> high V)
+    iElec = (v2 - v1) / rVal
+    iConv = (v1 - v2) / rVal
+    dv = absVal(v2 - v1)
+    pwr = (dv * dv) / rVal
+    sumBranchPower += pwr
+    b = map:
+      "id": res["id"]
+      "name": res["name"]
+      "n1": n1
+      "n2": n2
+      "r": rVal
+      "color": res["color"]
+      "v1": v1
+      "v2": v2
+      "dv": dv
+      "iElec": iElec
+      "iConv": iConv
+      "iAbs": absVal(iElec)
+      "power": pwr
+    branches.add(b)
+
+  # KCL residual check on internal nodes (nodes not directly tied to voltage source)
+  nodeNet = []
+  for k in 0..<nodeCount:
+    nodeNet.add(0.0)
+  for b in branches:
+    n1 = b["n1"]
+    n2 = b["n2"]
+    ie = b["iElec"]
+    nodeNet[n1] = nodeNet[n1] - ie
+    nodeNet[n2] = nodeNet[n2] + ie
+
+  rEq = if totalCurrent > 0.000001: sourceV / totalCurrent else: 0.0
+  totalPower = sourceV * totalCurrent
+
+  return map:
+    "voltages": voltages
+    "branches": branches
+    "totalCurrent": totalCurrent
+    "sourceV": sourceV
+    "rEq": rEq
+    "totalPower": totalPower
+    "sumBranchPower": sumBranchPower
+    "nodeNet": nodeNet
+    "matrixA": mat
+    "vecB": rhs

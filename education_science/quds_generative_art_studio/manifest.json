@@ -1,0 +1,43 @@
+{
+  "format": "qapp",
+  "id": "quds_generative_art_studio",
+  "name": "Quds Generative Art & Chaos",
+  "nameAr": "استوديو قدس للفن التوليدي والفوضى",
+  "version": "1.0.0",
+  "author": "Quds Team",
+  "description": "3-in-1 live 60fps generative art studio: Rainbow Hexagonal Spiral (quds:pen), Animated Lotus Bloom (QUDS-178), and 150 Double Pendulums Chaos (vectorized Float64Array).",
+  "descriptionAr": "استوديو تفاعلي 3 في 1 بسرعة 60 إطار/ثانية: الحلزون السداسي، تفتح زهرة اللوتس، وفوضى 150 بندولاً مزدوجاً بحسابات متجهية.",
+  "category": "math",
+  "tags": [
+    "فن-توليدي",
+    "فيزياء",
+    "رياضيات",
+    "turtle",
+    "chaos"
+  ],
+  "accentColor": "#2DD4BF",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "scientific",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "maxRuntime": "<2.0.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "quds:pen@1",
+    "quds:viz@2"
+  ],
+  "optionalCapabilities": [],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "windows",
+    "linux",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto",
+  "iconPath": "assets/icon.png"
+}

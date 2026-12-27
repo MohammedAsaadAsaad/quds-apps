@@ -1,0 +1,12 @@
+use quds:channels as ch
+
+status(capability: String) async -> Map:
+  args = Map()
+  args["capability"] = capability
+  return await ch.invoke("flutter.baseflow.com/permissions/methods", "checkPermissionStatus", args)
+
+request(capability: String, reason: String = "") async -> Map:
+  args = Map()
+  args["capability"] = capability
+  args["reason"] = reason
+  return await ch.invoke("flutter.baseflow.com/permissions/methods", "requestPermission", args)

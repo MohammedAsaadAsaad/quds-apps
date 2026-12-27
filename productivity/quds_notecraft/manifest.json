@@ -1,0 +1,45 @@
+{
+  "format": "qapp",
+  "id": "org.quds.notecraft",
+  "name": "Quds NoteCraft · S-Pen & Tasks",
+  "nameAr": "مفكّرة قدس · S-Pen والمهام",
+  "version": "2.0.0",
+  "author": "Quds Runtime Studio",
+  "description": "Clean, calm Samsung/Apple Notes-inspired Notes, Locked Full-Screen 120 FPS S-Pen Canvas (zero accidental scrolling, hardware pressure/tilt, side-button eraser, palm rejection, smart shapes, 8 paper templates, PNG export), Power To-Do with OS Reminders, Kanban/Matrix, Pomodoro & Biometric Vault.",
+  "descriptionAr": "مفكّرة قدس v2.0.0 — تصميم هادئ ومرتّب وواضح (٣ تبويبات) مع لوحة رسم S-Pen مثبّتة بالكامل بدون تحرّك الشاشة أثناء الرسم + مهام وتذكيرات حقيقية ومؤقت تركيز وخزينة بصمة.",
+  "category": "app",
+  "tags": [
+    "notes",
+    "todo",
+    "spen",
+    "stylus",
+    "drawing",
+    "arabic"
+  ],
+  "accentColor": "#0B6E4F",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "ui",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "storage",
+    "alarms",
+    "notifications"
+  ],
+  "optionalCapabilities": [
+    "clipboard.write",
+    "biometrics"
+  ],
+  "supportedPlatforms": [
+    "android",
+    "linux",
+    "windows",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto"
+}

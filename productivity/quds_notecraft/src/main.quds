@@ -1,0 +1,2258 @@
+# =============================================================================
+# مفكّرة قدس الاحترافية — Quds NoteCraft v2.0.0 (Clean Samsung Notes + S-Pen + To-Do)
+# تصميم هادئ، مرتّب، وواضح · لوحة S-Pen مثبتة بالكامل بدون تحرّك الشاشة
+# =============================================================================
+use quds:ui as ui
+use quds:storage as storage
+use quds:runtime as rt
+use quds:json as qjson
+
+# =============================================================================
+# 1. HELPERS & CALM LUXURY PALETTES
+# =============================================================================
+mkMap(pairs: List) -> Map:
+  var m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    m["{pairs[i]}"] = pairs[i + 1]
+    i += 2
+  return m
+
+toAr(n: int) -> String:
+  s = "{n}"
+  var out = ""
+  for i in 0..<s.length:
+    ch = s[i]
+    if ch == "0":
+      out = "{out}٠"
+    else if ch == "1":
+      out = "{out}١"
+    else if ch == "2":
+      out = "{out}٢"
+    else if ch == "3":
+      out = "{out}٣"
+    else if ch == "4":
+      out = "{out}٤"
+    else if ch == "5":
+      out = "{out}٥"
+    else if ch == "6":
+      out = "{out}٦"
+    else if ch == "7":
+      out = "{out}٧"
+    else if ch == "8":
+      out = "{out}٨"
+    else if ch == "9":
+      out = "{out}٩"
+    else:
+      out = "{out}{ch}"
+  return out
+
+fmtTimer(sec: int) -> String:
+  s = if sec < 0: 0 else: sec
+  m = s ~/ 60
+  r = s % 60
+  return "{toAr(m ~/ 10)}{toAr(m % 10)}:{toAr(r ~/ 10)}{toAr(r % 10)}"
+
+normAr(s: String) -> String:
+  var t = s.trim().toLowerCase()
+  t = t.replaceAll("أ", "ا").replaceAll("إ", "ا").replaceAll("آ", "ا")
+  t = t.replaceAll("ة", "ه").replaceAll("ى", "ي").replaceAll("ؤ", "و").replaceAll("ئ", "ي")
+  return t
+
+getPalette(theme: String) -> Map:
+  if theme == "dark":
+    return mkMap([
+      "bg", "#0E1319",
+      "surface", "#161E27",
+      "surfaceAlt", "#1E2936",
+      "border", "#283545",
+      "text", "#F3F6FA",
+      "sub", "#90A0B5",
+      "accent", "#10B981",
+      "accentSoft", "#13332B",
+      "gold", "#F59E0B",
+      "goldSoft", "#332611",
+      "danger", "#EF4444",
+      "dangerSoft", "#3A171B",
+      "isDark", true
+    ])
+  if theme == "light":
+    return mkMap([
+      "bg", "#F6F7F9",
+      "surface", "#FFFFFF",
+      "surfaceAlt", "#EEF1F5",
+      "border", "#E2E7EE",
+      "text", "#111827",
+      "sub", "#6B7280",
+      "accent", "#0F766E",
+      "accentSoft", "#E6F5F3",
+      "gold", "#D97706",
+      "goldSoft", "#FEF3C7",
+      "danger", "#DC2626",
+      "dangerSoft", "#FEE2E2",
+      "isDark", false
+    ])
+  # Default: Calm Warm Paper (Samsung/Apple Notes feel)
+  return mkMap([
+    "bg", "#F8F5EE",
+    "surface", "#FFFFFF",
+    "surfaceAlt", "#F1ECE2",
+    "border", "#E6DFD2",
+    "text", "#1C1F1D",
+    "sub", "#736D62",
+    "accent", "#0B6E4F",
+    "accentSoft", "#E4F3EC",
+    "gold", "#C2820A",
+    "goldSoft", "#FDF2D8",
+    "danger", "#C81E1E",
+    "dangerSoft", "#FDE8E8",
+    "isDark", false
+  ])
+
+folderLabel(id: String) -> String:
+  if id == "work":
+    return "العمل"
+  if id == "study":
+    return "الدراسة"
+  if id == "personal":
+    return "شخصي"
+  if id == "ideas":
+    return "أفكار"
+  if id == "vault":
+    return "سري"
+  return "الكل"
+
+priorityLabel(pr: String) -> String:
+  if pr == "urgent":
+    return "عاجل"
+  if pr == "high":
+    return "عالي"
+  if pr == "medium":
+    return "متوسط"
+  return "منخفض"
+
+priorityColor(pr: String) -> String:
+  if pr == "urgent":
+    return "#DC2626"
+  if pr == "high":
+    return "#EA580C"
+  if pr == "medium":
+    return "#0284C7"
+  return "#64748B"
+
+recurLabel(rc: String) -> String:
+  if rc == "daily":
+    return "يومي"
+  if rc == "weekly":
+    return "أسبوعي"
+  if rc == "monthly":
+    return "شهري"
+  return "مرة واحدة"
+
+paperLabel(p: String) -> String:
+  if p == "grid":
+    return "مربعات"
+  if p == "dotted":
+    return "نقطي"
+  if p == "cornell":
+    return "كورنيل"
+  if p == "todo_sheet":
+    return "ورقة مهام"
+  if p == "parchment":
+    return "ورق دافئ"
+  if p == "dark_board":
+    return "سبورة داكنة"
+  if p == "blank":
+    return "أبيض فارغ"
+  return "مسطّر"
+
+noteDotColor(key: String) -> String:
+  if key == "gold":
+    return "#D97706"
+  if key == "blue":
+    return "#2563EB"
+  if key == "rose":
+    return "#E11D48"
+  if key == "violet":
+    return "#7C3AED"
+  if key == "slate":
+    return "#475569"
+  return "#0B6E4F"
+
+# =============================================================================
+# 2. CLEAN INITIAL DATA & STATE HYDRATION
+# =============================================================================
+buildInitialNotes() -> List:
+  return [
+    mkMap([
+      "id", "n_welcome",
+      "title", "مرحباً بك في مفكّرة قدس",
+      "body", "# ملاحظاتك ورسوماتك في مكان واحد\n- اكتب بحرية مع دعم العناوين والقوائم.\n- افتح «رسم S-Pen» للكتابة بالخط العربي والحبر السائل بشاشة ثابتة تماماً.\n- اضغط زر S-Pen الجانبي للمسح الفوري.",
+      "folder", "personal",
+      "color", "emerald",
+      "pinned", true,
+      "locked", false,
+      "updatedAt", "اليوم",
+      "trashed", false,
+      "inkPages", [
+        mkMap([
+          "id", "pg_w1",
+          "title", "صفحة ١",
+          "paper", "lined",
+          "strokes", []
+        ])
+      ]
+    ]),
+    mkMap([
+      "id", "n_study",
+      "title", "ملخّص محاضرة · كورنيل",
+      "body", "# النقاط الأساسية\n- الفكرة الأولى\n- الفكرة الثانية\n[ ] مراجعة الملخّص مساءً",
+      "folder", "study",
+      "color", "blue",
+      "pinned", false,
+      "locked", false,
+      "updatedAt", "اليوم",
+      "trashed", false,
+      "inkPages", [
+        mkMap(["id", "pg_s1", "title", "ورقة كورنيل", "paper", "cornell", "strokes", []])
+      ]
+    ])
+  ]
+
+buildInitialTasks() -> List:
+  return [
+    mkMap([
+      "id", "t_1",
+      "title", "تجربة الرسم بقلم S-Pen على الشاشة الثابتة",
+      "notes", "جرّب الحبر السائل وقلم الخط العربي مع زر الممحاة الجانبي.",
+      "priority", "urgent",
+      "status", "doing",
+      "quadrant", "q1",
+      "reminderLabel", "",
+      "alarmId", "",
+      "recurrence", "none",
+      "linkedNoteId", "n_welcome",
+      "subtasks", [
+        mkMap(["title", "اختبار ثبات الشاشة أثناء الرسم", "done", false]),
+        mkMap(["title", "تجربة تصدير الرسم كصورة PNG", "done", false])
+      ]
+    ]),
+    mkMap([
+      "id", "t_2",
+      "title", "تنظيم أولويات اليوم",
+      "notes", "",
+      "priority", "high",
+      "status", "todo",
+      "quadrant", "q2",
+      "reminderLabel", "",
+      "alarmId", "",
+      "recurrence", "daily",
+      "linkedNoteId", "",
+      "subtasks", []
+    ])
+  ]
+
+buildInitialSketchbooks() -> List:
+  return [
+    mkMap([
+      "id", "sb_main",
+      "title", "دفتر S-Pen الرئيسي",
+      "pages", [
+        mkMap(["id", "sb_p1", "title", "صفحة ١", "paper", "lined", "strokes", []])
+      ]
+    ])
+  ]
+
+hydrateState(st: Map) -> Map:
+  var s = mkMap([])
+  for k in st.keys:
+    s["{k}"] = st[k]
+
+  if s["_hydrated"] != true:
+    saved = storage.get("notecraft_state_v2")
+    if saved != null and (saved is Map):
+      sm = saved as Map
+      for k in sm.keys:
+        s["{k}"] = sm[k]
+    s["_hydrated"] = true
+
+  if s["notes"] == null or not (s["notes"] is List):
+    s["notes"] = buildInitialNotes()
+  if s["tasks"] == null or not (s["tasks"] is List):
+    s["tasks"] = buildInitialTasks()
+  if s["sketchbooks"] == null or not (s["sketchbooks"] is List):
+    s["sketchbooks"] = buildInitialSketchbooks()
+
+  if s["tab"] == null:
+    s["tab"] = 0
+  if s["overlayView"] == null:
+    s["overlayView"] = ""
+  if s["theme"] == null:
+    s["theme"] = "paper"
+
+  # Notes UI
+  if s["noteFolder"] == null:
+    s["noteFolder"] = "all"
+  if s["noteQuery"] == null:
+    s["noteQuery"] = ""
+  if s["openNoteId"] == null:
+    s["openNoteId"] = ""
+  if s["noteEditorTab"] == null:
+    s["noteEditorTab"] = "text"
+  if s["notePreviewMd"] == null:
+    s["notePreviewMd"] = false
+
+  # S-Pen Studio UI (clean Samsung Notes style)
+  if s["inkTargetType"] == null:
+    s["inkTargetType"] = "sketchbook"
+  if s["inkTargetId"] == null:
+    s["inkTargetId"] = "sb_main"
+  if s["inkPageIdx"] == null:
+    s["inkPageIdx"] = 0
+  if s["inkTool"] == null:
+    s["inkTool"] = "fountain"
+  if s["inkColor"] == null:
+    s["inkColor"] = "#111827"
+  if s["inkWidth"] == null:
+    s["inkWidth"] = 3.5
+  if s["stylusOnly"] == null:
+    s["stylusOnly"] = false
+  if s["inkDrawer"] == null:
+    s["inkDrawer"] = ""
+  if s["inkSyncNonce"] == null:
+    s["inkSyncNonce"] = 0
+  if s["inkUndoNonce"] == null:
+    s["inkUndoNonce"] = 0
+  if s["inkRedoNonce"] == null:
+    s["inkRedoNonce"] = 0
+  if s["inkClearNonce"] == null:
+    s["inkClearNonce"] = 0
+  if s["inkExportNonce"] == null:
+    s["inkExportNonce"] = 0
+  if s["stylusHardwareSeen"] == null:
+    s["stylusHardwareSeen"] = false
+
+  # To-Do UI
+  if s["todoView"] == null:
+    s["todoView"] = "list"
+  if s["todoFilter"] == null:
+    s["todoFilter"] = "active"
+  if s["quickTaskTitle"] == null:
+    s["quickTaskTitle"] = ""
+  if s["quickTaskPriority"] == null:
+    s["quickTaskPriority"] = "medium"
+  if s["openTaskId"] == null:
+    s["openTaskId"] = ""
+  if s["draftSubtask"] == null:
+    s["draftSubtask"] = ""
+
+  # Pomodoro
+  if s["pomoRunning"] == null:
+    s["pomoRunning"] = false
+  if s["pomoMode"] == null:
+    s["pomoMode"] = "focus"
+  if s["pomoSec"] == null:
+    s["pomoSec"] = 1500
+  if s["pomoTotalSec"] == null:
+    s["pomoTotalSec"] = 1500
+  if s["pomoSessions"] == null:
+    s["pomoSessions"] = 0
+  if s["pomoMinutes"] == null:
+    s["pomoMinutes"] = 0
+
+  # Vault & Dialogs
+  if s["dialogMode"] == null:
+    s["dialogMode"] = ""
+  if s["vaultUnlocked"] == null:
+    s["vaultUnlocked"] = false
+  if s["vaultPinInput"] == null:
+    s["vaultPinInput"] = ""
+  if s["vaultPin"] == null:
+    s["vaultPin"] = "1234"
+  if s["pendingUnlockNoteId"] == null:
+    s["pendingUnlockNoteId"] = ""
+  if s["toast"] == null:
+    s["toast"] = ""
+  if s["transType"] == null:
+    s["transType"] = "fadeThrough"
+  if s["transNonce"] == null:
+    s["transNonce"] = 0
+  if s["idSeq"] == null:
+    s["idSeq"] = 200
+
+  return s
+
+persistState(s: Map) -> void:
+  snap = mkMap([
+    "notes", s["notes"],
+    "tasks", s["tasks"],
+    "sketchbooks", s["sketchbooks"],
+    "theme", s["theme"],
+    "inkTool", s["inkTool"],
+    "inkColor", s["inkColor"],
+    "inkWidth", s["inkWidth"],
+    "stylusOnly", s["stylusOnly"],
+    "pomoSessions", s["pomoSessions"],
+    "pomoMinutes", s["pomoMinutes"],
+    "vaultPin", s["vaultPin"],
+    "idSeq", s["idSeq"]
+  ])
+  storage.set("notecraft_state_v2", snap)
+
+# =============================================================================
+# 3. ACCESSORS & MINIMALIST UI ATOMS
+# =============================================================================
+findNoteIndex(notes: List, id: String) -> int:
+  for i in 0..<notes.length:
+    n = notes[i] as Map
+    if "{n['id']}" == id:
+      return i
+  return -1
+
+findTaskIndex(tasks: List, id: String) -> int:
+  for i in 0..<tasks.length:
+    t = tasks[i] as Map
+    if "{t['id']}" == id:
+      return i
+  return -1
+
+findSketchbookIndex(sbs: List, id: String) -> int:
+  for i in 0..<sbs.length:
+    sb = sbs[i] as Map
+    if "{sb['id']}" == id:
+      return i
+  return -1
+
+getActiveInkPages(s: Map) -> List:
+  tType = "{s['inkTargetType']}"
+  tId = "{s['inkTargetId']}"
+  if tType == "note":
+    notes = s["notes"] as List
+    nIdx = findNoteIndex(notes, tId)
+    if nIdx >= 0:
+      return ((notes[nIdx] as Map)["inkPages"] as List?) ?? []
+  sbs = s["sketchbooks"] as List
+  idx = findSketchbookIndex(sbs, tId)
+  if idx >= 0:
+    return ((sbs[idx] as Map)["pages"] as List?) ?? []
+  if sbs.isNotEmpty:
+    return ((sbs[0] as Map)["pages"] as List?) ?? []
+  return []
+
+getActiveInkTitle(s: Map) -> String:
+  tType = "{s['inkTargetType']}"
+  tId = "{s['inkTargetId']}"
+  if tType == "note":
+    notes = s["notes"] as List
+    nIdx = findNoteIndex(notes, tId)
+    if nIdx >= 0:
+      return "{(notes[nIdx] as Map)['title']}"
+  sbs = s["sketchbooks"] as List
+  idx = findSketchbookIndex(sbs, tId)
+  if idx >= 0:
+    return "{(sbs[idx] as Map)['title']}"
+  return "دفتر S-Pen"
+
+iconBtn(iconName: String, action: String, pal: Map, active: bool = false, activeBg: String = "", payload: Map? = null, danger: bool = false) -> Map:
+  bg = if danger: "{pal['dangerSoft']}" else if active: (if activeBg.isNotEmpty: activeBg else: "{pal['accent']}") else: "{pal['surfaceAlt']}"
+  fg = if danger: "{pal['danger']}" else if active: "#FFFFFF" else: "{pal['text']}"
+  return ui.box(
+    width: 36,
+    height: 36,
+    radius: 11,
+    bg: bg,
+    align: "center",
+    onTap: action,
+    payload: payload ?? mkMap([]),
+    child: ui.icon(iconName, size: 18, color: fg)
+  )
+
+pillBtn(lbl: String, action: String, bg: String, fg: String, iconName: String = "", borderCol: String = "", payload: Map? = null) -> Map:
+  var kids = []
+  if iconName.isNotEmpty:
+    kids.add(ui.icon(iconName, size: 14, color: fg))
+  kids.add(ui.text(lbl, size: 11.5, weight: "bold", color: fg, maxLines: 1))
+  return ui.box(
+    bg: bg,
+    borderColor: if borderCol.isNotEmpty: borderCol else: bg,
+    borderWidth: if borderCol.isNotEmpty: 1.0 else: 0.0,
+    radius: 11,
+    px: 10,
+    py: 7,
+    onTap: action,
+    payload: payload ?? mkMap([]),
+    child: ui.row(gap: 4, mainSize: "min", children: kids)
+  )
+
+filterPill(lbl: String, active: bool, action: String, payload: Map, pal: Map) -> Map:
+  return ui.box(
+    bg: if active: "{pal['accent']}" else: "{pal['surface']}",
+    borderColor: if active: "{pal['accent']}" else: "{pal['border']}",
+    borderWidth: 1.0,
+    radius: 20,
+    px: 13,
+    py: 7,
+    onTap: action,
+    payload: payload,
+    child: ui.text(lbl, size: 12, weight: if active: "bold" else: "normal", color: if active: "#FFFFFF" else: "{pal['text']}", maxLines: 1)
+  )
+
+# =============================================================================
+# 4. SAMSUNG-NOTES-STYLE LOCKED FULL-SCREEN S-PEN CANVAS (ZERO SCROLL!)
+# =============================================================================
+buildLockedInkScreen(s: Map, pal: Map, embeddedInNote: bool) -> Map:
+  pages = getActiveInkPages(s)
+  var pIdx = (s["inkPageIdx"] as num).toInt()
+  if pIdx < 0 or pIdx >= pages.length:
+    pIdx = 0
+  curPage = if pages.isNotEmpty: pages[pIdx] as Map else: mkMap(["id", "p0", "title", "صفحة ١", "paper", "lined", "strokes", []])
+  curPaper = "{curPage['paper'] ?? 'lined'}"
+  curStrokes = (curPage["strokes"] as List?) ?? []
+  curDocId = "{s['inkTargetType']}_{s['inkTargetId']}_{curPage['id']}"
+  curTool = "{s['inkTool']}"
+  curColor = "{s['inkColor']}"
+  curWidth = (s["inkWidth"] as num).toDouble()
+  stylusOnly = s["stylusOnly"] == true
+  drawer = "{s['inkDrawer']}"
+
+  # 1. Clean Single-Line Top Bar (44px)
+  var topBarKids = []
+  if embeddedInNote:
+    topBarKids.add(
+      pillBtn("الكتابة", "set_note_editor_tab", "{pal['surfaceAlt']}", "{pal['text']}", "article", "{pal['border']}", mkMap(["mode", "text"]))
+    )
+  else:
+    topBarKids.add(
+      ui.expanded(
+        child: ui.box(
+          bg: "{pal['surface']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 1,
+          radius: 11,
+          px: 10,
+          py: 7,
+          onTap: "open_notebooks_dialog",
+          child: ui.row(mainSize: "max", align: "between", gap: 4, children: [
+            ui.expanded(child: ui.text(getActiveInkTitle(s), size: 12.5, weight: "bold", color: "{pal['text']}", maxLines: 1)),
+            ui.icon("expand_more", size: 16, color: "{pal['sub']}")
+          ])
+        )
+      )
+    )
+
+  # Compact Page Counter + Add Page
+  if embeddedInNote:
+    topBarKids.add(ui.spacer())
+  topBarKids.add(
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1,
+      radius: 11,
+      px: 6,
+      py: 4,
+      child: ui.row(gap: 4, mainSize: "min", children: [
+        if pIdx > 0:
+          ui.box(onTap: "select_ink_page", payload: mkMap(["index", pIdx - 1]), padding: 3, child: ui.icon("chevron_right", size: 16, color: "{pal['text']}")),
+        ui.text("{toAr(pIdx + 1)}/{toAr(pages.length)}", size: 11.5, weight: "bold", color: "{pal['text']}"),
+        if pIdx + 1 < pages.length:
+          ui.box(onTap: "select_ink_page", payload: mkMap(["index", pIdx + 1]), padding: 3, child: ui.icon("chevron_left", size: 16, color: "{pal['text']}")),
+        ui.box(onTap: "add_ink_page", padding: 3, child: ui.icon("add", size: 16, color: "{pal['accent']}"))
+      ])
+    )
+  )
+  topBarKids.add(iconBtn(if stylusOnly: "draw" else: "touch_app", "toggle_stylus_only", pal, stylusOnly))
+  topBarKids.add(iconBtn("grid_on", "toggle_ink_drawer", pal, drawer == "paper", "", mkMap(["drawer", "paper"])))
+  topBarKids.add(iconBtn("more_vert", "open_ink_more_dialog", pal))
+
+  # 2. Optional Sleek Pop-Up Drawer (ONLY when Color or Paper icon is tapped!)
+  var drawerWidgets = []
+  if drawer == "color":
+    swatchColors = [
+      "#111827", "#0B6E4F", "#1D4ED8", "#DC2626", "#D97706",
+      "#7C3AED", "#0891B2", "#64748B", "#FFFFFF"
+    ]
+    var swRow = []
+    for hex in swatchColors:
+      isSel = curColor == "{hex}"
+      swRow.add(
+        ui.box(
+          width: 28, height: 28, radius: 14, bg: "{hex}",
+          borderColor: if isSel: "{pal['gold']}" else: "{pal['border']}",
+          borderWidth: if isSel: 2.8 else: 1.0,
+          onTap: "set_ink_color", payload: mkMap(["color", hex]),
+          align: "center",
+          child: if isSel: ui.icon("check", size: 14, color: if "{hex}" == "#FFFFFF": "#111827" else: "#FFFFFF") else: ui.sizedBox(width: 1, height: 1)
+        )
+      )
+    wPresets = [[1.8, "رفيع"], [3.5, "متوسط"], [6.5, "عريض"], [12.0, "سميك"]]
+    var wRow = []
+    for wp in wPresets:
+      wv = (wp[0] as num).toDouble()
+      wRow.add(filterPill("{wp[1]}", (curWidth - wv).abs() < 0.8, "set_ink_width", mkMap(["width", wv]), pal))
+
+    drawerWidgets.add(
+      ui.box(
+        bg: "{pal['surface']}",
+        borderColor: "{pal['border']}",
+        borderWidth: 1,
+        radius: 14,
+        padding: 9,
+        child: ui.column(gap: 8, crossAlign: "stretch", children: [
+          ui.scrollRow(gap: 8, children: swRow),
+          ui.scrollRow(gap: 6, children: wRow)
+        ])
+      )
+    )
+  else if drawer == "paper":
+    papers = [
+      ["lined", "مسطّر"], ["grid", "مربعات"], ["dotted", "نقطي"],
+      ["cornell", "كورنيل"], ["todo_sheet", "مهام"], ["parchment", "دافئ"],
+      ["dark_board", "سبورة"], ["blank", "فارغ"]
+    ]
+    var pRow = []
+    for pp in papers:
+      pRow.add(filterPill("{pp[1]}", curPaper == "{pp[0]}", "set_ink_paper", mkMap(["value", pp[0]]), pal))
+    drawerWidgets.add(
+      ui.box(
+        bg: "{pal['surface']}",
+        borderColor: "{pal['border']}",
+        borderWidth: 1,
+        radius: 14,
+        padding: 8,
+        child: ui.scrollRow(gap: 6, children: pRow)
+      )
+    )
+
+  # 3. Sleek Single-Row Samsung-Notes Bottom Pen Dock (Icons Only — Zero Clutter!)
+  dockTools = [
+    ["fountain", "draw"],
+    ["calligraphy", "brush"],
+    ["highlighter", "border_color"],
+    ["shape", "category"],
+    ["eraser_stroke", "auto_fix_high"],
+    ["pan", "pan_tool"]
+  ]
+  var dockBtns = []
+  for dt in dockTools:
+    tId = "{dt[0]}"
+    tIc = "{dt[1]}"
+    isAct = curTool == tId
+    dockBtns.add(
+      ui.expanded(
+        child: ui.box(
+          height: 38,
+          radius: 11,
+          bg: if isAct: "{pal['accent']}" else: "transparent",
+          align: "center",
+          onTap: "set_ink_tool",
+          payload: mkMap(["tool", tId]),
+          child: ui.icon(tIc, size: 19, color: if isAct: "#FFFFFF" else: "{pal['text']}")
+        )
+      )
+    )
+  # Color & Size Picker Dot right on the Dock
+  dockBtns.add(
+    ui.box(
+      width: 36,
+      height: 36,
+      radius: 18,
+      bg: "{pal['surfaceAlt']}",
+      borderColor: if drawer == "color": "{pal['gold']}" else: "{pal['border']}",
+      borderWidth: if drawer == "color": 2.0 else: 1.0,
+      align: "center",
+      onTap: "toggle_ink_drawer",
+      payload: mkMap(["drawer", "color"]),
+      child: ui.box(width: 20, height: 20, radius: 10, bg: curColor, borderColor: "{pal['border']}", borderWidth: 1)
+    )
+  )
+
+  var colKids = [
+    ui.row(mainSize: "max", gap: 6, children: topBarKids),
+    # MASSIVE LOCKED S-PEN CANVAS (fills 100% of remaining viewport — ZERO SCROLL!)
+    ui.expanded(
+      child: ui.inkPad(
+        key: "notecraft_ink_{curDocId}",
+        docId: curDocId,
+        height: "fill",
+        radius: 14,
+        paper: curPaper,
+        rtl: true,
+        tool: curTool,
+        color: curColor,
+        strokeWidth: curWidth,
+        stylusOnly: stylusOnly,
+        palmRejection: true,
+        pressureSensitive: true,
+        showControls: true,
+        strokes: curStrokes,
+        syncNonce: (s["inkSyncNonce"] as num).toInt(),
+        undoNonce: (s["inkUndoNonce"] as num).toInt(),
+        redoNonce: (s["inkRedoNonce"] as num).toInt(),
+        clearNonce: (s["inkClearNonce"] as num).toInt(),
+        exportNonce: (s["inkExportNonce"] as num).toInt(),
+        onChange: "ink_strokes_changed",
+        onExport: "ink_png_exported",
+        payload: mkMap(["targetType", s["inkTargetType"], "targetId", s["inkTargetId"], "pageIdx", pIdx])
+      )
+    )
+  ]
+  for dw in drawerWidgets:
+    colKids.add(dw)
+  colKids.add(
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 1,
+      radius: 15,
+      px: 6,
+      py: 5,
+      child: ui.row(mainSize: "max", gap: 4, children: dockBtns)
+    )
+  )
+
+  return ui.box(
+    padding: 8,
+    child: ui.column(gap: 7, crossAlign: "stretch", children: colKids)
+  )
+
+# =============================================================================
+# 5. TAB 0 — CLEAN, CALM NOTES LIST & MINIMALIST EDITOR
+# =============================================================================
+buildMarkdownPreview(body: String, pal: Map) -> Map:
+  lines = body.split("\n")
+  var blocks = []
+  for raw in lines:
+    ln = raw.trim()
+    if ln.isEmpty:
+      blocks.add(ui.sizedBox(height: 5))
+    else if ln.startsWith("# "):
+      blocks.add(ui.text(ln.substring(2), size: 17, weight: "bold", color: "{pal['accent']}", align: "right"))
+    else if ln.startsWith("[x] ") or ln.startsWith("[X] "):
+      blocks.add(
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.icon("check_box", size: 17, color: "{pal['accent']}"),
+          ui.expanded(child: ui.text(ln.substring(4), size: 14, color: "{pal['sub']}", align: "right"))
+        ])
+      )
+    else if ln.startsWith("[ ] "):
+      blocks.add(
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.icon("check_box_outline_blank", size: 17, color: "{pal['gold']}"),
+          ui.expanded(child: ui.text(ln.substring(4), size: 14, color: "{pal['text']}", align: "right"))
+        ])
+      )
+    else if ln.startsWith("> "):
+      blocks.add(
+        ui.box(
+          bg: "{pal['goldSoft']}", radius: 10, px: 12, py: 8,
+          child: ui.text(ln.substring(2), size: 13.5, color: "{pal['text']}", align: "right")
+        )
+      )
+    else if ln.startsWith("- "):
+      blocks.add(
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.text("•", size: 15, weight: "bold", color: "{pal['accent']}"),
+          ui.expanded(child: ui.text(ln.substring(2), size: 14, color: "{pal['text']}", align: "right"))
+        ])
+      )
+    else:
+      blocks.add(ui.text(ln, size: 14, color: "{pal['text']}", align: "right"))
+  return ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['border']}",
+    borderWidth: 1,
+    radius: 14,
+    padding: 14,
+    child: ui.column(gap: 7, crossAlign: "stretch", children: blocks)
+  )
+
+buildNoteTextEditor(s: Map, pal: Map) -> Map:
+  notes = s["notes"] as List
+  nId = "{s['openNoteId']}"
+  nIdx = findNoteIndex(notes, nId)
+  if nIdx < 0:
+    return ui.text("الملاحظة غير موجودة", size: 14, color: "{pal['sub']}")
+  n = notes[nIdx] as Map
+  pinned = n["pinned"] == true
+  locked = n["locked"] == true
+  prevMd = s["notePreviewMd"] == true
+  inkPages = (n["inkPages"] as List?) ?? []
+
+  return ui.column(gap: 11, crossAlign: "stretch", children: [
+    # Clean Top Row
+    ui.row(mainSize: "max", align: "between", gap: 6, children: [
+      iconBtn("arrow_forward", "close_note", pal),
+      ui.row(gap: 6, children: [
+        iconBtn("push_pin", "toggle_note_pin", pal, pinned, "{pal['gold']}"),
+        iconBtn(if locked: "lock" else: "lock_open", "toggle_note_lock", pal, locked, "{pal['danger']}"),
+        iconBtn(if prevMd: "edit" else: "visibility", "toggle_note_preview", pal, prevMd),
+        iconBtn("share", "share_note_card", pal),
+        iconBtn("delete_outline", "trash_note", pal, false, "", null, true)
+      ])
+    ]),
+    # Clean 2-Way Toggle: Text <-> S-Pen Sketch
+    ui.row(mainSize: "max", gap: 8, children: [
+      ui.expanded(
+        child: ui.box(
+          bg: "{pal['accent']}", radius: 12, py: 9, align: "center",
+          onTap: "set_note_editor_tab", payload: mkMap(["mode", "text"]),
+          child: ui.text("الكتابة", size: 12.5, weight: "bold", color: "#FFFFFF")
+        )
+      ),
+      ui.expanded(
+        child: ui.box(
+          bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1, radius: 12, py: 9, align: "center",
+          onTap: "set_note_editor_tab", payload: mkMap(["mode", "ink"]),
+          child: ui.row(gap: 5, mainSize: "min", children: [
+            ui.icon("draw", size: 15, color: "{pal['accent']}"),
+            ui.text("S-Pen ({toAr(inkPages.length)})", size: 12, weight: "bold", color: "{pal['text']}", maxLines: 1)
+          ])
+        )
+      )
+    ]),
+    # Folder Pills (Simple & Visual)
+    ui.scrollRow(gap: 6, children: [
+      filterPill("شخصي", "{n['folder']}" == "personal", "set_note_folder", mkMap(["value", "personal"]), pal),
+      filterPill("العمل", "{n['folder']}" == "work", "set_note_folder", mkMap(["value", "work"]), pal),
+      filterPill("الدراسة", "{n['folder']}" == "study", "set_note_folder", mkMap(["value", "study"]), pal),
+      filterPill("أفكار", "{n['folder']}" == "ideas", "set_note_folder", mkMap(["value", "ideas"]), pal),
+      filterPill("سري", "{n['folder']}" == "vault", "set_note_folder", mkMap(["value", "vault"]), pal)
+    ]),
+    ui.textField(
+      key: "note_title_{nId}",
+      hint: "عنوان الملاحظة...",
+      value: "{n['title']}",
+      onChanged: "update_note_title",
+      filled: true
+    ),
+    if prevMd:
+      buildMarkdownPreview("{n['body']}", pal)
+    else:
+      ui.textField(
+        key: "note_body_{nId}",
+        hint: "اكتب ملاحظتك هنا...",
+        value: "{n['body']}",
+        maxLines: 12,
+        onChanged: "update_note_body",
+        filled: true
+      ),
+    # Subtle Compact Format Bar
+    ui.scrollRow(gap: 6, children: [
+      pillBtn("عنوان #", "insert_md", "{pal['surface']}", "{pal['text']}", "", "{pal['border']}", mkMap(["snip", "\n# "])),
+      pillBtn("قائمة •", "insert_md", "{pal['surface']}", "{pal['text']}", "", "{pal['border']}", mkMap(["snip", "\n- "])),
+      pillBtn("مهمة [ ]", "insert_md", "{pal['surface']}", "{pal['text']}", "", "{pal['border']}", mkMap(["snip", "\n[ ] "])),
+      pillBtn("اقتباس", "insert_md", "{pal['surface']}", "{pal['text']}", "", "{pal['border']}", mkMap(["snip", "\n> "])),
+      pillBtn("نسخ", "copy_note_md", "{pal['surface']}", "{pal['accent']}", "content_copy", "{pal['border']}")
+    ])
+  ])
+
+buildNotesListView(s: Map, pal: Map) -> Map:
+  fFlt = "{s['noteFolder']}"
+  q = normAr("{s['noteQuery']}")
+  notes = s["notes"] as List
+
+  var shown = []
+  for n0 in notes:
+    n = n0 as Map
+    if n["trashed"] == true:
+      continue
+    if fFlt != "all" and "{n['folder']}" != fFlt:
+      continue
+    if q.isNotEmpty:
+      hay = normAr("{n['title']} {n['body']}")
+      if not hay.contains(q):
+        continue
+    shown.add(n)
+
+  # Pinned first
+  var ordered = []
+  for n0 in shown:
+    if (n0 as Map)["pinned"] == true:
+      ordered.add(n0)
+  for n0 in shown:
+    if (n0 as Map)["pinned"] != true:
+      ordered.add(n0)
+
+  var kids = [
+    # Calm, Crisp Header (Title + Focus + Settings + "+ جديد")
+    ui.row(mainSize: "max", align: "between", gap: 6, children: [
+      ui.expanded(child: ui.text("الملاحظات", size: 22, weight: "bold", color: "{pal['text']}", maxLines: 1)),
+      ui.row(gap: 6, children: [
+        iconBtn("timer", "open_focus_overlay", pal),
+        iconBtn("tune", "open_settings_overlay", pal),
+        pillBtn("جديد", "open_create_dialog", "{pal['accent']}", "#FFFFFF", "add")
+      ])
+    ]),
+    # Clean Single Search Field
+    ui.textField(
+      key: "note_search_field",
+      hint: "ابحث في ملاحظاتك...",
+      value: "{s['noteQuery']}",
+      onChanged: "set_note_query",
+      filled: true
+    ),
+    # Clean Folder Pills (Zero Dropdown Clutter!)
+    ui.scrollRow(gap: 6, children: [
+      filterPill("الكل", fFlt == "all", "set_note_folder_filter", mkMap(["folder", "all"]), pal),
+      filterPill("شخصي", fFlt == "personal", "set_note_folder_filter", mkMap(["folder", "personal"]), pal),
+      filterPill("العمل", fFlt == "work", "set_note_folder_filter", mkMap(["folder", "work"]), pal),
+      filterPill("الدراسة", fFlt == "study", "set_note_folder_filter", mkMap(["folder", "study"]), pal),
+      filterPill("أفكار", fFlt == "ideas", "set_note_folder_filter", mkMap(["folder", "ideas"]), pal),
+      filterPill("سري 🔒", fFlt == "vault", "set_note_folder_filter", mkMap(["folder", "vault"]), pal)
+    ])
+  ]
+
+  if ordered.isEmpty:
+    kids.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1, radius: 16, padding: 26,
+        child: ui.column(gap: 10, crossAlign: "center", children: [
+          ui.icon("note_alt", size: 34, color: "{pal['sub']}"),
+          ui.text("لا توجد ملاحظات هنا بعد", size: 14, weight: "bold", color: "{pal['text']}"),
+          pillBtn("إضافة ملاحظة", "create_note", "{pal['accent']}", "#FFFFFF", "add")
+        ])
+      )
+    )
+  else:
+    var cards = []
+    for n0 in ordered:
+      n = n0 as Map
+      nId = "{n['id']}"
+      isPin = n["pinned"] == true
+      isLock = n["locked"] == true
+      ip = (n["inkPages"] as List?) ?? []
+      var stCount = 0
+      for p0 in ip:
+        stCount += (((p0 as Map)["strokes"] as List?) ?? []).length
+      rawBody = "{n['body']}".replaceAll("# ", "").replaceAll("\n", " ").trim()
+      preview = if isLock and s["vaultUnlocked"] != true: "ملاحظة محمية بالخزينة السريّة" else if rawBody.length > 90: "{rawBody.substring(0, 90)}..." else: rawBody
+
+      fLbl = folderLabel("{n['folder']}")
+      cards.add(
+        ui.box(
+          bg: "{pal['surface']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 1,
+          radius: 16,
+          padding: 14,
+          onTap: "open_note",
+          payload: mkMap(["id", nId]),
+          child: ui.column(gap: 7, crossAlign: "stretch", children: [
+            ui.row(mainSize: "max", align: "between", gap: 8, children: [
+              ui.box(width: 9, height: 9, radius: 5, bg: noteDotColor("{n['color']}")),
+              ui.expanded(child: ui.text("{n['title']}", size: 15, weight: "bold", color: "{pal['text']}", maxLines: 1)),
+              if isPin:
+                ui.icon("push_pin", size: 14, color: "{pal['gold']}"),
+              if isLock:
+                ui.icon("lock", size: 14, color: "{pal['danger']}")
+            ]),
+            if preview.isNotEmpty:
+              ui.text(preview, size: 12.5, color: "{pal['sub']}", maxLines: 2, align: "right"),
+            ui.row(mainSize: "max", align: "between", gap: 6, children: [
+              ui.text("{fLbl} · {n['updatedAt']}", size: 11, color: "{pal['sub']}"),
+              if stCount > 0:
+                ui.box(
+                  bg: "{pal['accentSoft']}", radius: 8, px: 7, py: 2,
+                  child: ui.row(gap: 3, mainSize: "min", children: [
+                    ui.icon("draw", size: 12, color: "{pal['accent']}"),
+                    ui.text("S-Pen", size: 10.5, weight: "bold", color: "{pal['accent']}")
+                  ])
+                )
+            ])
+          ])
+        )
+      )
+    kids.add(ui.column(gap: 9, crossAlign: "stretch", children: cards))
+
+  return ui.column(gap: 12, crossAlign: "stretch", children: kids)
+
+# =============================================================================
+# 6. TAB 2 — CLEAN CALM TO-DO + OPTIONAL KANBAN / MATRIX + OS REMINDERS
+# =============================================================================
+buildTaskEditorView(s: Map, pal: Map) -> Map:
+  tasks = s["tasks"] as List
+  tId = "{s['openTaskId']}"
+  idx = findTaskIndex(tasks, tId)
+  if idx < 0:
+    return ui.text("المهمة غير موجودة", size: 14, color: "{pal['sub']}")
+  t = tasks[idx] as Map
+  subs = (t["subtasks"] as List?) ?? []
+  var subDone = 0
+  for sb in subs:
+    if (sb as Map)["done"] == true:
+      subDone += 1
+
+  var subRows = []
+  for si in 0..<subs.length:
+    sm = subs[si] as Map
+    sd = sm["done"] == true
+    subRows.add(
+      ui.box(
+        bg: "{pal['surfaceAlt']}", radius: 11, px: 10, py: 8,
+        child: ui.row(mainSize: "max", align: "between", gap: 8, children: [
+          ui.box(onTap: "toggle_subtask", payload: mkMap(["idx", si]), child: ui.icon(if sd: "check_box" else: "check_box_outline_blank", size: 19, color: if sd: "{pal['accent']}" else: "{pal['sub']}")),
+          ui.expanded(child: ui.text("{sm['title']}", size: 13, color: if sd: "{pal['sub']}" else: "{pal['text']}", maxLines: 2)),
+          ui.box(onTap: "delete_subtask", payload: mkMap(["idx", si]), child: ui.icon("close", size: 16, color: "{pal['danger']}"))
+        ])
+      )
+    )
+
+  return ui.column(gap: 11, crossAlign: "stretch", children: [
+    ui.row(mainSize: "max", align: "between", gap: 6, children: [
+      iconBtn("arrow_forward", "close_task", pal),
+      ui.row(gap: 6, children: [
+        pillBtn("تركيز", "start_pomo_for_task", "{pal['accent']}", "#FFFFFF", "timer", "", mkMap(["id", tId])),
+        iconBtn("delete_outline", "delete_task", pal, false, "", mkMap(["id", tId]), true)
+      ])
+    ]),
+    ui.textField(key: "task_title_{tId}", label: "عنوان المهمة", value: "{t['title']}", onChanged: "update_task_title", filled: true),
+    ui.textField(key: "task_notes_{tId}", label: "ملاحظات إضافية", value: "{t['notes']}", maxLines: 3, onChanged: "update_task_notes", filled: true),
+    # Clean Priority Pills
+    ui.text("الأولوية", size: 12, weight: "bold", color: "{pal['sub']}"),
+    ui.scrollRow(gap: 6, children: [
+      filterPill("عاجل", "{t['priority']}" == "urgent", "update_task_priority", mkMap(["value", "urgent"]), pal),
+      filterPill("عالي", "{t['priority']}" == "high", "update_task_priority", mkMap(["value", "high"]), pal),
+      filterPill("متوسط", "{t['priority']}" == "medium", "update_task_priority", mkMap(["value", "medium"]), pal),
+      filterPill("منخفض", "{t['priority']}" == "low", "update_task_priority", mkMap(["value", "low"]), pal)
+    ]),
+    # Clean Recurrence Pills
+    ui.text("التكرار", size: 12, weight: "bold", color: "{pal['sub']}"),
+    ui.scrollRow(gap: 6, children: [
+      filterPill("مرة واحدة", "{t['recurrence']}" == "none", "update_task_recurrence", mkMap(["value", "none"]), pal),
+      filterPill("يومي", "{t['recurrence']}" == "daily", "update_task_recurrence", mkMap(["value", "daily"]), pal),
+      filterPill("أسبوعي", "{t['recurrence']}" == "weekly", "update_task_recurrence", mkMap(["value", "weekly"]), pal),
+      filterPill("شهري", "{t['recurrence']}" == "monthly", "update_task_recurrence", mkMap(["value", "monthly"]), pal)
+    ]),
+    # Real OS Reminder
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1, radius: 14, padding: 12,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text("تذكير النظام", size: 13, weight: "bold", color: "{pal['text']}"),
+        if "{t['reminderLabel']}".isNotEmpty:
+          ui.row(mainSize: "max", align: "between", gap: 6, children: [
+            ui.expanded(child: ui.text("⏰ {t['reminderLabel']}", size: 12.5, weight: "bold", color: "{pal['accent']}")),
+            pillBtn("إلغاء", "cancel_task_reminder", "{pal['dangerSoft']}", "{pal['danger']}")
+          ]),
+        ui.scrollRow(gap: 6, children: [
+          pillBtn("١٥ د", "schedule_task_reminder", "{pal['accentSoft']}", "{pal['accent']}", "alarm", "", mkMap(["mins", 15, "lbl", "بعد ١٥ دقيقة"])),
+          pillBtn("ساعة", "schedule_task_reminder", "{pal['accentSoft']}", "{pal['accent']}", "alarm", "", mkMap(["mins", 60, "lbl", "بعد ساعة"])),
+          pillBtn("٣ ساعات", "schedule_task_reminder", "{pal['accentSoft']}", "{pal['accent']}", "alarm", "", mkMap(["mins", 180, "lbl", "بعد ٣ ساعات"])),
+          pillBtn("غداً", "schedule_task_reminder", "{pal['goldSoft']}", "{pal['gold']}", "alarm", "", mkMap(["mins", 1440, "lbl", "غداً"]))
+        ])
+      ])
+    ),
+    # Subtasks
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1, radius: 14, padding: 12,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text("الخطوات الفرعية ({toAr(subDone)}/{toAr(subs.length)})", size: 13, weight: "bold", color: "{pal['text']}"),
+        if subRows.isNotEmpty:
+          ui.column(gap: 6, crossAlign: "stretch", children: subRows),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: ui.textField(key: "draft_subtask_field", hint: "أضف خطوة...", value: "{s['draftSubtask']}", onChanged: "set_draft_subtask", filled: true)),
+          iconBtn("add", "add_subtask", pal, true)
+        ])
+      ])
+    )
+  ])
+
+buildTaskCard(t: Map, pal: Map) -> Map:
+  tId = "{t['id']}"
+  isDone = "{t['status']}" == "done"
+  pr = "{t['priority']}"
+  prCol = priorityColor(pr)
+  subs = (t["subtasks"] as List?) ?? []
+  var subDone = 0
+  for sb in subs:
+    if (sb as Map)["done"] == true:
+      subDone += 1
+  rc = "{t['recurrence']}"
+  remLbl = "{t['reminderLabel']}"
+  rcLbl = recurLabel(rc)
+
+  return ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['border']}",
+    borderWidth: 1,
+    radius: 15,
+    padding: 13,
+    child: ui.row(mainSize: "max", gap: 10, children: [
+      ui.box(
+        onTap: "toggle_task_done",
+        payload: mkMap(["id", tId]),
+        child: ui.icon(if isDone: "check_circle" else: "radio_button_unchecked", size: 24, color: if isDone: "{pal['accent']}" else: prCol)
+      ),
+      ui.expanded(
+        child: ui.box(
+          onTap: "open_task",
+          payload: mkMap(["id", tId]),
+          child: ui.column(gap: 4, crossAlign: "stretch", children: [
+            ui.text("{t['title']}", size: 14, weight: "bold", color: if isDone: "{pal['sub']}" else: "{pal['text']}", maxLines: 2),
+            if subs.isNotEmpty or remLbl.isNotEmpty or rc != "none":
+              ui.scrollRow(gap: 6, children: [
+                if subs.isNotEmpty:
+                  ui.text("✓ {toAr(subDone)}/{toAr(subs.length)}", size: 11, weight: "bold", color: "{pal['accent']}"),
+                if remLbl.isNotEmpty:
+                  ui.text("⏰ {remLbl}", size: 11, weight: "bold", color: "{pal['gold']}"),
+                if rc != "none":
+                  ui.text("↻ {rcLbl}", size: 11, color: "{pal['sub']}")
+              ])
+          ])
+        )
+      )
+    ])
+  )
+
+buildTodosTab(s: Map, pal: Map) -> Map:
+  if "{s['openTaskId']}".isNotEmpty:
+    return buildTaskEditorView(s, pal)
+
+  tView = "{s['todoView']}"
+  tFlt = "{s['todoFilter']}"
+  tasks = s["tasks"] as List
+
+  var kids = [
+    # Calm Header
+    ui.row(mainSize: "max", align: "between", gap: 6, children: [
+      ui.expanded(child: ui.text("المهام", size: 22, weight: "bold", color: "{pal['text']}", maxLines: 1)),
+      ui.row(gap: 6, children: [
+        pillBtn(if tView == "list": "كانبان" else if tView == "kanban": "أولويات" else: "قائمة", "cycle_todo_view", "{pal['surface']}", "{pal['text']}", "view_agenda", "{pal['border']}"),
+        iconBtn("timer", "open_focus_overlay", pal)
+      ])
+    ]),
+    # Clean 1-Line Quick Add
+    ui.row(mainSize: "max", gap: 6, children: [
+      ui.expanded(
+        child: ui.textField(
+          key: "quick_task_input",
+          hint: "أضف مهمة جديدة...",
+          value: "{s['quickTaskTitle']}",
+          onChanged: "set_quick_task_title",
+          filled: true
+        )
+      ),
+      ui.box(
+        width: 36, height: 36, radius: 11, bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1,
+        align: "center", onTap: "cycle_quick_prio",
+        child: ui.box(width: 14, height: 14, radius: 7, bg: priorityColor("{s['quickTaskPriority']}"))
+      ),
+      iconBtn("add", "add_quick_task", pal, true)
+    ])
+  ]
+
+  if tView == "kanban":
+    lanes = [["todo", "قيد الانتظار"], ["doing", "قيد التنفيذ"], ["done", "منجزة"]]
+    for ln in lanes:
+      var lc = []
+      for t0 in tasks:
+        t = t0 as Map
+        if "{t['status']}" == "{ln[0]}":
+          lc.add(buildTaskCard(t, pal))
+      kids.add(
+        ui.column(gap: 7, crossAlign: "stretch", children: [
+          ui.text("{ln[1]} ({toAr(lc.length)})", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+          if lc.isEmpty:
+            ui.text("لا توجد مهام", size: 12, color: "{pal['sub']}")
+          else:
+            ui.column(gap: 7, crossAlign: "stretch", children: lc)
+        ])
+      )
+    return ui.column(gap: 12, crossAlign: "stretch", children: kids)
+
+  if tView == "matrix":
+    quads = [["q1", "عاجل ومهم"], ["q2", "مهم · خطّط له"], ["q3", "عاجل"], ["q4", "لاحقاً"]]
+    for qm in quads:
+      var qc = []
+      for t0 in tasks:
+        t = t0 as Map
+        if "{t['quadrant']}" == "{qm[0]}" and "{t['status']}" != "done":
+          qc.add(buildTaskCard(t, pal))
+      kids.add(
+        ui.column(gap: 7, crossAlign: "stretch", children: [
+          ui.text("{qm[1]} ({toAr(qc.length)})", size: 13.5, weight: "bold", color: "{pal['gold']}"),
+          if qc.isEmpty:
+            ui.text("لا مهام", size: 12, color: "{pal['sub']}")
+          else:
+            ui.column(gap: 7, crossAlign: "stretch", children: qc)
+        ])
+      )
+    return ui.column(gap: 12, crossAlign: "stretch", children: kids)
+
+  # Clean Filter Pills
+  kids.add(
+    ui.scrollRow(gap: 6, children: [
+      filterPill("النشطة", tFlt == "active", "set_todo_filter", mkMap(["value", "active"]), pal),
+      filterPill("العاجلة", tFlt == "urgent", "set_todo_filter", mkMap(["value", "urgent"]), pal),
+      filterPill("المنجزة", tFlt == "done", "set_todo_filter", mkMap(["value", "done"]), pal),
+      filterPill("الكل", tFlt == "all", "set_todo_filter", mkMap(["value", "all"]), pal)
+    ])
+  )
+
+  var listCards = []
+  for t0 in tasks:
+    t = t0 as Map
+    st = "{t['status']}"
+    pr = "{t['priority']}"
+    if tFlt == "active" and st == "done":
+      continue
+    if tFlt == "done" and st != "done":
+      continue
+    if tFlt == "urgent" and (pr != "urgent" or st == "done"):
+      continue
+    listCards.add(buildTaskCard(t, pal))
+
+  if listCards.isEmpty:
+    kids.add(
+      ui.box(
+        bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1, radius: 16, padding: 24,
+        child: ui.column(gap: 6, crossAlign: "center", children: [
+          ui.icon("task_alt", size: 32, color: "{pal['accent']}"),
+          ui.text("لا توجد مهام هنا", size: 14, weight: "bold", color: "{pal['text']}")
+        ])
+      )
+    )
+  else:
+    kids.add(ui.column(gap: 8, crossAlign: "stretch", children: listCards))
+
+  return ui.column(gap: 12, crossAlign: "stretch", children: kids)
+
+# =============================================================================
+# 7. CLEAN OVERLAYS: FOCUS TIMER & SETTINGS (1 TAP AWAY FROM HEADER!)
+# =============================================================================
+buildFocusOverlay(s: Map, pal: Map) -> Map:
+  running = s["pomoRunning"] == true
+  rem = (s["pomoSec"] as num).toInt()
+  tot = (s["pomoTotalSec"] as num).toInt()
+  mode = "{s['pomoMode']}"
+  prog = if tot > 0: 1.0 - (rem / tot) else: 0.0
+
+  return ui.column(gap: 14, crossAlign: "stretch", children: [
+    ui.row(mainSize: "max", align: "between", children: [
+      iconBtn("arrow_forward", "close_overlay", pal),
+      ui.text("مؤقت التركيز", size: 17, weight: "bold", color: "{pal['text']}"),
+      ui.sizedBox(width: 36, height: 1)
+    ]),
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1, radius: 20, padding: 22,
+      child: ui.column(gap: 14, crossAlign: "center", children: [
+        ui.text(fmtTimer(rem), size: 48, weight: "bold", color: "{pal['accent']}"),
+        ui.progress(value: prog, color: "{pal['accent']}", bg: "{pal['surfaceAlt']}", height: 7),
+        ui.row(gap: 8, mainSize: "min", children: [
+          pillBtn(if running: "إيقاف" else: "بدء", "pomo_toggle", "{pal['accent']}", "#FFFFFF", if running: "pause" else: "play_arrow"),
+          pillBtn("إعادة", "pomo_reset", "{pal['surfaceAlt']}", "{pal['text']}", "refresh", "{pal['border']}")
+        ])
+      ])
+    ),
+    ui.scrollRow(gap: 6, children: [
+      filterPill("٢٥ دقيقة", mode == "focus", "pomo_set_mode", mkMap(["mode", "focus", "sec", 1500]), pal),
+      filterPill("٥٠ دقيقة", mode == "deep", "pomo_set_mode", mkMap(["mode", "deep", "sec", 3000]), pal),
+      filterPill("راحة ٥ د", mode == "short", "pomo_set_mode", mkMap(["mode", "short", "sec", 300]), pal)
+    ]),
+    ui.text("الجلسات المكتملة: {toAr((s['pomoSessions'] as num).toInt())} · دقائق التركيز: {toAr((s['pomoMinutes'] as num).toInt())} د", size: 12.5, color: "{pal['sub']}", align: "center")
+  ])
+
+buildSettingsOverlay(s: Map, pal: Map) -> Map:
+  curTheme = "{s['theme']}"
+  stylusOnly = s["stylusOnly"] == true
+  var trCount = 0
+  for n0 in (s["notes"] as List):
+    if (n0 as Map)["trashed"] == true:
+      trCount += 1
+
+  return ui.column(gap: 12, crossAlign: "stretch", children: [
+    ui.row(mainSize: "max", align: "between", children: [
+      iconBtn("arrow_forward", "close_overlay", pal),
+      ui.text("الإعدادات", size: 17, weight: "bold", color: "{pal['text']}"),
+      ui.sizedBox(width: 36, height: 1)
+    ]),
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1, radius: 16, padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text("المظهر", size: 13.5, weight: "bold", color: "{pal['text']}"),
+        ui.scrollRow(gap: 7, children: [
+          filterPill("ورق دافئ", curTheme == "paper", "set_theme", mkMap(["theme", "paper"]), pal),
+          filterPill("نهاري", curTheme == "light", "set_theme", mkMap(["theme", "light"]), pal),
+          filterPill("ليلي", curTheme == "dark", "set_theme", mkMap(["theme", "dark"]), pal)
+        ])
+      ])
+    ),
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1, radius: 16, padding: 14,
+      child: ui.row(mainSize: "max", align: "between", gap: 8, children: [
+        ui.expanded(
+          child: ui.column(gap: 2, crossAlign: "stretch", children: [
+            ui.text("وضع S-Pen فقط (رفض راحة اليد)", size: 13.5, weight: "bold", color: "{pal['text']}"),
+            ui.text("يتجاهل اللمس بإصبع واحد أثناء الكتابة بالقلم", size: 11.5, color: "{pal['sub']}")
+          ])
+        ),
+        ui.switchInput(value: stylusOnly, onChanged: "toggle_stylus_only")
+      ])
+    ),
+    ui.box(
+      bg: "{pal['surface']}", borderColor: "{pal['border']}", borderWidth: 1, radius: 16, padding: 14,
+      child: ui.column(gap: 9, crossAlign: "stretch", children: [
+        ui.text("الأمان والنسخ الاحتياطي", size: 13.5, weight: "bold", color: "{pal['text']}"),
+        ui.row(gap: 7, wrap: true, children: [
+          pillBtn(if s["vaultUnlocked"] == true: "قفل الخزينة" else: "فتح بالبصمة", "toggle_vault_biometric", "{pal['accent']}", "#FFFFFF", "fingerprint"),
+          pillBtn("نسخ JSON", "export_backup_json", "{pal['surfaceAlt']}", "{pal['text']}", "backup", "{pal['border']}"),
+          pillBtn("المحذوفات ({toAr(trCount)})", "open_trash_dialog", "{pal['surfaceAlt']}", "{pal['text']}", "delete_sweep", "{pal['border']}"),
+          pillBtn("تثبيت ويدجت", "pin_home_widget", "{pal['goldSoft']}", "{pal['gold']}", "widgets")
+        ])
+      ])
+    )
+  ])
+
+# =============================================================================
+# 8. CLEAN DIALOGS (NEW ITEM / NOTEBOOKS / INK MORE / VAULT / TRASH)
+# =============================================================================
+buildActiveDialog(s: Map, pal: Map) -> Map?:
+  dm = "{s['dialogMode']}"
+  if dm.isEmpty:
+    return null
+
+  if dm == "create":
+    return ui.dialog(
+      key: "nc_create_dlg",
+      title: "إنشاء جديد",
+      onDismiss: "close_dialog",
+      content: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.box(
+          bg: "{pal['surfaceAlt']}", radius: 13, padding: 12, onTap: "create_note",
+          child: ui.row(gap: 10, children: [
+            ui.icon("article", size: 20, color: "{pal['accent']}"),
+            ui.expanded(child: ui.text("ملاحظة نصية جديدة", size: 14, weight: "bold", color: "{pal['text']}"))
+          ])
+        ),
+        ui.box(
+          bg: "{pal['surfaceAlt']}", radius: 13, padding: 12, onTap: "create_ink_note",
+          child: ui.row(gap: 10, children: [
+            ui.icon("draw", size: 20, color: "{pal['gold']}"),
+            ui.expanded(child: ui.text("ملاحظة رسم بقلم S-Pen", size: 14, weight: "bold", color: "{pal['text']}"))
+          ])
+        ),
+        ui.box(
+          bg: "{pal['surfaceAlt']}", radius: 13, padding: 12, onTap: "apply_template", payload: mkMap(["tpl", "cornell"]),
+          child: ui.row(gap: 10, children: [
+            ui.icon("school", size: 20, color: "{pal['accent']}"),
+            ui.expanded(child: ui.text("قالب محاضرة كورنيل", size: 14, weight: "bold", color: "{pal['text']}"))
+          ])
+        ),
+        ui.box(
+          bg: "{pal['surfaceAlt']}", radius: 13, padding: 12, onTap: "apply_template", payload: mkMap(["tpl", "secret"]),
+          child: ui.row(gap: 10, children: [
+            ui.icon("lock", size: 20, color: "{pal['danger']}"),
+            ui.expanded(child: ui.text("مذكّرة سريّة محمية", size: 14, weight: "bold", color: "{pal['text']}"))
+          ])
+        )
+      ])
+    )
+
+  if dm == "notebooks":
+    var rows = []
+    for sb0 in (s["sketchbooks"] as List):
+      sb = sb0 as Map
+      rows.add(
+        ui.box(
+          bg: "{pal['surfaceAlt']}", radius: 12, padding: 11,
+          onTap: "select_ink_target", payload: mkMap(["value", "sketchbook:{sb['id']}"]),
+          child: ui.text("🎨 {sb['title']}", size: 13.5, weight: "bold", color: "{pal['text']}")
+        )
+      )
+    for n0 in (s["notes"] as List):
+      n = n0 as Map
+      if n["trashed"] != true and not (n["locked"] == true and s["vaultUnlocked"] != true):
+        rows.add(
+          ui.box(
+            bg: "{pal['surfaceAlt']}", radius: 12, padding: 11,
+            onTap: "select_ink_target", payload: mkMap(["value", "note:{n['id']}"]),
+            child: ui.text("📝 {n['title']}", size: 13.5, color: "{pal['text']}")
+          )
+        )
+    rows.add(pillBtn("+ دفتر رسم جديد", "new_sketchbook", "{pal['accent']}", "#FFFFFF", "add"))
+    return ui.dialog(
+      key: "nc_notebooks_dlg",
+      title: "دفاتر الرسم والملاحظات",
+      onDismiss: "close_dialog",
+      content: ui.column(gap: 7, crossAlign: "stretch", children: rows)
+    )
+
+  if dm == "ink_more":
+    pages = getActiveInkPages(s)
+    return ui.dialog(
+      key: "nc_ink_more_dlg",
+      title: "خيارات اللوحة",
+      onDismiss: "close_dialog",
+      content: ui.column(gap: 8, crossAlign: "stretch", children: [
+        pillBtn("تصدير ومشاركة PNG", "trigger_ink_export", "{pal['accent']}", "#FFFFFF", "share"),
+        pillBtn("مسح الصفحة الحالية", "clear_ink_page", "{pal['dangerSoft']}", "{pal['danger']}", "delete_outline"),
+        if pages.length > 1:
+          pillBtn("حذف هذه الصفحة", "delete_ink_page", "{pal['dangerSoft']}", "{pal['danger']}", "delete")
+      ])
+    )
+
+  if dm == "vault_pin":
+    return ui.dialog(
+      key: "notecraft_vault_dlg",
+      title: "فتح الخزينة السريّة",
+      subtitle: "رمز الخزينة الافتراضي ١٢٣٤",
+      onDismiss: "close_dialog",
+      content: ui.column(gap: 9, crossAlign: "stretch", children: [
+        ui.textField(key: "vault_pin_input", hint: "أدخل الرمز...", value: "{s['vaultPinInput']}", onChanged: "set_vault_pin_input", filled: true),
+        ui.row(gap: 7, children: [
+          ui.expanded(child: pillBtn("فتح", "unlock_vault_pin", "{pal['accent']}", "#FFFFFF", "lock_open")),
+          ui.expanded(child: pillBtn("بالبصمة", "toggle_vault_biometric", "{pal['gold']}", "#FFFFFF", "fingerprint"))
+        ])
+      ])
+    )
+
+  if dm == "trash":
+    var trRows = []
+    for n0 in (s["notes"] as List):
+      n = n0 as Map
+      if n["trashed"] == true:
+        trRows.add(
+          ui.box(
+            bg: "{pal['surfaceAlt']}", radius: 11, padding: 10,
+            child: ui.row(mainSize: "max", align: "between", gap: 6, children: [
+              ui.expanded(child: ui.text("{n['title']}", size: 13, weight: "bold", color: "{pal['text']}", maxLines: 1)),
+              pillBtn("استعادة", "restore_note", "{pal['accent']}", "#FFFFFF", "restore", "", mkMap(["id", "{n['id']}"]))
+            ])
+          )
+        )
+    return ui.dialog(
+      key: "notecraft_trash_dlg",
+      title: "سلة المحذوفات",
+      onDismiss: "close_dialog",
+      content: if trRows.isEmpty:
+        ui.text("السلة فارغة", size: 13, color: "{pal['sub']}", align: "center")
+      else:
+        ui.column(gap: 7, crossAlign: "stretch", children: trRows)
+    )
+
+  return null
+
+# =============================================================================
+# 9. MAIN RENDER (LOCKED scroll:false FOR S-PEN, CALM 3-TAB NAVIGATION!)
+# =============================================================================
+render(state: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  pal = getPalette("{s['theme']}")
+  tab = (s["tab"] as num).toInt()
+  overlay = "{s['overlayView']}"
+
+  isInkLockedScreen = overlay.isEmpty and (tab == 1 or (tab == 0 and "{s['openNoteId']}".isNotEmpty and "{s['noteEditorTab']}" == "ink"))
+
+  # Clean 3-Tab Bottom Navigation Bar
+  navItems = [
+    ["الملاحظات", "description", 0],
+    ["رسم S-Pen", "draw", 1],
+    ["المهام", "check_circle", 2]
+  ]
+  var navBtns = []
+  for ni in navItems:
+    nIdx = (ni[2] as num).toInt()
+    isSel = overlay.isEmpty and tab == nIdx
+    navBtns.add(
+      ui.expanded(
+        child: ui.box(
+          py: 7,
+          radius: 12,
+          bg: if isSel: "{pal['accentSoft']}" else: "transparent",
+          onTap: "set_tab",
+          payload: mkMap(["index", nIdx]),
+          child: ui.column(gap: 2, crossAlign: "center", children: [
+            ui.icon("{ni[1]}", size: 20, color: if isSel: "{pal['accent']}" else: "{pal['sub']}"),
+            ui.text("{ni[0]}", size: 10.5, weight: if isSel: "bold" else: "normal", color: if isSel: "{pal['accent']}" else: "{pal['sub']}", maxLines: 1)
+          ])
+        )
+      )
+    )
+
+  canPopNow = "{s['dialogMode']}".isEmpty and overlay.isEmpty and "{s['openNoteId']}".isEmpty and "{s['openTaskId']}".isEmpty and tab == 0
+
+  # LOCKED FULL-VIEWPORT S-PEN SCREEN (scroll: false -> ZERO accidental screen scrolling!)
+  if isInkLockedScreen:
+    embedded = tab == 0 and "{s['openNoteId']}".isNotEmpty
+    return ui.page(
+      bg: "{pal['bg']}",
+      rtl: true,
+      theme: if pal["isDark"] == true: "dark" else: "light",
+      accentColor: "{pal['accent']}",
+      scroll: false,
+      canPop: canPopNow,
+      onBack: "system_back",
+      dialog: buildActiveDialog(s, pal),
+      bottomBar: if embedded: null else: ui.box(
+        bg: "{pal['surface']}",
+        borderColor: "{pal['border']}",
+        borderWidth: 0.9,
+        px: 10,
+        py: 5,
+        child: ui.row(mainSize: "max", gap: 6, children: navBtns)
+      ),
+      body: buildLockedInkScreen(s, pal, embedded)
+    )
+
+  # Standard Scrollable Screens (Notes, Note Text Editor, To-Do, Focus, Settings)
+  var content = buildNotesListView(s, pal)
+  if overlay == "focus":
+    content = buildFocusOverlay(s, pal)
+  else if overlay == "settings":
+    content = buildSettingsOverlay(s, pal)
+  else if tab == 0 and "{s['openNoteId']}".isNotEmpty:
+    content = buildNoteTextEditor(s, pal)
+  else if tab == 2:
+    content = buildTodosTab(s, pal)
+
+  var pageKids = []
+  if "{s['toast']}".isNotEmpty:
+    pageKids.add(
+      ui.box(
+        bg: "{pal['accentSoft']}", radius: 11, px: 11, py: 7, onTap: "clear_toast",
+        child: ui.row(mainSize: "max", align: "between", gap: 6, children: [
+          ui.expanded(child: ui.text("{s['toast']}", size: 11.5, weight: "bold", color: "{pal['accent']}", maxLines: 2)),
+          ui.icon("close", size: 14, color: "{pal['accent']}")
+        ])
+      )
+    )
+  pageKids.add(
+    ui.transition(
+      key: "nc2_{tab}_{overlay}_{s['openNoteId']}_{s['openTaskId']}_{s['transNonce']}",
+      transitionType: "{s['transType']}",
+      durationMs: 200,
+      child: content
+    )
+  )
+  if s["pomoRunning"] == true:
+    pageKids.add(ui.ticker(key: "pomo_ticker", intervalMs: 1000, running: true, onTick: "pomo_tick"))
+
+  return ui.page(
+    bg: "{pal['bg']}",
+    rtl: true,
+    theme: if pal["isDark"] == true: "dark" else: "light",
+    accentColor: "{pal['accent']}",
+    scroll: true,
+    canPop: canPopNow,
+    onBack: "system_back",
+    dialog: buildActiveDialog(s, pal),
+    bottomBar: ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 0.9,
+      px: 10,
+      py: 5,
+      child: ui.row(mainSize: "max", gap: 6, children: navBtns)
+    ),
+    body: ui.box(
+      padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: pageKids)
+    )
+  )
+
+renderHomeWidget(state: Map, config: Map) async -> Future<Map>:
+  s = hydrateState(state)
+  var tot = 0
+  var done = 0
+  var topRows = []
+  for t0 in (s["tasks"] as List):
+    t = t0 as Map
+    tot += 1
+    if "{t['status']}" == "done":
+      done += 1
+    else if topRows.length < 3:
+      topRows.add(
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.box(width: 8, height: 8, radius: 4, bg: priorityColor("{t['priority']}")),
+          ui.expanded(child: ui.text("{t['title']}", size: 11.5, weight: "bold", color: "#FFFFFF", maxLines: 1))
+        ])
+      )
+  frac = if tot > 0: done / tot else: 0.0
+  return ui.box(
+    bg: "#0F2A26", radius: 18, padding: 12,
+    child: ui.column(gap: 7, crossAlign: "stretch", children: [
+      ui.row(mainSize: "max", align: "between", children: [
+        ui.text("مفكّرة قدس · المهام", size: 12.5, weight: "bold", color: "#FDE68A"),
+        ui.text("{toAr(done)}/{toAr(tot)}", size: 11.5, weight: "bold", color: "#6EE7B7")
+      ]),
+      ui.progress(value: frac, color: "#10B981", bg: "#33FFFFFF", height: 5),
+      if topRows.isEmpty:
+        ui.text("جميع المهام منجزة ✓", size: 12, color: "#E2F5ED")
+      else:
+        ui.column(gap: 4, crossAlign: "stretch", children: topRows)
+    ])
+  )
+
+# =============================================================================
+# 10. ACTION HANDLER
+# =============================================================================
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  var s = hydrateState(state)
+  s["toast"] = ""
+
+  if action == "clear_toast":
+    return s
+
+  if action == "close_dialog":
+    s["dialogMode"] = ""
+    s["pendingUnlockNoteId"] = ""
+    s["vaultPinInput"] = ""
+    return s
+
+  if action == "open_focus_overlay":
+    s["overlayView"] = "focus"
+    s["transType"] = "slideLeft"
+    s["transNonce"] = (s["transNonce"] as num).toInt() + 1
+    return s
+
+  if action == "open_settings_overlay":
+    s["overlayView"] = "settings"
+    s["transType"] = "slideLeft"
+    s["transNonce"] = (s["transNonce"] as num).toInt() + 1
+    return s
+
+  if action == "close_overlay":
+    s["overlayView"] = ""
+    s["transType"] = "slideRight"
+    s["transNonce"] = (s["transNonce"] as num).toInt() + 1
+    return s
+
+  if action == "system_back":
+    if "{s['dialogMode']}".isNotEmpty:
+      s["dialogMode"] = ""
+      return s
+    if "{s['inkDrawer']}".isNotEmpty:
+      s["inkDrawer"] = ""
+      return s
+    if "{s['overlayView']}".isNotEmpty:
+      s["overlayView"] = ""
+      s["transType"] = "slideRight"
+      s["transNonce"] = (s["transNonce"] as num).toInt() + 1
+      return s
+    if "{s['openNoteId']}".isNotEmpty:
+      if "{s['noteEditorTab']}" == "ink":
+        s["noteEditorTab"] = "text"
+        return s
+      s["openNoteId"] = ""
+      s["transType"] = "slideRight"
+      s["transNonce"] = (s["transNonce"] as num).toInt() + 1
+      return s
+    if "{s['openTaskId']}".isNotEmpty:
+      s["openTaskId"] = ""
+      s["transType"] = "slideRight"
+      s["transNonce"] = (s["transNonce"] as num).toInt() + 1
+      return s
+    if (s["tab"] as num).toInt() != 0:
+      s["tab"] = 0
+      s["transType"] = "fadeThrough"
+      s["transNonce"] = (s["transNonce"] as num).toInt() + 1
+      return s
+    return s
+
+  if action == "set_tab":
+    s["tab"] = (payload["index"] as num? ?? 0).toInt()
+    s["overlayView"] = ""
+    s["openNoteId"] = ""
+    s["openTaskId"] = ""
+    s["inkDrawer"] = ""
+    s["transType"] = "fadeThrough"
+    s["transNonce"] = (s["transNonce"] as num).toInt() + 1
+    return s
+
+  if action == "set_theme":
+    s["theme"] = "{payload['theme'] ?? 'paper'}"
+    persistState(s)
+    return s
+
+  # --- NOTES ---
+  if action == "set_note_folder_filter":
+    s["noteFolder"] = "{payload['folder'] ?? payload['value'] ?? 'all'}"
+    return s
+
+  if action == "set_note_query":
+    s["noteQuery"] = "{payload['value'] ?? ''}"
+    return s
+
+  if action == "open_create_dialog":
+    s["dialogMode"] = "create"
+    return s
+
+  if action == "create_note" or action == "create_ink_note":
+    seq = (s["idSeq"] as num).toInt() + 1
+    s["idSeq"] = seq
+    newId = "n_{seq}"
+    isInk = action == "create_ink_note"
+    newNote = mkMap([
+      "id", newId,
+      "title", if isInk: "لوحة S-Pen #{toAr(seq - 200)}" else: "ملاحظة جديدة",
+      "body", "",
+      "folder", if "{s['noteFolder']}" == "all": "personal" else: "{s['noteFolder']}",
+      "color", if isInk: "gold" else: "emerald",
+      "pinned", false,
+      "locked", false,
+      "updatedAt", "الآن",
+      "trashed", false,
+      "inkPages", [mkMap(["id", "pg_{seq}", "title", "صفحة ١", "paper", "lined", "strokes", []])]
+    ])
+    var listN = [newNote]
+    for item in (s["notes"] as List):
+      listN.add(item)
+    s["notes"] = listN
+    s["dialogMode"] = ""
+    s["openNoteId"] = newId
+    s["noteEditorTab"] = if isInk: "ink" else: "text"
+    s["inkTargetType"] = "note"
+    s["inkTargetId"] = newId
+    s["inkPageIdx"] = 0
+    s["inkSyncNonce"] = (s["inkSyncNonce"] as num).toInt() + 1
+    s["tab"] = 0
+    s["transType"] = "slideLeft"
+    s["transNonce"] = (s["transNonce"] as num).toInt() + 1
+    persistState(s)
+    return s
+
+  if action == "apply_template":
+    tpl = "{payload['tpl'] ?? 'cornell'}"
+    seq = (s["idSeq"] as num).toInt() + 1
+    s["idSeq"] = seq
+    newId = "n_{seq}"
+    isSec = tpl == "secret"
+    if isSec:
+      s["vaultUnlocked"] = true
+    newNote = mkMap([
+      "id", newId,
+      "title", if isSec: "مذكّرة سريّة" else: "ملاحظات كورنيل",
+      "body", if isSec: "" else: "# الموضوع\n- الأفكار الأساسية:\n- الملخّص:",
+      "folder", if isSec: "vault" else: "study",
+      "color", if isSec: "rose" else: "blue",
+      "pinned", false,
+      "locked", isSec,
+      "updatedAt", "الآن",
+      "trashed", false,
+      "inkPages", [mkMap(["id", "pg_{seq}", "title", "صفحة ١", "paper", if isSec: "parchment" else: "cornell", "strokes", []])]
+    ])
+    var listN = [newNote]
+    for item in (s["notes"] as List):
+      listN.add(item)
+    s["notes"] = listN
+    s["dialogMode"] = ""
+    s["openNoteId"] = newId
+    s["noteEditorTab"] = "text"
+    s["inkTargetType"] = "note"
+    s["inkTargetId"] = newId
+    s["inkPageIdx"] = 0
+    s["inkSyncNonce"] = (s["inkSyncNonce"] as num).toInt() + 1
+    s["tab"] = 0
+    persistState(s)
+    return s
+
+  if action == "open_note":
+    nId = "{payload['id'] ?? ''}"
+    notes = s["notes"] as List
+    idx = findNoteIndex(notes, nId)
+    if idx >= 0:
+      n = notes[idx] as Map
+      if n["locked"] == true and s["vaultUnlocked"] != true:
+        s["pendingUnlockNoteId"] = nId
+        s["dialogMode"] = "vault_pin"
+        return s
+      s["openNoteId"] = nId
+      s["tab"] = 0
+      s["noteEditorTab"] = "text"
+      s["inkTargetType"] = "note"
+      s["inkTargetId"] = nId
+      s["inkPageIdx"] = 0
+      s["inkSyncNonce"] = (s["inkSyncNonce"] as num).toInt() + 1
+      s["transType"] = "slideLeft"
+      s["transNonce"] = (s["transNonce"] as num).toInt() + 1
+    return s
+
+  if action == "close_note":
+    s["openNoteId"] = ""
+    s["transType"] = "slideRight"
+    s["transNonce"] = (s["transNonce"] as num).toInt() + 1
+    return s
+
+  if action == "set_note_editor_tab":
+    mode = "{payload['mode'] ?? 'text'}"
+    s["noteEditorTab"] = mode
+    s["inkDrawer"] = ""
+    if mode == "ink":
+      s["inkTargetType"] = "note"
+      s["inkTargetId"] = "{s['openNoteId']}"
+      s["inkSyncNonce"] = (s["inkSyncNonce"] as num).toInt() + 1
+    return s
+
+  if action == "toggle_note_preview":
+    s["notePreviewMd"] = s["notePreviewMd"] != true
+    return s
+
+  if action == "update_note_title" or action == "update_note_body" or action == "set_note_folder" or action == "toggle_note_pin" or action == "toggle_note_lock" or action == "insert_md" or action == "trash_note":
+    notes = s["notes"] as List
+    nIdx = findNoteIndex(notes, "{s['openNoteId']}")
+    if nIdx >= 0:
+      n = notes[nIdx] as Map
+      if action == "update_note_title":
+        n["title"] = "{payload['value'] ?? ''}"
+      else if action == "update_note_body":
+        n["body"] = "{payload['value'] ?? ''}"
+      else if action == "set_note_folder":
+        n["folder"] = "{payload['value'] ?? 'personal'}"
+      else if action == "toggle_note_pin":
+        n["pinned"] = n["pinned"] != true
+      else if action == "toggle_note_lock":
+        n["locked"] = n["locked"] != true
+        if n["locked"] == true:
+          s["vaultUnlocked"] = true
+          s["toast"] = "تم قفل الملاحظة بالخزينة 🔒"
+      else if action == "insert_md":
+        n["body"] = "{n['body']}{payload['snip'] ?? ''}"
+        s["notePreviewMd"] = false
+      else if action == "trash_note":
+        n["trashed"] = true
+        s["openNoteId"] = ""
+        s["toast"] = "نُقلت إلى المحذوفات"
+      n["updatedAt"] = "الآن"
+      persistState(s)
+    return s
+
+  if action == "copy_note_md":
+    notes = s["notes"] as List
+    nIdx = findNoteIndex(notes, "{s['openNoteId']}")
+    if nIdx >= 0:
+      n = notes[nIdx] as Map
+      await rt.clipboardWrite("# {n['title']}\n\n{n['body']}")
+      s["toast"] = "تم النسخ ✓"
+    return s
+
+  if action == "share_note_card":
+    notes = s["notes"] as List
+    nIdx = findNoteIndex(notes, "{s['openNoteId']}")
+    if nIdx >= 0:
+      n = notes[nIdx] as Map
+      await rt.shareImageCard(mkMap([
+        "title", "{n['title']}",
+        "subtitle", "مفكّرة قدس",
+        "quote", "{n['body']}",
+        "footer", "مفكّرة قدس · S-Pen",
+        "rtl", true
+      ]))
+      s["toast"] = "تمت المشاركة ✓"
+    return s
+
+  # --- S-PEN STUDIO ACTIONS ---
+  if action == "open_notebooks_dialog":
+    s["dialogMode"] = "notebooks"
+    return s
+
+  if action == "open_ink_more_dialog":
+    s["dialogMode"] = "ink_more"
+    return s
+
+  if action == "toggle_ink_drawer":
+    d = "{payload['drawer'] ?? ''}"
+    s["inkDrawer"] = if "{s['inkDrawer']}" == d: "" else: d
+    return s
+
+  if action == "select_ink_target":
+    raw = "{payload['value'] ?? ''}"
+    parts = raw.split(":")
+    if parts.length >= 2:
+      s["inkTargetType"] = parts[0]
+      s["inkTargetId"] = parts[1]
+      s["inkPageIdx"] = 0
+      s["inkSyncNonce"] = (s["inkSyncNonce"] as num).toInt() + 1
+    s["dialogMode"] = ""
+    return s
+
+  if action == "new_sketchbook":
+    seq = (s["idSeq"] as num).toInt() + 1
+    s["idSeq"] = seq
+    sbId = "sb_{seq}"
+    newSb = mkMap([
+      "id", sbId,
+      "title", "دفتر رسم #{toAr(seq - 200)}",
+      "pages", [mkMap(["id", "sbp_{seq}", "title", "صفحة ١", "paper", "lined", "strokes", []])]
+    ])
+    var sbs = [newSb]
+    for item in (s["sketchbooks"] as List):
+      sbs.add(item)
+    s["sketchbooks"] = sbs
+    s["inkTargetType"] = "sketchbook"
+    s["inkTargetId"] = sbId
+    s["inkPageIdx"] = 0
+    s["inkSyncNonce"] = (s["inkSyncNonce"] as num).toInt() + 1
+    s["dialogMode"] = ""
+    persistState(s)
+    return s
+
+  if action == "select_ink_page":
+    s["inkPageIdx"] = (payload["index"] as num? ?? 0).toInt()
+    s["inkSyncNonce"] = (s["inkSyncNonce"] as num).toInt() + 1
+    return s
+
+  if action == "add_ink_page":
+    pages = getActiveInkPages(s)
+    seq = (s["idSeq"] as num).toInt() + 1
+    s["idSeq"] = seq
+    curPap = if pages.isNotEmpty: "{(pages[pages.length - 1] as Map)['paper'] ?? 'lined'}" else: "lined"
+    pages.add(mkMap(["id", "pg_{seq}", "title", "صفحة {toAr(pages.length + 1)}", "paper", curPap, "strokes", []]))
+    s["inkPageIdx"] = pages.length - 1
+    s["inkSyncNonce"] = (s["inkSyncNonce"] as num).toInt() + 1
+    persistState(s)
+    return s
+
+  if action == "delete_ink_page":
+    pages = getActiveInkPages(s)
+    pIdx = (s["inkPageIdx"] as num).toInt()
+    if pages.length > 1 and pIdx >= 0 and pIdx < pages.length:
+      pages.removeAt(pIdx)
+      s["inkPageIdx"] = if pIdx > 0: pIdx - 1 else: 0
+      s["inkSyncNonce"] = (s["inkSyncNonce"] as num).toInt() + 1
+      persistState(s)
+    s["dialogMode"] = ""
+    return s
+
+  if action == "set_ink_tool":
+    s["inkTool"] = "{payload['tool'] ?? 'fountain'}"
+    s["inkDrawer"] = ""
+    await rt.haptic("selection")
+    persistState(s)
+    return s
+
+  if action == "set_ink_color":
+    s["inkColor"] = "{payload['color'] ?? '#111827'}"
+    s["inkDrawer"] = ""
+    persistState(s)
+    return s
+
+  if action == "set_ink_width":
+    s["inkWidth"] = (payload["width"] as num? ?? 3.5).toDouble()
+    s["inkDrawer"] = ""
+    persistState(s)
+    return s
+
+  if action == "toggle_stylus_only":
+    s["stylusOnly"] = s["stylusOnly"] != true
+    await rt.haptic("light")
+    persistState(s)
+    return s
+
+  if action == "set_ink_paper":
+    pap = "{payload['value'] ?? 'lined'}"
+    pages = getActiveInkPages(s)
+    pIdx = (s["inkPageIdx"] as num).toInt()
+    if pIdx >= 0 and pIdx < pages.length:
+      pg = pages[pIdx] as Map
+      pg["paper"] = pap
+      if pap == "dark_board" and "{s['inkColor']}" == "#111827":
+        s["inkColor"] = "#FFFFFF"
+      else if pap != "dark_board" and "{s['inkColor']}" == "#FFFFFF":
+        s["inkColor"] = "#111827"
+      persistState(s)
+    s["inkDrawer"] = ""
+    return s
+
+  if action == "clear_ink_page":
+    pages = getActiveInkPages(s)
+    pIdx = (s["inkPageIdx"] as num).toInt()
+    if pIdx >= 0 and pIdx < pages.length:
+      pg = pages[pIdx] as Map
+      pg["strokes"] = []
+      s["inkClearNonce"] = (s["inkClearNonce"] as num).toInt() + 1
+      s["inkSyncNonce"] = (s["inkSyncNonce"] as num).toInt() + 1
+      persistState(s)
+    s["dialogMode"] = ""
+    return s
+
+  if action == "ink_strokes_changed":
+    strokes = (payload["strokes"] as List?) ?? []
+    pIdx = (payload["pageIdx"] as num? ?? s["inkPageIdx"]).toInt()
+    pages = getActiveInkPages(s)
+    if pIdx >= 0 and pIdx < pages.length:
+      pg = pages[pIdx] as Map
+      pg["strokes"] = strokes
+    if payload["stylusDetected"] == true:
+      s["stylusHardwareSeen"] = true
+    persistState(s)
+    return s
+
+  if action == "trigger_ink_export":
+    s["dialogMode"] = ""
+    s["inkExportNonce"] = (s["inkExportNonce"] as num).toInt() + 1
+    return s
+
+  if action == "ink_png_exported":
+    b64 = "{payload['pngBase64'] ?? ''}"
+    if b64.isNotEmpty:
+      await rt.shareImageCard(mkMap(["rawImageBase64", b64, "title", getActiveInkTitle(s)]))
+    return s
+
+  # --- TO-DO ACTIONS ---
+  if action == "cycle_todo_view":
+    cur = "{s['todoView']}"
+    s["todoView"] = if cur == "list": "kanban" else if cur == "kanban": "matrix" else: "list"
+    return s
+
+  if action == "set_todo_filter":
+    s["todoFilter"] = "{payload['value'] ?? 'active'}"
+    return s
+
+  if action == "set_quick_task_title":
+    s["quickTaskTitle"] = "{payload['value'] ?? ''}"
+    return s
+
+  if action == "cycle_quick_prio":
+    p = "{s['quickTaskPriority']}"
+    s["quickTaskPriority"] = if p == "medium": "high" else if p == "high": "urgent" else if p == "urgent": "low" else: "medium"
+    return s
+
+  if action == "add_quick_task":
+    ttl = "{s['quickTaskTitle']}".trim()
+    if ttl.isEmpty:
+      return s
+    seq = (s["idSeq"] as num).toInt() + 1
+    s["idSeq"] = seq
+    pr = "{s['quickTaskPriority']}"
+    quad = if pr == "urgent": "q1" else if pr == "high": "q2" else if pr == "medium": "q3" else: "q4"
+    newT = mkMap([
+      "id", "t_{seq}", "title", ttl, "notes", "", "priority", pr,
+      "status", "todo", "quadrant", quad, "reminderLabel", "",
+      "alarmId", "", "recurrence", "none", "linkedNoteId", "", "subtasks", []
+    ])
+    var listT = [newT]
+    for item in (s["tasks"] as List):
+      listT.add(item)
+    s["tasks"] = listT
+    s["quickTaskTitle"] = ""
+    await rt.haptic("light")
+    persistState(s)
+    await rt.refreshHomeWidgets()
+    return s
+
+  if action == "toggle_task_done":
+    tId = "{payload['id'] ?? ''}"
+    tasks = s["tasks"] as List
+    idx = findTaskIndex(tasks, tId)
+    if idx >= 0:
+      t = tasks[idx] as Map
+      wasDone = "{t['status']}" == "done"
+      t["status"] = if wasDone: "todo" else: "done"
+      if not wasDone:
+        await rt.haptic("medium")
+        if "{t['alarmId']}".isNotEmpty:
+          await rt.cancelAlarm("{t['alarmId']}")
+          t["alarmId"] = ""
+          t["reminderLabel"] = ""
+        rc = "{t['recurrence']}"
+        if rc != "none":
+          seq = (s["idSeq"] as num).toInt() + 1
+          s["idSeq"] = seq
+          tasks.add(mkMap([
+            "id", "t_{seq}", "title", "{t['title']}", "notes", "{t['notes']}",
+            "priority", "{t['priority']}", "status", "todo", "quadrant", "{t['quadrant']}",
+            "reminderLabel", "", "alarmId", "", "recurrence", rc,
+            "linkedNoteId", "{t['linkedNoteId']}", "subtasks", []
+          ]))
+      persistState(s)
+      await rt.refreshHomeWidgets()
+    return s
+
+  if action == "open_task":
+    s["openTaskId"] = "{payload['id'] ?? ''}"
+    s["transType"] = "slideLeft"
+    s["transNonce"] = (s["transNonce"] as num).toInt() + 1
+    return s
+
+  if action == "close_task":
+    s["openTaskId"] = ""
+    s["transType"] = "slideRight"
+    s["transNonce"] = (s["transNonce"] as num).toInt() + 1
+    return s
+
+  if action == "delete_task":
+    tId = "{payload['id'] ?? s['openTaskId']}"
+    var outT = []
+    for t0 in (s["tasks"] as List):
+      t = t0 as Map
+      if "{t['id']}" == tId:
+        if "{t['alarmId']}".isNotEmpty:
+          await rt.cancelAlarm("{t['alarmId']}")
+      else:
+        outT.add(t)
+    s["tasks"] = outT
+    s["openTaskId"] = ""
+    persistState(s)
+    await rt.refreshHomeWidgets()
+    return s
+
+  if action == "update_task_title" or action == "update_task_notes" or action == "update_task_priority" or action == "update_task_recurrence" or action == "add_subtask" or action == "toggle_subtask" or action == "delete_subtask" or action == "schedule_task_reminder" or action == "cancel_task_reminder":
+    tasks = s["tasks"] as List
+    idx = findTaskIndex(tasks, "{s['openTaskId']}")
+    if idx >= 0:
+      t = tasks[idx] as Map
+      if action == "update_task_title":
+        t["title"] = "{payload['value'] ?? ''}"
+      else if action == "update_task_notes":
+        t["notes"] = "{payload['value'] ?? ''}"
+      else if action == "update_task_priority":
+        pr = "{payload['value'] ?? 'medium'}"
+        t["priority"] = pr
+        t["quadrant"] = if pr == "urgent": "q1" else if pr == "high": "q2" else if pr == "medium": "q3" else: "q4"
+      else if action == "update_task_recurrence":
+        t["recurrence"] = "{payload['value'] ?? 'none'}"
+      else if action == "add_subtask":
+        stTxt = "{s['draftSubtask']}".trim()
+        if stTxt.isNotEmpty:
+          subs = (t["subtasks"] as List?) ?? []
+          subs.add(mkMap(["title", stTxt, "done", false]))
+          t["subtasks"] = subs
+          s["draftSubtask"] = ""
+      else if action == "toggle_subtask":
+        si = (payload["idx"] as num? ?? -1).toInt()
+        subs = (t["subtasks"] as List?) ?? []
+        if si >= 0 and si < subs.length:
+          sm = subs[si] as Map
+          sm["done"] = sm["done"] != true
+      else if action == "delete_subtask":
+        si = (payload["idx"] as num? ?? -1).toInt()
+        subs = (t["subtasks"] as List?) ?? []
+        if si >= 0 and si < subs.length:
+          subs.removeAt(si)
+      else if action == "schedule_task_reminder":
+        mins = (payload["mins"] as num? ?? 60).toInt()
+        rLbl = "{payload['lbl'] ?? 'مجدوَل'}"
+        aId = "notecraft_task_{t['id']}"
+        await rt.scheduleAlarm(aId, mins * 60, "task_reminder_fired", mkMap(["persistent", true, "title", "تذكير مهمة · مفكّرة قدس", "body", "{t['title']}", "taskId", "{t['id']}"]))
+        t["alarmId"] = aId
+        t["reminderLabel"] = rLbl
+        s["toast"] = "تم جدولة التذكير: {rLbl} ⏰"
+      else if action == "cancel_task_reminder":
+        if "{t['alarmId']}".isNotEmpty:
+          await rt.cancelAlarm("{t['alarmId']}")
+        t["alarmId"] = ""
+        t["reminderLabel"] = ""
+      persistState(s)
+      await rt.refreshHomeWidgets()
+    return s
+
+  if action == "set_draft_subtask":
+    s["draftSubtask"] = "{payload['value'] ?? ''}"
+    return s
+
+  if action == "task_reminder_fired":
+    await rt.notify("تذكير مهمة · مفكّرة قدس", "{payload['body'] ?? payload['title'] ?? 'لديك مهمة الآن'}")
+    return s
+
+  # --- POMODORO ---
+  if action == "start_pomo_for_task":
+    s["openTaskId"] = ""
+    s["overlayView"] = "focus"
+    s["pomoRunning"] = true
+    return s
+
+  if action == "pomo_set_mode":
+    s["pomoRunning"] = false
+    s["pomoMode"] = "{payload['mode'] ?? 'focus'}"
+    sec = (payload["sec"] as num? ?? 1500).toInt()
+    s["pomoSec"] = sec
+    s["pomoTotalSec"] = sec
+    return s
+
+  if action == "pomo_toggle":
+    s["pomoRunning"] = s["pomoRunning"] != true
+    await rt.haptic("light")
+    return s
+
+  if action == "pomo_reset":
+    s["pomoRunning"] = false
+    s["pomoSec"] = s["pomoTotalSec"]
+    return s
+
+  if action == "pomo_tick":
+    if s["pomoRunning"] != true:
+      return s
+    rem = (s["pomoSec"] as num).toInt() - 1
+    if rem <= 0:
+      s["pomoRunning"] = false
+      s["pomoSec"] = 0
+      if "{s['pomoMode']}" != "short":
+        s["pomoSessions"] = (s["pomoSessions"] as num).toInt() + 1
+        s["pomoMinutes"] = (s["pomoMinutes"] as num).toInt() + (((s["pomoTotalSec"] as num).toInt()) ~/ 60)
+        persistState(s)
+      await rt.haptic("heavy")
+      await rt.notify("مفكّرة قدس · انتهت الجلسة", "اكتملت جلسة التركيز بنجاح.")
+    else:
+      s["pomoSec"] = rem
+    return s
+
+  # --- VAULT, TRASH, BACKUP, WIDGET ---
+  if action == "toggle_vault_biometric":
+    if s["vaultUnlocked"] == true:
+      s["vaultUnlocked"] = false
+      s["toast"] = "تم قفل الخزينة 🔒"
+      return s
+    bioRes = await rt.authenticateBiometric("فتح الخزينة السريّة")
+    var bioOk = false
+    if bioRes is Map:
+      bm = bioRes as Map
+      if bm["authenticated"] == true or bm["ok"] == true:
+        bioOk = true
+    if bioOk:
+      s["vaultUnlocked"] = true
+      s["dialogMode"] = ""
+      pend = "{s['pendingUnlockNoteId']}"
+      s["pendingUnlockNoteId"] = ""
+      if pend.isNotEmpty:
+        s["openNoteId"] = pend
+      s["toast"] = "تم فتح الخزينة ✓"
+    else:
+      s["dialogMode"] = "vault_pin"
+    return s
+
+  if action == "set_vault_pin_input":
+    s["vaultPinInput"] = "{payload['value'] ?? ''}"
+    return s
+
+  if action == "unlock_vault_pin":
+    if "{s['vaultPinInput']}".trim() == "{s['vaultPin']}":
+      s["vaultUnlocked"] = true
+      s["dialogMode"] = ""
+      s["vaultPinInput"] = ""
+      pend = "{s['pendingUnlockNoteId']}"
+      s["pendingUnlockNoteId"] = ""
+      if pend.isNotEmpty:
+        s["openNoteId"] = pend
+    else:
+      s["toast"] = "رمز غير صحيح (الافتراضي ١٢٣٤)"
+    return s
+
+  if action == "open_trash_dialog":
+    s["dialogMode"] = "trash"
+    return s
+
+  if action == "restore_note":
+    nId = "{payload['id'] ?? ''}"
+    notes = s["notes"] as List
+    idx = findNoteIndex(notes, nId)
+    if idx >= 0:
+      nt = notes[idx] as Map
+      nt["trashed"] = false
+      persistState(s)
+      s["toast"] = "تمت الاستعادة ✓"
+    return s
+
+  if action == "export_backup_json":
+    bObj = mkMap(["app", "org.quds.notecraft", "version", "2.0.0", "notes", s["notes"], "tasks", s["tasks"], "sketchbooks", s["sketchbooks"]])
+    await rt.clipboardWrite(qjson.encodeJson(bObj))
+    s["toast"] = "تم نسخ النسخة الاحتياطية ✓"
+    return s
+
+  if action == "pin_home_widget":
+    await rt.pinHomeWidget(mkMap(["title", "مفكّرة قدس · المهام"]))
+    s["toast"] = "تم طلب تثبيت الويدجت ✓"
+    return s
+
+  return s

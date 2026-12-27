@@ -1,0 +1,17 @@
+# Lightweight Quds stub for Dart compile-time annotation package `meta`.
+class _MetaAnnotation:
+  reason: String
+  init(this.reason = "")
+
+immutable = _MetaAnnotation("immutable")
+internal = _MetaAnnotation("internal")
+visibleForTesting = _MetaAnnotation("visibleForTesting")
+visibleForOverriding = _MetaAnnotation("visibleForOverriding")
+mustCallSuper = _MetaAnnotation("mustCallSuper")
+nonVirtual = _MetaAnnotation("nonVirtual")
+optionalTypeArgs = _MetaAnnotation("optionalTypeArgs")
+alwaysThrows = _MetaAnnotation("alwaysThrows")
+experimental = _MetaAnnotation("experimental")
+doNotStore = _MetaAnnotation("doNotStore")
+redeclare = _MetaAnnotation("redeclare")
+useResult = _MetaAnnotation("useResult")

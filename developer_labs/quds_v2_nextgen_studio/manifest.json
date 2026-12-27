@@ -1,0 +1,31 @@
+{
+  "format": "qapp",
+  "id": "org.quds.v2.nextgen_studio",
+  "name": "استوديو قدس الجيل الجديد (9–15)",
+  "version": "2.0.1",
+  "author": "",
+  "description": "النسخة 2.0.1 المحدّثة: عرض عربي واضح + سطح موجي ثلاثي الأبعاد حقيقي في viewport3d + إصلاح MCP الكامل.",
+  "category": "app",
+  "accentColor": "#2DD4BF",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "ui",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "quds:ui@1"
+  ],
+  "optionalCapabilities": [],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "windows",
+    "linux",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto"
+}

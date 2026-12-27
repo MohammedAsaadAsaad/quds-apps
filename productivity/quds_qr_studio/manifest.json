@@ -1,0 +1,47 @@
+{
+  "format": "qapp",
+  "id": "org.quds.qr_studio",
+  "name": "ستوديو QR الحيّ",
+  "version": "1.1.0",
+  "author": "",
+  "description": "ستوديو QR 1:1 احترافي مع حركات انتقال سينمائية (ستارة/ذوبان/شرائح/عدسة/قلب 3D/موجة)، تبويبات قابلة للسحب، إشعارات بأيقونة الحزمة وأزرار تفاعلية، وطلب صلاحيات تلقائي بمرحلتين.",
+  "category": "app",
+  "tags": [
+    "pub.dev",
+    "qr",
+    "animations",
+    "notifications",
+    "permissions"
+  ],
+  "accentColor": "#2DD4BF",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "ui",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "clipboard.write",
+    "network",
+    "notifications",
+    "quds:ui@1",
+    "storage",
+    "workdir"
+  ],
+  "optionalCapabilities": [
+    "camera",
+    "location.foreground",
+    "microphone"
+  ],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "windows",
+    "linux",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto"
+}

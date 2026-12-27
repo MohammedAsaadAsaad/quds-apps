@@ -1,0 +1,38 @@
+{
+  "format": "qapp",
+  "id": "quds_3d_obj_lab",
+  "name": "Quds 3D OBJ & Smooth Math Lab",
+  "nameAr": "مختبر 3D والرسوم الناعمة",
+  "version": "1.0.0",
+  "author": "Quds Team",
+  "description": "Interactive Wavefront .obj + .mtl 3D model viewer & smooth 2D/3D GPU Gouraud math lab.",
+  "descriptionAr": "عارض تفاعلي لنماذج Wavefront .obj + .mtl ثلاثية الأبعاد مع رسوم ودوال وأسطح رياضية فائقة النعومة.",
+  "category": "app",
+  "tags": [
+    "3D",
+    "OBJ",
+    "رياضيات",
+    "رسوم"
+  ],
+  "accentColor": "#38BDF8",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "ui",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [],
+  "optionalCapabilities": [],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "windows",
+    "linux",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto",
+  "iconPath": "assets/icon.png"
+}

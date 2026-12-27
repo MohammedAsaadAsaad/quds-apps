@@ -1,0 +1,41 @@
+{
+  "format": "qapp",
+  "id": "quds_neon_clock",
+  "name": "Quds Neon Clock",
+  "nameAr": "ساعة قدس بالوقت الحقيقي",
+  "version": "1.0.1",
+  "author": "Quds Team",
+  "description": "Real-time analog & digital neon clock with golden bezel, smooth 30fps sweep, 12h/24h mode, and glowing hour/minute/second cards.",
+  "descriptionAr": "ساعة تناظرية ورقمية بالوقت الحقيقي بإطار ذهبي متوهّج، حركة عقارب ناعمة، نظام 12/24 ساعة، وبطاقات ساعات ودقائق وثوانٍ ملونة.",
+  "category": "utilities",
+  "tags": [
+    "ساعة",
+    "وقت",
+    "نيون",
+    "clock"
+  ],
+  "accentColor": "#2DD4BF",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "scientific",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "maxRuntime": "<2.0.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "quds:viz@2"
+  ],
+  "optionalCapabilities": [],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "windows",
+    "linux",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto",
+  "iconPath": "assets/icon.png"
+}

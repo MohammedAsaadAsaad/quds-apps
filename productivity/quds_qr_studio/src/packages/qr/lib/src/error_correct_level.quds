@@ -1,0 +1,22 @@
+# ignore: avoid_classes_with_only_static_members
+class QrErrorCorrectLevel:
+  static const L: int = 1
+
+  static const M: int = 0
+
+  static const Q: int = 3
+
+  static const H: int = 2
+
+  # thesee *are* in order of lowest to highest quality...I think
+  # all I know for sure: you can create longer messages w/ item N than N+1
+  # I assume this correcsponds to more error correction for N+1
+  static const levels: List<int> = [QrErrorCorrectLevel.L, QrErrorCorrectLevel.M, QrErrorCorrectLevel.Q, QrErrorCorrectLevel.H]
+
+  static getName(level: int) -> String:
+    return match level:
+      QrErrorCorrectLevel.L: "Low"
+      QrErrorCorrectLevel.M: "Medium"
+      QrErrorCorrectLevel.Q: "Quartile"
+      QrErrorCorrectLevel.H: "High"
+      _: throw ArgumentError("level {level} not supported")

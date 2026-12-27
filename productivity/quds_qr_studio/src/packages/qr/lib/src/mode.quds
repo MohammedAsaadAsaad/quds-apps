@@ -1,0 +1,7 @@
+const modeNumber: int = 1 << 0
+
+const modeAlphaNum: int = 1 << 1
+
+const mode8bitByte: int = 1 << 2
+
+const modeKanji: int = 1 << 3

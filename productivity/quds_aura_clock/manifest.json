@@ -1,0 +1,42 @@
+{
+  "format": "qapp",
+  "id": "quds_aura_clock",
+  "name": "Quds Aura Chronometer",
+  "nameAr": "ساعة قدس المتوهّجة الفاخرة",
+  "version": "1.0.1",
+  "author": "Quds Team",
+  "description": "Luxury 60fps radiant glowing analog & digital chronometer with per-digit Morph/Slide/Flip transitions, comet progress arcs, radar tick afterglow, and 4 neon themes.",
+  "descriptionAr": "ساعة فاخرة متألقة ومتوهّجة بسرعة 60 إطار/ثانية مع حركات انتقالية سلسة بين كل رقم (تشكّل نيون، انزلاق، تقليب)، أقواس مذنّب مضيئة، و4 سمات لونية.",
+  "category": "utilities",
+  "tags": [
+    "ساعة",
+    "متوهجة",
+    "نيون",
+    "chronometer",
+    "clock"
+  ],
+  "accentColor": "#2DD4BF",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "scientific",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "maxRuntime": "<2.0.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "quds:viz@2"
+  ],
+  "optionalCapabilities": [],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "windows",
+    "linux",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto",
+  "iconPath": "assets/icon.png"
+}

@@ -1,0 +1,23 @@
+use dart:typed_data
+
+_expTable: Uint8List = _createExpTable()
+
+_logTable: Uint8List = _createLogTable()
+
+glog(n: int) -> int = (if (n >= 1): _logTable[n] else: throw ArgumentError("glog({n})"))
+
+gexp(n: int) -> int = _expTable[n % 255]
+
+_createExpTable() -> Uint8List:
+  list = Uint8List(256)
+  for i in 0..<8:
+    list[i] = 1 << i
+  for i in 8..<256:
+    list[i] = list[i - 4] ^ list[i - 5] ^ list[i - 6] ^ list[i - 8]
+  return list
+
+_createLogTable() -> Uint8List:
+  list = Uint8List(256)
+  for i in 0..<255:
+    list[_expTable[i]] = i
+  return list

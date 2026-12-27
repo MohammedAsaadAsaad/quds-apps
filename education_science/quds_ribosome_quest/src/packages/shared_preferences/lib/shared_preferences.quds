@@ -1,0 +1,53 @@
+use quds:channels as ch
+
+getInstance() async -> Map:
+  return await ch.invoke("plugins.flutter.io/shared_preferences", "getAll", Map())
+
+setString(key: String, value: String) async -> bool:
+  args = Map()
+  args["key"] = key
+  args["value"] = value
+  res = await ch.invoke("plugins.flutter.io/shared_preferences", "setString", args)
+  return res["ok"] == true
+
+getString(key: String) async -> Object?:
+  args = Map()
+  args["key"] = key
+  res = await ch.invoke("plugins.flutter.io/shared_preferences", "get", args)
+  return res["value"]
+
+setInt(key: String, value: int) async -> bool:
+  args = Map()
+  args["key"] = key
+  args["value"] = value
+  res = await ch.invoke("plugins.flutter.io/shared_preferences", "setInt", args)
+  return res["ok"] == true
+
+getInt(key: String) async -> Object?:
+  args = Map()
+  args["key"] = key
+  res = await ch.invoke("plugins.flutter.io/shared_preferences", "get", args)
+  return res["value"]
+
+setBool(key: String, value: bool) async -> bool:
+  args = Map()
+  args["key"] = key
+  args["value"] = value
+  res = await ch.invoke("plugins.flutter.io/shared_preferences", "setBool", args)
+  return res["ok"] == true
+
+getBool(key: String) async -> Object?:
+  args = Map()
+  args["key"] = key
+  res = await ch.invoke("plugins.flutter.io/shared_preferences", "get", args)
+  return res["value"]
+
+remove(key: String) async -> bool:
+  args = Map()
+  args["key"] = key
+  res = await ch.invoke("plugins.flutter.io/shared_preferences", "remove", args)
+  return res["ok"] == true
+
+clear() async -> bool:
+  res = await ch.invoke("plugins.flutter.io/shared_preferences", "clear", Map())
+  return res["ok"] == true

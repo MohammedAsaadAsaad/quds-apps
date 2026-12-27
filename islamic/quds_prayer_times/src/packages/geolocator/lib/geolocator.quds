@@ -1,0 +1,11 @@
+use quds:channels as ch
+
+checkPermission() async -> Map:
+  return await ch.invoke("flutter.baseflow.com/geolocator", "checkPermission", Map())
+
+isLocationServiceEnabled() async -> bool:
+  res = await ch.invoke("flutter.baseflow.com/geolocator", "isLocationServiceEnabled", Map())
+  return res["available"] == true
+
+getCurrentPosition() async -> Map:
+  return await ch.invoke("flutter.baseflow.com/geolocator", "getCurrentPosition", Map())

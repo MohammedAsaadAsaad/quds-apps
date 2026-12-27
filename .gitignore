@@ -1,0 +1,5 @@
+.DS_Store
+*.tmp
+*.log
+.dart_tool/
+build/

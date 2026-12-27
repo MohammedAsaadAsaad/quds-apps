@@ -1,0 +1,7 @@
+use quds:channels as ch
+
+share(text: String, subject: String = "") async -> Map:
+  args = Map()
+  args["text"] = text
+  args["subject"] = subject
+  return await ch.invoke("dev.fluttercommunity.plus/share", "share", args)

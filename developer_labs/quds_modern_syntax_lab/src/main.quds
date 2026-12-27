@@ -1,0 +1,473 @@
+use quds:ui as ui
+
+ltr(s: String) -> String = "⁦{s}⁩"
+
+bijection HttpStatus(code: int <-> label: String):
+  200 <-> "OK"
+  201 <-> "Created"
+  400 <-> "Bad Request"
+  404 <-> "Not Found"
+  500 <-> "Server Error"
+
+flags Access:
+  read
+  write
+  deploy
+  admin = read | write | deploy
+
+type Env = "dev" | "staging" | "prod"
+
+value class Member:
+  id: int required
+  name: String required
+  role: String = "member"
+  active: bool = true
+
+heroCard(iconName: String, title: String, subtitle: String, c1: String, c2: String, border: String, accent: String, badgeBg: String) -> Map:
+  return ui.box(
+    px: 14,
+    py: 12,
+    radius: 18,
+    gradient: [c1, c2],
+    borderColor: border,
+    borderWidth: 1,
+    child: ui.row([
+      ui.box(
+        width: 40,
+        height: 40,
+        radius: 12,
+        bg: badgeBg,
+        align: "center",
+        child: ui.icon(iconName, size: 22, color: accent)
+      ),
+      ui.expanded(
+        child: ui.column([
+          ui.text(title, size: 14, bold: true, color: accent),
+          ui.sizedBox(height: 2),
+          ui.text(subtitle, size: 12, color: "#475569")
+        ], crossAlign: "start")
+      )
+    ], mainSize: "max", gap: 12)
+  )
+
+segTab(caption: String, active: bool, action: String, payload: Map, accent: String) -> Map:
+  return ui.expanded(
+    child: ui.box(
+      px: 6,
+      py: 9,
+      radius: 11,
+      bg: if active: "#FFFFFF" else: "#00000000",
+      shadowColor: if active: "#1A0F172A" else: null,
+      shadowBlur: 8,
+      align: "center",
+      onTap: action,
+      payload: payload,
+      child: ui.text(caption, size: 12, bold: active, color: if active: accent else: "#64748B")
+    )
+  )
+
+pillOption(caption: String, active: bool, action: String, payload: Map, accent: String, softBg: String) -> Map:
+  return ui.expanded(
+    child: ui.box(
+      px: 6,
+      py: 8,
+      radius: 11,
+      bg: if active: softBg else: "#F8FAFC",
+      borderColor: if active: accent else: "#E2E8F0",
+      borderWidth: if active: 1.5 else: 1.0,
+      align: "center",
+      onTap: action,
+      payload: payload,
+      child: ui.ltr(ui.text(caption, size: 12, bold: active, color: if active: accent else: "#475569"))
+    )
+  )
+
+statTile(caption: String, value: String, bg: String, border: String, accent: String, isLtrValue: bool = true) -> Map:
+  valWidget = if isLtrValue: ui.ltr(ui.text(value, size: 14, bold: true, color: accent, tabular: true)) else: ui.text(value, size: 14, bold: true, color: accent)
+  return ui.expanded(
+    child: ui.box(
+      px: 10,
+      py: 10,
+      radius: 14,
+      bg: bg,
+      borderColor: border,
+      borderWidth: 1,
+      child: ui.column([
+        ui.text(caption, size: 11, color: "#64748B", bold: true),
+        ui.sizedBox(height: 4),
+        valWidget
+      ], crossAlign: "start")
+    )
+  )
+
+codeDemoRow(title: String, codeSnippet: String, outputText: String) -> Map:
+  return ui.box(
+    px: 12,
+    py: 10,
+    radius: 14,
+    bg: "#F8FAFC",
+    borderColor: "#E2E8F0",
+    borderWidth: 1,
+    child: ui.column([
+      ui.text(title, size: 12, bold: true, color: "#334155"),
+      ui.sizedBox(height: 5),
+      ui.box(
+        px: 10,
+        py: 7,
+        radius: 9,
+        bg: "#EFF6FF",
+        borderColor: "#BFDBFE",
+        borderWidth: 1,
+        child: ui.ltr(ui.text(codeSnippet, size: 12, bold: true, color: "#1E40AF"))
+      ),
+      ui.sizedBox(height: 6),
+      ui.text("النتيجة: {outputText}", size: 12, color: "#047857", bold: true)
+    ], crossAlign: "start")
+  )
+
+ensureState(st: Map) -> Map:
+  if st["tab"] == null:
+    st["tab"] = 0
+  if st["hasRead"] == null:
+    st["hasRead"] = true
+  if st["hasWrite"] == null:
+    st["hasWrite"] = true
+  if st["hasDeploy"] == null:
+    st["hasDeploy"] = false
+  if st["httpCode"] == null:
+    st["httpCode"] = 200
+  if st["env"] == null:
+    st["env"] = "prod"
+  if st["rxSample"] == null:
+    st["rxSample"] = "2026-12-09"
+  if st["memberActive"] == null:
+    st["memberActive"] = true
+  return st
+
+onAction(action: String, st: Map, payload: Map) -> Map:
+  ensureState(st)
+  if action == "set_tab":
+    st["tab"] = payload["index"]
+    return st
+  if action == "toggle_read":
+    st["hasRead"] = not st["hasRead"]
+    return st
+  if action == "toggle_write":
+    st["hasWrite"] = not st["hasWrite"]
+    return st
+  if action == "toggle_deploy":
+    st["hasDeploy"] = not st["hasDeploy"]
+    return st
+  if action == "set_code":
+    st["httpCode"] = payload["code"]
+    return st
+  if action == "set_env":
+    st["env"] = payload["env"]
+    return st
+  if action == "set_rx":
+    st["rxSample"] = payload["sample"]
+    return st
+  if action == "toggle_active":
+    st["memberActive"] = not st["memberActive"]
+    return st
+  return st
+
+render(st: Map) -> Map:
+  ensureState(st)
+  tab = st["tab"]
+  var content = []
+  empty = map:
+    "v": 1
+
+  if tab == 0:
+    var perms = Access.none
+    if st["hasRead"]:
+      perms = perms | Access.read
+    if st["hasWrite"]:
+      perms = perms | Access.write
+    if st["hasDeploy"]:
+      perms = perms | Access.deploy
+
+    code = st["httpCode"]
+    lbl = HttpStatus.toLabel(code)
+    backCode = HttpStatus.toCode(lbl)
+    env: Env = st["env"]
+    isAdmin = Access.admin in perms
+
+    c200 = map:
+      "code": 200
+    c201 = map:
+      "code": 201
+    c404 = map:
+      "code": 404
+    c500 = map:
+      "code": 500
+    eDev = map:
+      "env": "dev"
+    eStg = map:
+      "env": "staging"
+    ePrd = map:
+      "env": "prod"
+
+    content = [
+      heroCard(
+        "sparkle",
+        "أقصر 85% من دارت بـ 15 سطراً فقط",
+        "الأعلام {ltr('flags')} · التقابل {ltr('bijection')} · الاتحادات الحرفية",
+        "#F5F3FF",
+        "#EFF6FF",
+        "#DDD6FE",
+        "#6D28D9",
+        "#EDE9FE"
+      ),
+      ui.sizedBox(height: 12),
+      ui.box(
+        px: 14,
+        py: 14,
+        radius: 18,
+        bg: "#FFFFFF",
+        borderColor: "#E2E8F0",
+        borderWidth: 1,
+        shadowColor: "#100F172A",
+        shadowBlur: 10,
+        child: ui.column([
+          ui.text("الأعلام الثنائية ({ltr('flags Access')})", size: 15, bold: true, color: "#0F172A"),
+          ui.sizedBox(height: 9),
+          ui.row([
+            pillOption("read", st["hasRead"], "toggle_read", empty, "#6D28D9", "#EDE9FE"),
+            pillOption("write", st["hasWrite"], "toggle_write", empty, "#6D28D9", "#EDE9FE"),
+            pillOption("deploy", st["hasDeploy"], "toggle_deploy", empty, "#6D28D9", "#EDE9FE")
+          ], mainSize: "max", gap: 8),
+          ui.sizedBox(height: 10),
+          ui.row([
+            statTile("الأعلام النشطة", "{perms.names}", "#F8FAFC", "#E2E8F0", "#0F172A", isLtrValue: true),
+            statTile("صلاحية admin؟", if isAdmin: "نعم (كاملة) ✅" else: "لا (جزئية)", if isAdmin: "#ECFDF5" else: "#FFFBEB", if isAdmin: "#A7F3D0" else: "#FDE68A", if isAdmin: "#047857" else: "#B45309", isLtrValue: false)
+          ], mainSize: "max", gap: 8)
+        ])
+      ),
+      ui.sizedBox(height: 12),
+      ui.box(
+        px: 14,
+        py: 14,
+        radius: 18,
+        bg: "#FFFFFF",
+        borderColor: "#E2E8F0",
+        borderWidth: 1,
+        shadowColor: "#100F172A",
+        shadowBlur: 10,
+        child: ui.column([
+          ui.text("التقابل ثنائي الاتجاه ({ltr('bijection')})", size: 15, bold: true, color: "#0F172A"),
+          ui.sizedBox(height: 9),
+          ui.row([
+            pillOption("200", code == 200, "set_code", c200, "#1D4ED8", "#DBEAFE"),
+            pillOption("201", code == 201, "set_code", c201, "#1D4ED8", "#DBEAFE"),
+            pillOption("404", code == 404, "set_code", c404, "#1D4ED8", "#DBEAFE"),
+            pillOption("500", code == 500, "set_code", c500, "#1D4ED8", "#DBEAFE")
+          ], mainSize: "max", gap: 6),
+          ui.sizedBox(height: 10),
+          ui.row([
+            statTile(ltr("toLabel({code})"), "{lbl}", "#EFF6FF", "#BFDBFE", "#1D4ED8"),
+            statTile(ltr("toCode('{lbl}')"), "{backCode}", "#ECFDF5", "#A7F3D0", "#047857")
+          ], mainSize: "max", gap: 8)
+        ])
+      ),
+      ui.sizedBox(height: 12),
+      ui.box(
+        px: 14,
+        py: 14,
+        radius: 18,
+        bg: "#FFFFFF",
+        borderColor: "#E2E8F0",
+        borderWidth: 1,
+        shadowColor: "#100F172A",
+        shadowBlur: 10,
+        child: ui.column([
+          ui.text("الاتحاد الحرفي ({ltr('type Env')})", size: 15, bold: true, color: "#0F172A"),
+          ui.sizedBox(height: 3),
+          ui.text("القيم المسموحة: {ltr('{Env.values}')}", size: 12, color: "#64748B"),
+          ui.sizedBox(height: 9),
+          ui.row([
+            pillOption("dev", env == "dev", "set_env", eDev, "#0F766E", "#CCFBF1"),
+            pillOption("staging", env == "staging", "set_env", eStg, "#0F766E", "#CCFBF1"),
+            pillOption("prod", env == "prod", "set_env", ePrd, "#0F766E", "#CCFBF1")
+          ], mainSize: "max", gap: 8)
+        ])
+      )
+    ]
+
+  if tab == 1:
+    sample = st["rxSample"]
+    dateRx = regex"^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$"
+    parsed = dateRx.parse(sample)
+    patternText = r'regex"^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$"'
+
+    var statusBanner = ui.box(
+      px: 12,
+      py: 10,
+      radius: 13,
+      bg: "#FEF2F2",
+      borderColor: "#FECACA",
+      borderWidth: 1,
+      child: ui.text("❌ المدخل لا يطابق صيغة التاريخ {ltr('YYYY-MM-DD')}", size: 13, bold: true, color: "#B91C1C")
+    )
+    var fieldsRow = []
+    if parsed != null:
+      statusBanner = ui.box(
+        px: 12,
+        py: 10,
+        radius: 13,
+        bg: "#ECFDF5",
+        borderColor: "#A7F3D0",
+        borderWidth: 1,
+        child: ui.text("✅ تطابق تام — تم استخراج سجل مُنمّط مباشرة!", size: 13, bold: true, color: "#047857")
+      )
+      fieldsRow = [
+        ui.sizedBox(height: 10),
+        ui.row([
+          statTile("السنة (year)", "{parsed.year}", "#EFF6FF", "#BFDBFE", "#1D4ED8"),
+          statTile("الشهر (month)", "{parsed.month}", "#F0FDF4", "#BBF7D0", "#047857"),
+          statTile("اليوم (day)", "{parsed.day}", "#F5F3FF", "#DDD6FE", "#6D28D9")
+        ], mainSize: "max", gap: 8)
+      ]
+
+    s1 = map:
+      "sample": "2026-12-09"
+    s2 = map:
+      "sample": "1999-07-21"
+    s3 = map:
+      "sample": "not-a-date"
+
+    content = [
+      heroCard(
+        "search",
+        "التعبيرات النمطية الموثّقة ({ltr('regex')})",
+        "تُفحص وقت الترجمة وتُعيد سجلاً بحقول مسمّاة بلا تحويل يدوي",
+        "#ECFEFF",
+        "#EFF6FF",
+        "#BAE6FD",
+        "#0369A1",
+        "#E0F2FE"
+      ),
+      ui.sizedBox(height: 12),
+      ui.box(
+        px: 14,
+        py: 14,
+        radius: 18,
+        bg: "#FFFFFF",
+        borderColor: "#E2E8F0",
+        borderWidth: 1,
+        shadowColor: "#100F172A",
+        shadowBlur: 10,
+        child: ui.column([
+          ui.text("النمط المُعرّف", size: 13, bold: true, color: "#475569"),
+          ui.sizedBox(height: 6),
+          ui.box(
+            px: 11,
+            py: 9,
+            radius: 11,
+            bg: "#F8FAFC",
+            borderColor: "#CBD5E1",
+            borderWidth: 1,
+            child: ui.ltr(ui.text(patternText, size: 12, bold: true, color: "#0F172A"))
+          ),
+          ui.sizedBox(height: 12),
+          ui.text("اختر مدخلاً للاختبار (الحالي: {ltr(sample)})", size: 12, color: "#64748B"),
+          ui.sizedBox(height: 8),
+          ui.row([
+            pillOption("2026-12-09", sample == "2026-12-09", "set_rx", s1, "#0369A1", "#E0F2FE"),
+            pillOption("1999-07-21", sample == "1999-07-21", "set_rx", s2, "#0369A1", "#E0F2FE"),
+            pillOption("not-a-date", sample == "not-a-date", "set_rx", s3, "#B91C1C", "#FEE2E2")
+          ], mainSize: "max", gap: 6),
+          ui.sizedBox(height: 12),
+          statusBanner,
+          ...fieldsRow
+        ])
+      )
+    ]
+
+  if tab == 2:
+    id = 42
+    name = "ليلى"
+    role = "مهندسة"
+    active = st["memberActive"]
+
+    m1 = Member(:id, :name, :role)
+    m2 = m1.copyWith(:active)
+    m3 = Member:
+      :id
+      :name
+      role: "قائدة فريق"
+    badge = (:id, :name)
+    mixed = (99, :name, :role)
+
+    content = [
+      heroCard(
+        "code",
+        "اختصار {ltr(':name')} الموحّد (أقصر 65% من دارت)",
+        "لا داعي لتكرار {ltr('id: id, name: name')} في الاستدعاءات أو الكتل أو السجلات",
+        "#ECFDF5",
+        "#F0FDF4",
+        "#A7F3D0",
+        "#047857",
+        "#D1FAE5"
+      ),
+      ui.sizedBox(height: 12),
+      ui.box(
+        px: 14,
+        py: 14,
+        radius: 18,
+        bg: "#FFFFFF",
+        borderColor: "#E2E8F0",
+        borderWidth: 1,
+        shadowColor: "#100F172A",
+        shadowBlur: 10,
+        child: ui.column([
+          ui.button(
+            if active: "إيقاف الحالة عبر {ltr('copyWith(:active)')}" else: "تفعيل الحالة عبر {ltr('copyWith(:active)')}",
+            onTap: "toggle_active",
+            primary: true,
+            fullWidth: true
+          ),
+          ui.sizedBox(height: 12),
+          codeDemoRow("1) البناء المختصر", "Member(:id, :name, :role)", "{ltr('#{m1.id}')} · {m1.name} · {m1.role}"),
+          ui.sizedBox(height: 8),
+          codeDemoRow("2) النسخ المختصر", "m1.copyWith(:active)", if m2.active: "{ltr('active = true')} ✅" else: "{ltr('active = false')} ⏸"),
+          ui.sizedBox(height: 8),
+          codeDemoRow("3) الكتلة المُزاحة", "Member:  :id  /  :name  /  role: \"قائدة فريق\"", "{ltr('#{m3.id}')} · {m3.name} · {m3.role}"),
+          ui.sizedBox(height: 8),
+          codeDemoRow("4) السجل المُسمّى", "badge = (:id, :name)", "{ltr('id={badge.id}')} · {badge.name}"),
+          ui.sizedBox(height: 8),
+          codeDemoRow("5) السجل المختلط", "mixed = (99, :name, :role)", "{ltr('#{mixed.$1}')} · {mixed.name} · {mixed.role}")
+        ])
+      )
+    ]
+
+  t0 = map:
+    "index": 0
+  t1 = map:
+    "index": 1
+  t2 = map:
+    "index": 2
+
+  return ui.page(
+    title: "قواعد قدس",
+    subtitle: "الأعلام والتقابل والاختصار",
+    theme: "light",
+    bg: "#F8FAFC",
+    rtl: true,
+    scroll: true,
+    body: ui.column([
+      ui.box(
+        padding: 4,
+        radius: 14,
+        bg: "#E2E8F0",
+        child: ui.row([
+          segTab("الأعلام والتقابل", tab == 0, "set_tab", t0, "#6D28D9"),
+          segTab(ltr("regex"), tab == 1, "set_tab", t1, "#0369A1"),
+          segTab("اختصار {ltr(':name')}", tab == 2, "set_tab", t2, "#047857")
+        ], mainSize: "max", gap: 4)
+      ),
+      ui.sizedBox(height: 12),
+      ...content
+    ])
+  )

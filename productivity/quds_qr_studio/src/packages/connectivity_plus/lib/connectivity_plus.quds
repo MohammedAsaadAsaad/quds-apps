@@ -1,0 +1,4 @@
+use quds:channels as ch
+
+checkConnectivity() async -> Map:
+  return await ch.invoke("dev.fluttercommunity.plus/connectivity", "check", Map())

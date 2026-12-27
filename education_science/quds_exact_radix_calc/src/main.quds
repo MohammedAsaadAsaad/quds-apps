@@ -1,0 +1,449 @@
+use quds:ui as ui
+use quds:math::exact::decimal
+
+ltr(s: String) -> String = "⁦{s}⁩"
+
+heroCard(iconName: String, title: String, subtitle: String, c1: String, c2: String, border: String, accent: String, badgeBg: String) -> Map:
+  return ui.box(
+    px: 14,
+    py: 12,
+    radius: 18,
+    gradient: [c1, c2],
+    borderColor: border,
+    borderWidth: 1,
+    child: ui.row([
+      ui.box(
+        width: 40,
+        height: 40,
+        radius: 12,
+        bg: badgeBg,
+        align: "center",
+        child: ui.icon(iconName, size: 22, color: accent)
+      ),
+      ui.expanded(
+        child: ui.column([
+          ui.text(title, size: 14, bold: true, color: accent),
+          ui.sizedBox(height: 2),
+          ui.text(subtitle, size: 12, color: "#475569")
+        ], crossAlign: "start")
+      )
+    ], mainSize: "max", gap: 12)
+  )
+
+segTab(caption: String, iconName: String, active: bool, action: String, payload: Map, accent: String) -> Map:
+  return ui.expanded(
+    child: ui.box(
+      px: 8,
+      py: 9,
+      radius: 11,
+      bg: if active: "#FFFFFF" else: "#00000000",
+      shadowColor: if active: "#1A0F172A" else: null,
+      shadowBlur: 8,
+      align: "center",
+      onTap: action,
+      payload: payload,
+      child: ui.row([
+        ui.icon(iconName, size: 16, color: if active: accent else: "#64748B"),
+        ui.text(caption, size: 12, bold: active, color: if active: accent else: "#64748B")
+      ], align: "center", gap: 6)
+    )
+  )
+
+pillOption(caption: String, active: bool, action: String, payload: Map, accent: String, softBg: String, softBorder: String) -> Map:
+  return ui.expanded(
+    child: ui.box(
+      px: 6,
+      py: 8,
+      radius: 11,
+      bg: if active: softBg else: "#F8FAFC",
+      borderColor: if active: accent else: "#E2E8F0",
+      borderWidth: if active: 1.5 else: 1.0,
+      align: "center",
+      onTap: action,
+      payload: payload,
+      child: ui.text(caption, size: 12, bold: active, color: if active: accent else: "#475569")
+    )
+  )
+
+kvRow(caption: String, value: String, accent: String = "#0F172A") -> Map:
+  return ui.box(
+    px: 12,
+    py: 10,
+    radius: 13,
+    bg: "#F8FAFC",
+    borderColor: "#E2E8F0",
+    borderWidth: 1,
+    child: ui.row([
+      ui.flexible(child: ui.text(caption, size: 13, color: "#475569", bold: true)),
+      ui.spacer(),
+      ui.ltr(ui.text(value, size: 14, bold: true, color: accent, tabular: true))
+    ], mainSize: "max", gap: 8)
+  )
+
+kvWide(caption: String, value: String, accent: String = "#0F172A") -> Map:
+  return ui.box(
+    px: 12,
+    py: 10,
+    radius: 13,
+    bg: "#F8FAFC",
+    borderColor: "#E2E8F0",
+    borderWidth: 1,
+    child: ui.column([
+      ui.text(caption, size: 12, color: "#64748B", bold: true),
+      ui.sizedBox(height: 4),
+      ui.ltr(ui.text(value, size: 15, bold: true, color: accent, tabular: true))
+    ], crossAlign: "start")
+  )
+
+statTile(caption: String, value: String, bg: String, border: String, accent: String) -> Map:
+  return ui.expanded(
+    child: ui.box(
+      px: 12,
+      py: 10,
+      radius: 14,
+      bg: bg,
+      borderColor: border,
+      borderWidth: 1,
+      child: ui.column([
+        ui.text(caption, size: 11, color: "#64748B", bold: true),
+        ui.sizedBox(height: 4),
+        ui.ltr(ui.text(value, size: 14, bold: true, color: accent, tabular: true))
+      ], crossAlign: "start")
+    )
+  )
+
+ensureState(st: Map) -> Map:
+  if st["tab"] == null:
+    st["tab"] = 0
+  if st["preset"] == null:
+    st["preset"] = "base5"
+  if st["targetBase"] == null:
+    st["targetBase"] = 10
+  if st["qty"] == null:
+    st["qty"] = 3
+  if st["rounding"] == null:
+    st["rounding"] = "halfEven"
+  return st
+
+onAction(action: String, st: Map, payload: Map) -> Map:
+  ensureState(st)
+  if action == "set_tab":
+    st["tab"] = payload["index"]
+    return st
+  if action == "set_preset":
+    st["preset"] = payload["id"]
+    return st
+  if action == "set_base":
+    st["targetBase"] = payload["base"]
+    return st
+  if action == "inc_qty":
+    st["qty"] = st["qty"] + 1
+    return st
+  if action == "dec_qty":
+    if st["qty"] > 1:
+      st["qty"] = st["qty"] - 1
+    return st
+  if action == "set_rounding":
+    st["rounding"] = payload["mode"]
+    return st
+  return st
+
+render(st: Map) -> Map:
+  ensureState(st)
+  tab = st["tab"]
+  var content = []
+
+  if tab == 0:
+    preset = st["preset"]
+    targetBase = st["targetBase"]
+    var a = 5r12.34
+    var b = 5r3.21
+    var presetTitle = "النظام الخماسي (الأساس 5)"
+    var literalHint = "5r12.34   ·   5r3.21"
+    var wideMode = false
+    if preset == "base2":
+      a = 2r1010_0101.11
+      b = 2r0011_0010.01
+      presetTitle = "النظام الثنائي (الأساس 2 بفواصل _)"
+      literalHint = "2r1010_0101.11   ·   2r0011_0010.01"
+      wideMode = true
+    if preset == "base3":
+      a = 3r0.1
+      b = 3r0.2
+      presetTitle = "النظام الثلاثي (ثلث دقيق 100%)"
+      literalHint = "3r0.1   ·   3r0.2"
+    if preset == "base16":
+      a = 16rA.8
+      b = 16r5.8
+      presetTitle = "النظام الست عشري (الأساس 16)"
+      literalHint = "16rA.8   ·   16r5.8"
+
+    sumR = a + b
+    diffR = a - b
+    prodR = a * b
+    converted = sumR.toBase(targetBase, places: 4)
+    decSum = sumR.toDecimal(places: 4)
+    fracSum = sumR.toFraction()
+    crossExact = 5r12.34.toFraction() + 2r10.1.toFraction()
+
+    p5 = map:
+      "id": "base5"
+    p2 = map:
+      "id": "base2"
+    p3 = map:
+      "id": "base3"
+    p16 = map:
+      "id": "base16"
+
+    b2 = map:
+      "base": 2
+    b5 = map:
+      "base": 5
+    b10 = map:
+      "base": 10
+    b16 = map:
+      "base": 16
+
+    sumRow = if wideMode: kvWide("الجمع  {ltr('A + B')}", sumR.toNotation(), accent: "#0F766E") else: kvRow("الجمع  {ltr('A + B')}", sumR.toNotation(), accent: "#0F766E")
+    diffRow = if wideMode: kvWide("الطرح  {ltr('A - B')}", diffR.toNotation(), accent: "#0369A1") else: kvRow("الطرح  {ltr('A - B')}", diffR.toNotation(), accent: "#0369A1")
+    prodRow = if wideMode: kvWide("الضرب  {ltr('A * B')}", prodR.toNotation(), accent: "#7C3AED") else: kvRow("الضرب  {ltr('A * B')}", prodR.toNotation(), accent: "#7C3AED")
+
+    content = [
+      heroCard(
+        "calculate",
+        "كسور دقيقة بأي أساس من 2 إلى 36",
+        "صيغة {ltr('<base>r<digits>')} مفحوصة وقت الترجمة دون أخطاء {ltr('double')}",
+        "#ECFEFF",
+        "#F0FDF4",
+        "#A5F3FC",
+        "#0F766E",
+        "#CCFBF1"
+      ),
+      ui.sizedBox(height: 12),
+      ui.box(
+        px: 14,
+        py: 14,
+        radius: 18,
+        bg: "#FFFFFF",
+        borderColor: "#E2E8F0",
+        borderWidth: 1,
+        shadowColor: "#100F172A",
+        shadowBlur: 10,
+        child: ui.column([
+          ui.text(presetTitle, size: 15, bold: true, color: "#0F172A"),
+          ui.sizedBox(height: 4),
+          ui.box(
+            px: 10,
+            py: 5,
+            radius: 8,
+            bg: "#F1F5F9",
+            child: ui.ltr(ui.text(literalHint, size: 12, bold: true, color: "#334155", tabular: true))
+          ),
+          ui.sizedBox(height: 10),
+          ui.row([
+            pillOption("أساس 5", preset == "base5", "set_preset", p5, "#0F766E", "#CCFBF1", "#5EEAD4"),
+            pillOption("أساس 2", preset == "base2", "set_preset", p2, "#0F766E", "#CCFBF1", "#5EEAD4"),
+            pillOption("أساس 3", preset == "base3", "set_preset", p3, "#0F766E", "#CCFBF1", "#5EEAD4"),
+            pillOption("أساس 16", preset == "base16", "set_preset", p16, "#0F766E", "#CCFBF1", "#5EEAD4")
+          ], mainSize: "max", gap: 6),
+          ui.sizedBox(height: 12),
+          ui.row([
+            statTile("العدد الأول (A)", a.toNotation(), "#F0FDF4", "#BBF7D0", "#047857"),
+            statTile("العدد الثاني (B)", b.toNotation(), "#EFF6FF", "#BFDBFE", "#1D4ED8")
+          ], mainSize: "max", gap: 8),
+          ui.sizedBox(height: 10),
+          sumRow,
+          ui.sizedBox(height: 6),
+          diffRow,
+          ui.sizedBox(height: 6),
+          prodRow,
+          ui.sizedBox(height: 10),
+          ui.divider(),
+          ui.sizedBox(height: 8),
+          kvRow("المكافئ العشري ({ltr('Decimal')})", "{decSum}", accent: "#0F172A"),
+          ui.sizedBox(height: 6),
+          kvRow("الكسر الدقيق ({ltr('BigFraction')})", "{fracSum}", accent: "#334155"),
+          ui.sizedBox(height: 6),
+          kvWide("جمع أساسين مختلفين ({ltr('5r12.34 + 2r10.1')})", "{crossExact}  (= 10.26)", accent: "#047857")
+        ])
+      ),
+      ui.sizedBox(height: 12),
+      ui.box(
+        px: 14,
+        py: 14,
+        radius: 18,
+        bg: "#FFFFFF",
+        borderColor: "#E2E8F0",
+        borderWidth: 1,
+        shadowColor: "#100F172A",
+        shadowBlur: 10,
+        child: ui.column([
+          ui.row([
+            ui.icon("swap", size: 18, color: "#0F766E"),
+            ui.text("التحويل المباشر للأساس ({ltr('toBase')})", size: 15, bold: true, color: "#0F172A")
+          ], gap: 6),
+          ui.sizedBox(height: 3),
+          ui.text("تحويل {ltr(sumR.toNotation())} مباشرة إلى الأساس {targetBase}", size: 12, color: "#64748B"),
+          ui.sizedBox(height: 10),
+          ui.row([
+            pillOption("أساس 2", targetBase == 2, "set_base", b2, "#0369A1", "#E0F2FE", "#7DD3FC"),
+            pillOption("أساس 5", targetBase == 5, "set_base", b5, "#0369A1", "#E0F2FE", "#7DD3FC"),
+            pillOption("أساس 10", targetBase == 10, "set_base", b10, "#0369A1", "#E0F2FE", "#7DD3FC"),
+            pillOption("أساس 16", targetBase == 16, "set_base", b16, "#0369A1", "#E0F2FE", "#7DD3FC")
+          ], mainSize: "max", gap: 6),
+          ui.sizedBox(height: 12),
+          ui.box(
+            px: 14,
+            py: 12,
+            radius: 14,
+            bg: "#ECFDF5",
+            borderColor: "#6EE7B7",
+            borderWidth: 1,
+            child: ui.column([
+              ui.text("النتيجة المحوّلة", size: 12, bold: true, color: "#065F46"),
+              ui.sizedBox(height: 4),
+              ui.ltr(ui.text(converted.toNotation(), size: 17, bold: true, color: "#047857", tabular: true))
+            ], crossAlign: "start")
+          )
+        ])
+      )
+    ]
+
+  if tab == 1:
+    qty = st["qty"]
+    rounding = st["rounding"]
+    unitPrice = dec"19.99"
+    qtyDec = Decimal.fromInt(qty)
+    subtotal = unitPrice * qtyDec
+    vat = (subtotal * dec"0.15").round(places: 2, rounding: rounding)
+    grandTotal = subtotal + vat
+    drift = 0.1 + 0.2
+    exact03 = dec"0.1" + dec"0.2"
+    inBase5 = grandTotal.toRadix(5, places: 2)
+
+    mEven = map:
+      "mode": "halfEven"
+    mAway = map:
+      "mode": "halfAway"
+    mFloor = map:
+      "mode": "floor"
+    mCeil = map:
+      "mode": "ceiling"
+
+    content = [
+      heroCard(
+        "verified",
+        "الحساب العشري المالي الدقيق",
+        "قيم {ltr('dec\"...\"')} تحفظ الخانات بدقة تامة وتمنع انحراف الفاصلة العائمة",
+        "#ECFDF5",
+        "#EFF6FF",
+        "#A7F3D0",
+        "#047857",
+        "#D1FAE5"
+      ),
+      ui.sizedBox(height: 12),
+      ui.box(
+        px: 14,
+        py: 14,
+        radius: 18,
+        bg: "#FFFFFF",
+        borderColor: "#E2E8F0",
+        borderWidth: 1,
+        shadowColor: "#100F172A",
+        shadowBlur: 10,
+        child: ui.column([
+          ui.text("اختبار الدقة: {ltr('0.1 + 0.2')}", size: 15, bold: true, color: "#0F172A"),
+          ui.sizedBox(height: 10),
+          ui.row([
+            statTile("الثنائي double", "{drift}", "#FEF2F2", "#FECACA", "#B91C1C"),
+            statTile("العشري dec ✅", "{exact03}", "#ECFDF5", "#A7F3D0", "#047857")
+          ], mainSize: "max", gap: 8)
+        ])
+      ),
+      ui.sizedBox(height: 12),
+      ui.box(
+        px: 14,
+        py: 14,
+        radius: 18,
+        bg: "#FFFFFF",
+        borderColor: "#E2E8F0",
+        borderWidth: 1,
+        shadowColor: "#100F172A",
+        shadowBlur: 10,
+        child: ui.column([
+          ui.text("فاتورة دقيقة (سعر الوحدة {ltr('19.99')})", size: 15, bold: true, color: "#0F172A"),
+          ui.sizedBox(height: 2),
+          ui.text("وضع التقريب المختار: {ltr(rounding)}", size: 12, color: "#64748B"),
+          ui.sizedBox(height: 10),
+          ui.row([
+            ui.button("− تقليل", onTap: "dec_qty"),
+            ui.expanded(
+              child: ui.box(
+                py: 10,
+                radius: 12,
+                bg: "#F1F5F9",
+                borderColor: "#E2E8F0",
+                borderWidth: 1,
+                align: "center",
+                child: ui.text("الكمية: {qty}", size: 14, bold: true, color: "#0F172A")
+              )
+            ),
+            ui.button("+ زيادة", onTap: "inc_qty", primary: true)
+          ], mainSize: "max", gap: 8),
+          ui.sizedBox(height: 10),
+          ui.row([
+            pillOption("halfEven", rounding == "halfEven", "set_rounding", mEven, "#047857", "#D1FAE5", "#6EE7B7"),
+            pillOption("halfAway", rounding == "halfAway", "set_rounding", mAway, "#047857", "#D1FAE5", "#6EE7B7"),
+            pillOption("floor", rounding == "floor", "set_rounding", mFloor, "#047857", "#D1FAE5", "#6EE7B7"),
+            pillOption("ceiling", rounding == "ceiling", "set_rounding", mCeil, "#047857", "#D1FAE5", "#6EE7B7")
+          ], mainSize: "max", gap: 5),
+          ui.sizedBox(height: 12),
+          kvRow("المجموع الفرعي", "{subtotal}", accent: "#0F172A"),
+          ui.sizedBox(height: 6),
+          kvRow("ضريبة القيمة المضافة (15%)", "{vat}", accent: "#0369A1"),
+          ui.sizedBox(height: 8),
+          ui.box(
+            px: 14,
+            py: 12,
+            radius: 14,
+            bg: "#ECFDF5",
+            borderColor: "#6EE7B7",
+            borderWidth: 1,
+            child: ui.row([
+              ui.text("الإجمالي النهائي", size: 14, bold: true, color: "#065F46"),
+              ui.spacer(),
+              ui.ltr(ui.text("{grandTotal}", size: 18, bold: true, color: "#047857", tabular: true))
+            ], mainSize: "max")
+          ),
+          ui.sizedBox(height: 8),
+          kvRow("الإجمالي بالأساس 5 ({ltr('toRadix')})", inBase5.toNotation(), accent: "#7C3AED")
+        ])
+      )
+    ]
+
+  t0 = map:
+    "index": 0
+  t1 = map:
+    "index": 1
+
+  return ui.page(
+    title: "حاسبة الأساسات",
+    subtitle: "الأنظمة العددية والدقة",
+    theme: "light",
+    bg: "#F8FAFC",
+    rtl: true,
+    scroll: true,
+    body: ui.column([
+      ui.box(
+        padding: 4,
+        radius: 14,
+        bg: "#E2E8F0",
+        child: ui.row([
+          segTab("الأساسات (2..36)", "calculate", tab == 0, "set_tab", t0, "#0F766E"),
+          segTab("العشري الدقيق", "verified", tab == 1, "set_tab", t1, "#047857")
+        ], mainSize: "max", gap: 4)
+      ),
+      ui.sizedBox(height: 12),
+      ...content
+    ])
+  )

@@ -1,0 +1,35 @@
+use dart:collection
+
+class QrBitBuffer extends Object with ListMixin<bool>:
+  _buffer: List<int>
+
+  var _length: int = 0
+
+  init():
+    _buffer = List<int>.empty(growable: true)
+
+  operator []=(index: int, value: bool) -> void = throw UnsupportedError("cannot change")
+
+  operator [](index: int) -> bool:
+    bufIndex = index ~/ 8
+    return ((_buffer[bufIndex] >> (7 - index % 8)) & 1) == 1
+
+  property length: int:
+    get = _length
+    set(value):
+      throw UnsupportedError("Cannot change")
+
+  getByte(index: int) -> int = _buffer[index]
+
+  put(number: int, length: int) -> void:
+    for i in 0..<length:
+      bit = ((number >> (length - i - 1)) & 1) == 1
+      putBit(bit)
+
+  putBit(bit: bool) -> void:
+    bufIndex = _length ~/ 8
+    if _buffer.length <= bufIndex:
+      _buffer.add(0)
+    if bit:
+      _buffer[bufIndex] = _buffer[bufIndex] | (0x80 >> (_length % 8))
+    _length += 1

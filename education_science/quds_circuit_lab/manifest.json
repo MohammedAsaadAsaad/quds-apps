@@ -1,0 +1,38 @@
+{
+  "format": "qapp",
+  "id": "org.quds.circuit_lab",
+  "name": "مختبر الدارات الحيّ",
+  "version": "1.0.0",
+  "author": "",
+  "description": "محاكي دارات كهربائية تفاعلي 100% بلغة قدس (بدون أي تخصيص للغة أو الـ SDK): محرّك تحليل عقدي عام (MNA)، حركة شحنات 60 FPS، وخطوات حسابية بكسور رياضية حقيقية.",
+  "category": "app",
+  "tags": [
+    "circuits",
+    "physics",
+    "education",
+    "math",
+    "animation"
+  ],
+  "accentColor": "#38BDF8",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "ui",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "quds:ui@1"
+  ],
+  "optionalCapabilities": [],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "windows",
+    "linux",
+    "macos"
+  ],
+  "compactControls": false,
+  "preferredOrientation": "auto"
+}

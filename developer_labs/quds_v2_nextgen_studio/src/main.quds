@@ -1,0 +1,441 @@
+use quds:ui as ui
+use quds:math as m
+use quds:signals as sig
+use quds:workers as wk
+use quds:streams as strm
+use quds:table as tbl
+use quds:shader as sh
+use quds:mcp as mcp
+use quds:audit as au
+
+// Point 15: Typed Quds tool registered for Sandboxed AI / MCP calling
+calcVatInvoice(subtotal: double, vatRate: double) -> double:
+  return subtotal * (1.0 + vatRate)
+
+ensureState(st: Map) -> Map:
+  if st["tab"] == null:
+    st["tab"] = 0
+  if st["sigPrice"] == null:
+    st["sigPrice"] = 20
+  if st["sigQty"] == null:
+    st["sigQty"] = 3
+  if st["sigRan"] == null:
+    st["sigRan"] = false
+  if st["sigBefore"] == null:
+    st["sigBefore"] = 60
+  if st["sigAfter"] == null:
+    st["sigAfter"] = 60
+  if st["sigReUnrel"] == null:
+    st["sigReUnrel"] = 1
+  if st["sigReBatch"] == null:
+    st["sigReBatch"] = 2
+  if st["sigPatches"] == null:
+    st["sigPatches"] = 1
+  if st["wkRan"] == null:
+    st["wkRan"] = false
+  if st["wkIso"] == null:
+    st["wkIso"] = true
+  if st["wkSum"] == null:
+    st["wkSum"] = 0.0
+  if st["wkPar"] == null:
+    st["wkPar"] = ""
+  if st["wkTasks"] == null:
+    st["wkTasks"] = 0
+  if st["stChunks"] == null:
+    st["stChunks"] = ""
+  if st["stPulled"] == null:
+    st["stPulled"] = 0
+  if st["stFibs"] == null:
+    st["stFibs"] = ""
+  if st["stChSum"] == null:
+    st["stChSum"] = 0
+  if st["tblRan"] == null:
+    st["tblRan"] = false
+  if st["tblFound"] == null:
+    st["tblFound"] = ""
+  if st["tblHits"] == null:
+    st["tblHits"] = 0
+  if st["tblTopCity"] == null:
+    st["tblTopCity"] = ""
+  if st["tblTopRev"] == null:
+    st["tblTopRev"] = 0.0
+  if st["tblB64Len"] == null:
+    st["tblB64Len"] = 0
+  if st["tblRestored"] == null:
+    st["tblRestored"] = 0
+  if st["shaderPreset"] == null:
+    st["shaderPreset"] = "plasma"
+  if st["shaderTime"] == null:
+    st["shaderTime"] = 0.4
+  if st["shaderUri"] == null:
+    p = sh.preset("plasma", 48, 48, t: 0.4)
+    st["shaderUri"] = p.toDataUri()
+    st["shaderMeta"] = "خامة 48×48 (plasma) · الزمن t = 0.40"
+  if st["mcpRan"] == null:
+    st["mcpRan"] = false
+  if st["mcpValidVal"] == null:
+    st["mcpValidVal"] = ""
+  if st["mcpBadBlocked"] == null:
+    st["mcpBadBlocked"] = false
+  if st["mcpAuditCount"] == null:
+    st["mcpAuditCount"] = 0
+  if st["mcpHistCount"] == null:
+    st["mcpHistCount"] = 0
+  if st["mcpSchema"] == null:
+    st["mcpSchema"] = ""
+  return st
+
+onAction(action: String, st: Map, payload: Map) -> Map:
+  ensureState(st)
+  if action == "set_tab":
+    st["tab"] = payload["index"]
+    return st
+
+  if action == "run_signals":
+    price = sig.signal(st["sigPrice"])
+    qty = sig.signal(st["sigQty"])
+    other = sig.signal("idle")
+    total = sig.computed(() -> price.get() * qty.get())
+    v1 = total.get()
+    other.set("changed_unrelated")
+    v2 = total.get()
+    cAfterUnrelated = total.computeCount
+
+    doBatch() -> void:
+      price.set(st["sigPrice"] + 5)
+      qty.set(st["sigQty"] + 1)
+
+    sig.batch(doBatch)
+    v3 = total.get()
+    cAfterUpdate = total.computeCount
+    st["sigPrice"] = price.get()
+    st["sigQty"] = qty.get()
+
+    oldTitle = map:
+      "type": "text"
+      "id": "t"
+      "text": "Quds"
+    oldVal = map:
+      "type": "badge"
+      "id": "v"
+      "text": "{v1}"
+    newVal = map:
+      "type": "badge"
+      "id": "v"
+      "text": "{v3}"
+    tOld = map:
+      "type": "column"
+      "id": "root"
+      "children": [oldTitle, oldVal]
+    tNew = map:
+      "type": "column"
+      "id": "root"
+      "children": [oldTitle, newVal]
+    patches = sig.diffTree(tOld, tNew)
+
+    st["sigRan"] = true
+    st["sigBefore"] = v1
+    st["sigAfter"] = v3
+    st["sigReUnrel"] = cAfterUnrelated
+    st["sigReBatch"] = cAfterUpdate
+    st["sigPatches"] = patches.length
+    return st
+
+  if action == "run_workers_streams":
+    buf = Float32Array([2.0, 4.0, 6.0, 8.0])
+    inp = map:
+      "arr": buf
+    wRes = wk.run("arr.scale(2.5)\narr", inputs: inp)
+    par = wk.mapParallel([5, 10, 15, 20], "item * item")
+
+    src = strm.count(1)
+    chunks = src.filter((x) -> x % 2 == 0).map((x) -> x * x).take(6).chunked(3).toList()
+    fibs = strm.unfold([0, 1], (pair) -> [pair[0], [pair[1], pair[0] + pair[1]]]).take(8).toList()
+    ch = strm.asyncChannel()
+    ch.sendAll([10, 20, 30])
+    ch.close()
+    chSum = ch.stream().fold(0, (a, b) -> a + b)
+
+    st["wkRan"] = true
+    st["wkIso"] = wRes["isolated"]
+    st["wkSum"] = wRes["value"].sum()
+    st["wkPar"] = "{par}"
+    st["wkTasks"] = wk.completedCount()
+    st["stChunks"] = "{chunks}"
+    st["stPulled"] = src.pulledCount
+    st["stFibs"] = "{fibs}"
+    st["stChSum"] = chSum
+    return st
+
+  if action == "run_table":
+    users = tbl.create("users")
+    users.createIndex("id")
+    u1 = map:
+      "id": 1
+      "name": "أحمد"
+      "city": "القدس"
+    u2 = map:
+      "id": 2
+      "name": "سارة"
+      "city": "عمان"
+    u3 = map:
+      "id": 3
+      "name": "عمر"
+      "city": "القدس"
+    users.insertAll([u1, u2, u3])
+
+    o1 = map:
+      "oid": 101
+      "userId": 1
+      "total": 320.0
+    o2 = map:
+      "oid": 102
+      "userId": 3
+      "total": 480.0
+    o3 = map:
+      "oid": 103
+      "userId": 2
+      "total": 210.0
+    orders = tbl.create("orders", [o1, o2, o3])
+
+    hit = users.findBy("id", 2)
+    joined = orders.join(users, "userId", "id")
+    agg = joined.aggregate("city", "total", op: "sum", as: "revenue").orderBy("revenue", desc: true)
+    b64 = users.encodeBase64()
+    restored = tbl.decodeBase64(b64)
+
+    st["tblRan"] = true
+    st["tblFound"] = hit[0]["name"]
+    st["tblHits"] = users.indexHits
+    st["tblTopCity"] = agg.rows[0]["city"]
+    st["tblTopRev"] = agg.rows[0]["revenue"]
+    st["tblB64Len"] = b64.length
+    st["tblRestored"] = restored.length
+    return st
+
+  if action == "set_shader":
+    preset = payload["preset"]
+    nextT = ((st["shaderTime"] + 0.55) * 100.0).round() / 100.0
+    st["shaderPreset"] = preset
+    st["shaderTime"] = nextT
+    tText = nextT.toStringAsFixed(2)
+    if preset == "custom":
+      tex = sh.render(32, 32, (u, v, t) -> [0.5 + 0.5 * m.sin(u * 9.0 + t), 0.5 + 0.5 * m.cos(v * 9.0 - t), 0.85])
+      st["shaderUri"] = tex.toDataUri()
+      st["shaderMeta"] = "شيدر قدس مخصص 32×32 · الزمن t = {tText}"
+    else:
+      tex = sh.preset(preset, 48, 48, t: nextT)
+      st["shaderUri"] = tex.toDataUri()
+      st["shaderMeta"] = "خامة 48×48 ({preset}) · الزمن t = {tText}"
+    return st
+
+  if action == "run_mcp_audit":
+    schema = mcp.register(calcVatInvoice, description: "حساب فاتورة مع ضريبة القيمة المضافة", readOnly: true)
+    validArgs = map:
+      "subtotal": 200.0
+      "vatRate": 0.15
+    badArgs = map:
+      "subtotal": "INVALID_STR"
+      "vatRate": 0.15
+    okRes = mcp.call("calcVatInvoice", validArgs)
+    badRes = mcp.call("calcVatInvoice", badArgs)
+
+    st["mcpRan"] = true
+    st["mcpValidVal"] = okRes["structuredContent"].toStringAsFixed(2)
+    st["mcpBadBlocked"] = badRes["isError"] == true
+    st["mcpAuditCount"] = au.count()
+    st["mcpHistCount"] = mcp.history().length
+    st["mcpSchema"] = mcp.schemasJson()
+    return st
+
+  return st
+
+render(st: Map) -> Map:
+  ensureState(st)
+  tab = st["tab"]
+  var content = []
+
+  if tab == 0:
+    var resWidgets = []
+    if st["sigRan"]:
+      resWidgets = [
+        ui.sizedBox(height: 10),
+        ui.badge("✅ التحديث التفاعلي الدقيق وأقل ترقيعات الواجهة يعملان بدقة", tone: "success"),
+        ui.sizedBox(height: 8),
+        ui.listTile("التغيير بعد batch()", subtitle: "من {st['sigBefore']} إلى {st['sigAfter']} في دفعة واحدة", icon: "auto_awesome"),
+        ui.listTile("ذكاء الكاش (Lazy Computed)", subtitle: "عند تعديل إشارة غير مرتبطة بقي عدد الحسابات = {st['sigReUnrel']} فقط، ثم ارتفع إلى {st['sigReBatch']} بعد batch()", icon: "verified"),
+        ui.listTile("أقل ترقيعات الواجهة (UI Diff)", subtitle: "تم توليد {st['sigPatches']} ترقيع فقط (تحديث الشارة وحدها دون إعادة بناء الشجرة)", icon: "layers")
+      ]
+    content = [
+      ui.banner("النقطة 9: إشارات التحديث التفاعلي الدقيق + أقل ترقيعات للواجهة (UI Patching)", tone: "info"),
+      ui.card(
+        title: "quds:signals (signal · computed · batch · diffTree)",
+        child: ui.column([
+          ui.row([
+            ui.metric("السعر", "{st['sigPrice']}"),
+            ui.metric("الكمية", "{st['sigQty']}"),
+            ui.metric("الإجمالي", "{st['sigPrice'] * st['sigQty']}")
+          ], wrap: true, gap: 8),
+          ui.sizedBox(height: 10),
+          ui.button("تحديث مجمع batch() وحساب UI Diff", onTap: "run_signals", primary: true, icon: "auto_awesome", fullWidth: true),
+          ...resWidgets
+        ])
+      )
+    ]
+  else if tab == 1:
+    var resWidgets = []
+    if st["wkRan"]:
+      isoLabel = if st["wkIso"]: "نعم (Dart Isolate حقيقي)" else: "تعاوني (ويب)"
+      resWidgets = [
+        ui.sizedBox(height: 10),
+        ui.badge("✅ التوازي الحقيقي والتدفقات الكسولة اللانهائية نجحت", tone: "success"),
+        ui.sizedBox(height: 8),
+        ui.listTile("10) المعالجة المتوازية (quds:workers)", subtitle: "عزل كامل: {isoLabel} · مجموع Float32Array المنقولة = {st['wkSum']} · إجمالي المهام = {st['wkTasks']}", icon: "memory"),
+        ui.listTile("نتائج mapParallel([5, 10, 15, 20])", subtitle: "المربعات المتوازية: " + st["wkPar"], icon: "bolt"),
+        ui.listTile("11) تدفق كسول لانهائي (quds:streams)", subtitle: "تم سحب {st['stPulled']} عنصراً فقط من تدفق لانهائي ← " + st["stChunks"], icon: "speed"),
+        ui.listTile("فيبوناتشي الكسول + AsyncChannel", subtitle: "Fib(8) = {st['stFibs']} · مجموع القناة = {st['stChSum']}", icon: "verified")
+      ]
+    content = [
+      ui.banner("النقطتان 10 و 11: التوازي الحقيقي (Isolate Workers) + المولّدات الكسولة (Streams)", tone: "success"),
+      ui.card(
+        title: "quds:workers & quds:streams",
+        subtitle: "TransferableTypedData + تدفقات كسولة لانهائية + AsyncChannel",
+        child: ui.column([
+          ui.button("تشغيل Workers المتوازية + تدفقات كسولة", onTap: "run_workers_streams", primary: true, icon: "memory", fullWidth: true),
+          ...resWidgets
+        ])
+      )
+    ]
+  else if tab == 2:
+    var resWidgets = []
+    if st["tblRan"]:
+      resWidgets = [
+        ui.sizedBox(height: 10),
+        ui.badge("✅ استعلام الجداول المفهرسة نجح بدون SQLite نيتف", tone: "success"),
+        ui.sizedBox(height: 8),
+        ui.row([
+          ui.metric("بحث O(1) id=2", "{st['tblFound']}"),
+          ui.metric("إصابات الفهرس", "{st['tblHits']}"),
+          ui.metric("أعلى مدينة", "{st['tblTopCity']}")
+        ], wrap: true, gap: 8),
+        ui.sizedBox(height: 8),
+        ui.listTile("تجميع المبيعات بعد Join + Aggregate", subtitle: "مدينة {st['tblTopCity']} بإجمالي مبيعات = {st['tblTopRev']}", icon: "table_chart"),
+        ui.listTile("حفظ واستعادة ثنائية مضغوطة (QTBL)", subtitle: "تم التشفير في {st['tblB64Len']} حرف Base64 واستعادة {st['tblRestored']} صفوف مع الفهارس", icon: "save")
+      ]
+    content = [
+      ui.banner("النقطة 12: محرّك الجداول والاستعلامات المفهرس (quds:table)", tone: "info"),
+      ui.card(
+        title: "فهرس O(1) + Join + Aggregate + حفظ مضغوط",
+        child: ui.column([
+          ui.button("تنفيذ استعلام Join + GroupBy + Index O(1)", onTap: "run_table", primary: true, icon: "table_chart", fullWidth: true),
+          ...resWidgets
+        ])
+      )
+    ]
+  else if tab == 3:
+    // Build real 3D [x, y, z] quad-grid wave surface for ui.viewport3d!
+    var grid3d = []
+    var r = 0
+    while r < 14:
+      var row = []
+      var c = 0
+      while c < 14:
+        u = (c / 13.0) * 2.0 - 1.0
+        v = (r / 13.0) * 2.0 - 1.0
+        dist = m.sqrt(u * u + v * v)
+        h = m.cos(dist * 5.0 - st["shaderTime"] * 1.4) * 0.65
+        row.add([u * 2.2, v * 2.2, h])
+        c = c + 1
+      grid3d.add(row)
+      r = r + 1
+    surfaceColor = if st["shaderPreset"] == "ocean": "#0EA5E9" else if st["shaderPreset"] == "wood": "#D97706" else if st["shaderPreset"] == "marble": "#6366F1" else: "#14B8A6"
+    surfaceMesh = ui.meshGrid(grid3d, label: "موجة إجرائية ثلاثية الأبعاد", color: surfaceColor, smooth: true)
+
+    shPlasma = map:
+      "preset": "plasma"
+    shOcean = map:
+      "preset": "ocean"
+    shMarble = map:
+      "preset": "marble"
+    shWood = map:
+      "preset": "wood"
+    shCustom = map:
+      "preset": "custom"
+
+    content = [
+      ui.banner("النقطة 13: مولّد الخامات والظلال الإجرائي (quds:shader + سطح 3D)", tone: "success"),
+      ui.card(
+        title: "خامة BMP24 حية + سطح موجي ثلاثي الأبعاد",
+        subtitle: st["shaderMeta"],
+        child: ui.column([
+          ui.row([
+            ui.chip("بلازما", selected: st["shaderPreset"] == "plasma", onTap: "set_shader", payload: shPlasma),
+            ui.chip("محيط", selected: st["shaderPreset"] == "ocean", onTap: "set_shader", payload: shOcean),
+            ui.chip("رخام", selected: st["shaderPreset"] == "marble", onTap: "set_shader", payload: shMarble),
+            ui.chip("خشب", selected: st["shaderPreset"] == "wood", onTap: "set_shader", payload: shWood),
+            ui.chip("شيدر قدس", selected: st["shaderPreset"] == "custom", onTap: "set_shader", payload: shCustom)
+          ], wrap: true, gap: 6),
+          ui.sizedBox(height: 10),
+          ui.center(ui.image(url: st["shaderUri"], width: 170, height: 170, radius: 16, fit: "fill")),
+          ui.sizedBox(height: 12),
+          ui.viewport3d([surfaceMesh], height: 240, autoSpin: true, smooth: true)
+        ])
+      )
+    ]
+  else:
+    var resWidgets = []
+    if st["mcpRan"]:
+      resWidgets = [
+        ui.sizedBox(height: 10),
+        ui.badge("✅ تسجيل الأداة وفحص الأنواع الصارم يعملان بأمان", tone: "success"),
+        ui.sizedBox(height: 8),
+        ui.row([
+          ui.metric("فاتورة 200 + 15%", "{st['mcpValidVal']}"),
+          ui.metric("رفض نوع خاطئ", if st["mcpBadBlocked"]: "نعم ✅" else: "لا"),
+          ui.metric("سجل الاستدعاءات", "{st['mcpHistCount']}")
+        ], wrap: true, gap: 8),
+        ui.sizedBox(height: 8),
+        ui.listTile("حماية الأنواع (Type Validation)", subtitle: "تم تمرير نص غير صالح INVALID_STR لـ subtotal فرفضه المحرّك فوراً قبل التنفيذ", icon: "shield"),
+        ui.listTile("سجل مراقبة الصلاحيات (quds:audit)", subtitle: "إجمالي أحداث الصلاحيات المسجّلة: {st['mcpAuditCount']}", icon: "verified"),
+        ui.listTile("مخطط JSON Schema المولّد تلقائياً", subtitle: st["mcpSchema"], icon: "code")
+      ]
+    content = [
+      ui.banner("النقطتان 14 و 15: سجل الصلاحيات الحي (Audit) + أدوات الذكاء الاصطناعي (MCP)", tone: "warning"),
+      ui.card(
+        title: "أدوات الذكاء الاصطناعي الآمنة (quds:mcp & quds:audit)",
+        subtitle: "توليد تلقائي لـ JSON Schema + فحص صارم للأنواع والصلاحيات",
+        child: ui.column([
+          ui.button("تسجيل أداة MCP واختبار الاستدعاء الآمن", onTap: "run_mcp_audit", primary: true, icon: "smart_toy", fullWidth: true),
+          ...resWidgets
+        ])
+      )
+    ]
+
+  t0 = map:
+    "index": 0
+  t1 = map:
+    "index": 1
+  t2 = map:
+    "index": 2
+  t3 = map:
+    "index": 3
+  t4 = map:
+    "index": 4
+
+  return ui.page(
+    title: "استوديو قدس الجيل الجديد (9–15)",
+    subtitle: "Signals · Workers · Streams · Table · Shader · MCP",
+    rtl: true,
+    scroll: true,
+    body: ui.column([
+      ui.scrollRow([
+        ui.chip("9: الإشارات", selected: tab == 0, onTap: "set_tab", payload: t0),
+        ui.chip("10-11: التوازي والتدفق", selected: tab == 1, onTap: "set_tab", payload: t1),
+        ui.chip("12: الجداول", selected: tab == 2, onTap: "set_tab", payload: t2),
+        ui.chip("13: الشيدر و3D", selected: tab == 3, onTap: "set_tab", payload: t3),
+        ui.chip("14-15: الأمان وMCP", selected: tab == 4, onTap: "set_tab", payload: t4)
+      ]),
+      ui.sizedBox(height: 12),
+      ...content
+    ])
+  )

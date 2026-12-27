@@ -1,0 +1,387 @@
+# Quds Aura Chronometer — Luxury Radiant Glowing Clock with Per-Digit Transitions (.qapp)
+use dart:math
+use quds:viz as viz
+
+viz.animate(fps: 60)
+
+animMode = viz.select(
+  "anim",
+  ["morph", "slide", "flip"],
+  value: "morph",
+  label: "انتقال الأرقام",
+)
+theme = viz.select(
+  "theme",
+  ["aurora", "royal_gold", "cyber_violet", "emerald_pulse"],
+  value: "aurora",
+  label: "السمة اللونية",
+)
+h24 = viz.toggle("h24", value: true, label: "نظام 24 ساعة")
+smooth = viz.toggle("smooth", value: true, label: "عقارب ناعمة 60fps")
+
+hexChars = "0123456789ABCDEF"
+
+hexAlpha(baseHex: String, alpha01: double) -> String:
+  var a = (alpha01 * 255.0).round()
+  if a < 0:
+    a = 0
+  if a > 255:
+    a = 255
+  hi = a ~/ 16
+  lo = a % 16
+  return "{baseHex}{hexChars[hi]}{hexChars[lo]}"
+
+# Theme palette: (bg, dialTop, dialBot, cardTop, cardBot, colHr, colMin, colSec, colRing)
+var bgCol = "#03060D"
+var dialTop = "#0E172A"
+var dialBot = "#03060E"
+var cardTop = "#131D31"
+var cardBot = "#080D18"
+var colHr = "#F8FAFC"
+var colMin = "#00F5FF"
+var colSec = "#FF3B6B"
+var colRing = "#FFD700"
+
+if theme == "royal_gold":
+  bgCol = "#060509"
+  dialTop = "#1C170D"
+  dialBot = "#070609"
+  cardTop = "#1D1810"
+  cardBot = "#0B0907"
+  colHr = "#FEF9C3"
+  colMin = "#FBBF24"
+  colSec = "#FB7185"
+  colRing = "#FDE047"
+else if theme == "cyber_violet":
+  bgCol = "#05030D"
+  dialTop = "#181030"
+  dialBot = "#060410"
+  cardTop = "#1B1234"
+  cardBot = "#0A0717"
+  colHr = "#F5D0FE"
+  colMin = "#C084FC"
+  colSec = "#22D3EE"
+  colRing = "#E879F9"
+else if theme == "emerald_pulse":
+  bgCol = "#020A08"
+  dialTop = "#0A231C"
+  dialBot = "#030B09"
+  cardTop = "#0C221C"
+  cardBot = "#05100D"
+  colHr = "#ECFDF5"
+  colMin = "#34D399"
+  colSec = "#FBBF24"
+  colRing = "#2DD4BF"
+
+# Current real-time clock values
+now = DateTime.now()
+nowMs = now.millisecondsSinceEpoch
+ms = now.millisecond
+msFrac = ms / 1000.0
+
+secVal = (now.second + msFrac) if smooth else (now.second * 1.0)
+minVal = now.minute + secVal / 60.0
+hrVal = (now.hour % 12) + minVal / 60.0
+
+rawH = now.hour % 12
+h12 = 12 if rawH == 0 else rawH
+dispH = now.hour if h24 else h12
+ampm = "PM" if now.hour >= 12 else "AM"
+
+digits = [
+  dispH ~/ 10,
+  dispH % 10,
+  now.minute ~/ 10,
+  now.minute % 10,
+  now.second ~/ 10,
+  now.second % 10,
+]
+
+# Persistent per-digit transition tracker (460ms transition per digit!)
+st = viz.store(
+  "quds_aura_clock_digits",
+  prev: [-1, -1, -1, -1, -1, -1],
+  curr: [-1, -1, -1, -1, -1, -1],
+  startMs: [0, 0, 0, 0, 0, 0],
+)
+prevD = st.prev
+currD = st.curr
+startMs = st.startMs
+
+for i in 0..<6:
+  d = digits[i]
+  if currD[i] == -1:
+    currD[i] = d
+    prevD[i] = d
+    startMs[i] = nowMs - 1000
+  else if currD[i] != d:
+    prevD[i] = currD[i]
+    currD[i] = d
+    startMs[i] = nowMs
+
+# 7-segment table: [top, topRight, botRight, bottom, botLeft, topLeft, middle]
+segMap = [
+  [1, 1, 1, 1, 1, 1, 0],
+  [0, 1, 1, 0, 0, 0, 0],
+  [1, 1, 0, 1, 1, 0, 1],
+  [1, 1, 1, 1, 0, 0, 1],
+  [0, 1, 1, 0, 0, 1, 1],
+  [1, 0, 1, 1, 0, 1, 1],
+  [1, 0, 1, 1, 1, 1, 1],
+  [1, 1, 1, 0, 0, 0, 0],
+  [1, 1, 1, 1, 1, 1, 1],
+  [1, 1, 1, 1, 0, 1, 1],
+]
+
+dayNames = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+monNames = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+dayTxt = dayNames[(now.weekday - 1) % 7]
+monTxt = monNames[(now.month - 1) % 12]
+dateLabel = "{dayTxt}  {now.day} {monTxt}  {now.year}"
+
+sc = viz.scene(
+  title: "Quds Aura Chronometer",
+  bg: bgCol,
+  grid: false,
+  axes: false,
+  bounds: [-235.0, 235.0, -335.0, 325.0],
+)
+
+# =========================================================================
+# 1. RADIANT ANALOG CHRONOMETER (Upper Half)
+# =========================================================================
+cx = 0.0
+cy = 114.0
+R = 176.0
+
+# Ambient outer halo & layered luxury dial
+sc.circle("dial_aura", [cx, cy], R + 16.0, fill: hexAlpha(colRing, 0.05), stroke: hexAlpha(colRing, 0.16), strokeWidth: 1.5, glow: true)
+sc.circle("dial_body", [cx, cy], R, fillGradient: [dialTop, dialBot], stroke: colRing, strokeWidth: 3.8, glow: true, shadow: true)
+sc.circle("dial_track_out", [cx, cy], R - 13.0, stroke: hexAlpha(colRing, 0.18), strokeWidth: 1.2)
+sc.circle("dial_track_in", [cx, cy], 128.0, stroke: hexAlpha(colMin, 0.14), strokeWidth: 1.0)
+sc.circle("dial_core_ring", [cx, cy], 62.0, stroke: hexAlpha(colHr, 0.08), strokeWidth: 1.0)
+
+# 60 precision ticks with live radar-afterglow behind the sweeping second hand
+for k in 0..<60:
+  ang = k * pi / 30.0
+  isMajor = (k % 5) == 0
+  isCard = (k % 15) == 0
+  var diff = secVal - k
+  if diff < 0.0:
+    diff += 60.0
+  var trailGlow = 0.0
+  if diff < 3.5:
+    trailGlow = 1.0 - (diff / 3.5)
+  rOut = R - 16.0
+  var rIn = rOut - 6.0
+  var w = 1.2
+  var col = hexAlpha("#64748B", 0.55)
+  if isCard:
+    rIn = rOut - 18.0
+    w = 3.2
+    col = colRing
+  else if isMajor:
+    rIn = rOut - 12.0
+    w = 2.0
+    col = hexAlpha(colHr, 0.78)
+  if trailGlow > 0.05:
+    col = hexAlpha(colSec, 0.45 + 0.55 * trailGlow)
+    w = w + 1.4 * trailGlow
+  sc.segment(
+    "tk_{k}",
+    [cx + rIn * sin(ang), cy + rIn * cos(ang)],
+    [cx + rOut * sin(ang), cy + rOut * cos(ang)],
+    strokeWidth: w,
+    color: col,
+  )
+
+# Live glowing Minutes progress arc (inner ring r=128)
+minSteps = 32
+minAngEnd = (minVal / 60.0) * 2.0 * pi
+if minAngEnd > 0.02:
+  var mPts = []
+  for j in 0..minSteps:
+    a = minAngEnd * (j / minSteps)
+    mPts.add([cx + 128.0 * sin(a), cy + 128.0 * cos(a)])
+  sc.trail("min_arc", mPts, color: hexAlpha(colMin, 0.78), strokeWidth: 2.6, glow: true)
+  sc.circle("min_orb", [cx + 128.0 * sin(minAngEnd), cy + 128.0 * cos(minAngEnd)], 3.8, fill: "#FFFFFF", stroke: colMin, strokeWidth: 1.5, glow: true)
+
+# Live glowing Seconds comet arc (outer rim r=R-7)
+secSteps = 44
+secAngEnd = (secVal / 60.0) * 2.0 * pi
+if secAngEnd > 0.015:
+  var sPts = []
+  for j in 0..secSteps:
+    a = secAngEnd * (j / secSteps)
+    sPts.add([cx + (R - 7.0) * sin(a), cy + (R - 7.0) * cos(a)])
+  sc.trail("sec_arc", sPts, color: colSec, strokeWidth: 3.6, glow: true)
+
+# Glowing comet tip orbiting the outer bezel
+cometX = cx + (R - 7.0) * sin(secAngEnd)
+cometY = cy + (R - 7.0) * cos(secAngEnd)
+sc.circle("sec_comet_glow", [cometX, cometY], 6.5, fill: hexAlpha(colSec, 0.55), stroke: colSec, strokeWidth: 1.5, glow: true)
+sc.circle("sec_comet_core", [cometX, cometY], 2.8, fill: "#FFFFFF", stroke: "#FFFFFF", strokeWidth: 1.0)
+
+# Date pill & optional AM/PM indicator inside dial
+sc.rect("date_pill", cx, cy - 66.0, 148.0, 24.0, radius: 12.0, fill: hexAlpha("#0F172A", 0.85), stroke: hexAlpha(colRing, 0.45), strokeWidth: 1.2)
+sc.label("date_txt", [cx, cy - 66.0], dateLabel, color: hexAlpha(colHr, 0.88), fontSize: 9.5, bold: true, align: "center")
+if not h24:
+  sc.rect("ampm_pill", cx, cy + 54.0, 44.0, 20.0, radius: 10.0, fill: hexAlpha(colRing, 0.16), stroke: colRing, strokeWidth: 1.2, glow: true)
+  sc.label("ampm_txt", [cx, cy + 54.0], ampm, color: colRing, fontSize: 10.0, bold: true, align: "center")
+
+# Multi-layer glowing luminous clock hands
+drawHand(id: String, deg: double, len: double, tail: double, w: double, col: String, coreCol: String):
+  r = deg * pi / 180.0
+  sx = sin(r)
+  cyv = cos(r)
+  p0 = [cx - tail * sx, cy - tail * cyv]
+  p1 = [cx + len * sx, cy + len * cyv]
+  sc.trail("{id}_glow", [p0, p1], color: hexAlpha(col, 0.45), strokeWidth: w + 3.0, glow: true)
+  sc.segment("{id}_body", p0, p1, strokeWidth: w, color: col)
+  sc.segment("{id}_core", [cx, cy], [cx + (len - 5.0) * sx, cy + (len - 5.0) * cyv], strokeWidth: w * 0.38, color: coreCol)
+
+drawHand("hr", hrVal * 30.0, 84.0, 14.0, 6.2, colHr, "#FFFFFF")
+drawHand("mn", minVal * 6.0, 120.0, 18.0, 4.4, colMin, "#E0F2FE")
+drawHand("sc", secVal * 6.0, 146.0, 28.0, 2.0, colSec, "#FFE4E6")
+
+# Pulsing jeweled center hub
+hubPulse = 0.5 + 0.5 * cos(msFrac * 2.0 * pi)
+sc.circle("hub_aura", [cx, cy], 9.0 + 2.5 * hubPulse, fill: hexAlpha(colRing, 0.28), stroke: colRing, strokeWidth: 1.6, glow: true)
+sc.circle("hub_core", [cx, cy], 4.5, fill: "#FFFFFF", stroke: colRing, strokeWidth: 1.8)
+
+# =========================================================================
+# 2. LUMINOUS 6-DIGIT CONSOLE WITH PER-DIGIT TRANSITION ANIMATIONS
+# =========================================================================
+deckY = -188.0
+sc.rect("deck_bg", 0.0, deckY, 444.0, 156.0, radius: 26.0, fillGradient: [cardTop, cardBot], stroke: hexAlpha(colRing, 0.35), strokeWidth: 1.8, glow: true, shadow: true)
+sc.segment("deck_top_sheen", [-186.0, deckY + 77.0], [186.0, deckY + 77.0], strokeWidth: 1.4, color: hexAlpha("#FFFFFF", 0.22))
+
+# Helper: draws one morphing neon 7-segment tube (smoothly expands/retracts & glows)
+drawTube(id: String, x1: double, y1: double, x2: double, y2: double, a0: int, a1: int, eOut: double, col: String, flash: double):
+  lit = a0 + (a1 - a0) * eOut
+  # Dim glass unlit ghost segment
+  sc.segment("{id}_off", [x1, y1], [x2, y2], strokeWidth: 3.4, color: hexAlpha("#334155", 0.24))
+  if lit <= 0.03:
+    return
+  mx = (x1 + x2) * 0.5
+  my = (y1 + y2) * 0.5
+  dx = (x2 - x1) * 0.5
+  dy = (y2 - y1) * 0.5
+  var stretch = 1.0
+  if a0 == 0 and a1 == 1:
+    stretch = 0.15 + 0.85 * eOut
+  else if a0 == 1 and a1 == 0:
+    stretch = 1.0 - 0.78 * eOut
+  pA = [mx - dx * stretch, my - dy * stretch]
+  pB = [mx + dx * stretch, my + dy * stretch]
+  tubeCol = hexAlpha(col, 0.22 + 0.78 * lit)
+  sc.trail("{id}_on", [pA, pB], color: tubeCol, strokeWidth: 3.8 + 1.4 * flash * lit, glow: true)
+  if lit > 0.35:
+    sc.segment("{id}_hot", pA, pB, strokeWidth: 1.4, color: hexAlpha("#FFFFFF", (lit - 0.25) * 0.82))
+
+# Helper: draws one digit tile with full transition animation
+drawDigitTile(idx: int, tx: double, ty: double, col: String):
+  pDig = prevD[idx]
+  cDig = currD[idx]
+  var rawT = (nowMs - startMs[idx]) / 460.0
+  if rawT < 0.0:
+    rawT = 0.0
+  if rawT > 1.0:
+    rawT = 1.0
+  inv = 1.0 - rawT
+  eOut = 1.0 - inv * inv * inv
+  u = rawT - 1.0
+  eBack = 1.0 + 2.2 * u * u * u + 1.2 * u * u
+  flash = sin(rawT * pi)
+
+  # Card base + glowing transition border surge
+  borderCol = hexAlpha(col, 0.32 + 0.68 * flash)
+  sc.rect(
+    "tile_{idx}",
+    tx,
+    ty,
+    58.0,
+    92.0,
+    radius: 14.0,
+    fillGradient: ["#111A2E", "#060B15"],
+    stroke: borderCol,
+    strokeWidth: 1.6 + 1.8 * flash,
+    glow: flash > 0.06,
+    shadow: true,
+  )
+
+  # Expanding glowing aura inside the tile while transitioning
+  if flash > 0.05:
+    sc.circle("tile_flash_{idx}", [tx, ty], 10.0 + 24.0 * eOut, fill: hexAlpha(col, 0.16 * flash), stroke: hexAlpha(col, 0.42 * flash), strokeWidth: 1.2, glow: true)
+
+  if animMode == "morph":
+    # Sculpted glowing 7-segment neon digit with liquid expand/retract transitions
+    sPrev = segMap[pDig]
+    sCurr = segMap[cDig]
+    hw = 15.0
+    hh = 28.0
+    g = 3.2
+    # 0: top, 1: topRight, 2: botRight, 3: bottom, 4: botLeft, 5: topLeft, 6: middle
+    drawTube("t{idx}_0", tx - hw + g, ty + hh, tx + hw - g, ty + hh, sPrev[0], sCurr[0], eOut, col, flash)
+    drawTube("t{idx}_1", tx + hw, ty + hh - g, tx + hw, ty + g, sPrev[1], sCurr[1], eOut, col, flash)
+    drawTube("t{idx}_2", tx + hw, ty - g, tx + hw, ty - hh + g, sPrev[2], sCurr[2], eOut, col, flash)
+    drawTube("t{idx}_3", tx - hw + g, ty - hh, tx + hw - g, ty - hh, sPrev[3], sCurr[3], eOut, col, flash)
+    drawTube("t{idx}_4", tx - hw, ty - g, tx - hw, ty - hh + g, sPrev[4], sCurr[4], eOut, col, flash)
+    drawTube("t{idx}_5", tx - hw, ty + hh - g, tx - hw, ty + g, sPrev[5], sCurr[5], eOut, col, flash)
+    drawTube("t{idx}_6", tx - hw + g, ty, tx + hw - g, ty, sPrev[6], sCurr[6], eOut, col, flash)
+  else if animMode == "slide":
+    # Liquid vertical slide + smooth alpha cross-fade
+    if rawT < 0.99 and pDig != cDig:
+      outAlpha = inv * inv
+      if outAlpha > 0.04:
+        sc.label("sl_out_{idx}", [tx, ty + 24.0 * eOut], "{pDig}", color: hexAlpha(col, outAlpha), fontSize: 28.0 - 5.0 * eOut, bold: true, align: "center")
+      inAlpha = 1.0 if rawT > 0.25 else (rawT / 0.25)
+      sc.label("sl_in_{idx}", [tx, ty - 24.0 * (1.0 - eBack)], "{cDig}", color: hexAlpha(col, inAlpha), fontSize: 24.0 + 4.0 * eOut, bold: true, align: "center")
+    else:
+      sc.label("sl_st_{idx}", [tx, ty], "{cDig}", color: col, fontSize: 28.0, bold: true, align: "center")
+    if flash > 0.05:
+      sweepY = ty - 38.0 + 76.0 * eOut
+      sc.segment("sl_sw_{idx}", [tx - 24.0, sweepY], [tx + 24.0, sweepY], strokeWidth: 2.2, color: hexAlpha("#FFFFFF", 0.55 * flash))
+  else:
+    # Mechanical luxury 3D split-flap flip card
+    sc.segment("fl_hinge_{idx}", [tx - 27.0, ty], [tx + 27.0, ty], strokeWidth: 1.6, color: "#020617")
+    sc.point("fl_pinL_{idx}", tx - 26.0, ty, color: hexAlpha(col, 0.7), radius: 2.0)
+    sc.point("fl_pinR_{idx}", tx + 26.0, ty, color: hexAlpha(col, 0.7), radius: 2.0)
+    if rawT < 0.5 and pDig != cDig:
+      p1 = rawT * 2.0
+      foldY = ty + 38.0 * (1.0 - p1)
+      sc.label("fl_old_{idx}", [tx, ty + 6.0 * p1], "{pDig}", color: hexAlpha(col, 1.0 - 0.75 * p1), fontSize: 28.0 - 6.0 * p1, bold: true, align: "center")
+      sc.rect("fl_flap_{idx}", tx, (ty + foldY) * 0.5, 52.0, (foldY - ty).abs() + 2.0, radius: 5.0, fill: hexAlpha(col, 0.14 * p1), stroke: hexAlpha("#FFFFFF", 0.45 * p1), strokeWidth: 1.2)
+    else if rawT < 0.99 and pDig != cDig:
+      p2 = (rawT - 0.5) * 2.0
+      unfoldY = ty - 38.0 * p2
+      sc.label("fl_new_{idx}", [tx, ty - 6.0 * (1.0 - p2)], "{cDig}", color: hexAlpha(col, 0.35 + 0.65 * p2), fontSize: 22.0 + 6.0 * p2, bold: true, align: "center")
+      sc.segment("fl_sheen_{idx}", [tx - 24.0, unfoldY], [tx + 24.0, unfoldY], strokeWidth: 2.2, color: hexAlpha("#FFFFFF", 0.65 * (1.0 - p2)))
+    else:
+      sc.label("fl_st_{idx}", [tx, ty], "{cDig}", color: col, fontSize: 28.0, bold: true, align: "center")
+
+tileY = deckY + 11.0
+tileSpecs = [
+  (0, -172.0, colHr),
+  (1, -106.0, colHr),
+  (2, -33.0,  colMin),
+  (3,  33.0,  colMin),
+  (4,  106.0, colSec),
+  (5,  172.0, colSec),
+]
+for idx, tx, col in tileSpecs:
+  drawDigitTile(idx, tx, tileY, col)
+
+# Breathing neon colons synchronized to every second
+colonBreath = 0.38 + 0.62 * hubPulse
+for k, cxCol in [(0, -69.5), (1, 69.5)]:
+  cGlow = hexAlpha(colRing, colonBreath)
+  sc.circle("col_t_{k}", [cxCol, tileY + 14.0], 4.2, fill: cGlow, stroke: cGlow, strokeWidth: 1.0, glow: true)
+  sc.circle("col_b_{k}", [cxCol, tileY - 14.0], 4.2, fill: cGlow, stroke: cGlow, strokeWidth: 1.0, glow: true)
+
+# Crisp pair captions underneath
+sc.label("lbl_hr",  [-139.0, deckY - 56.0], "HOURS",   color: hexAlpha(colHr, 0.58),  fontSize: 8.5, bold: true, align: "center")
+sc.label("lbl_min", [0.0,    deckY - 56.0], "MINUTES", color: hexAlpha(colMin, 0.72), fontSize: 8.5, bold: true, align: "center")
+sc.label("lbl_sec", [139.0,  deckY - 56.0], "SECONDS", color: hexAlpha(colSec, 0.78), fontSize: 8.5, bold: true, align: "center")
+
+sc.render()
