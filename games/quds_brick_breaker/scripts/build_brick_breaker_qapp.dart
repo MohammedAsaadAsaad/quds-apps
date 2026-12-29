@@ -16,11 +16,11 @@ Future<void> main() async {
     id: 'org.quds.brick_breaker',
     name: 'Quds Brick Breaker Pro',
     nameAr: 'مُحطّم القوالب برو (100% Pure Quds)',
-    version: '2.0.0',
+    version: '2.1.0',
     description:
-        '100% pure-Quds 2D arcade Brick Breaker built exclusively on generic quds:ui (ui.canvas + ui.ticker + ui.slider)! Features sub-stepped CCD physics, 10 brick types, 13 power-ups, 120 levels across 10 worlds, Endless/Survival/Daily modes, interactive touch Level Editor, 5 themes, skins, achievements, shop, and auto-save.',
+        '100% pure-Quds 2D arcade Brick Breaker built exclusively on generic quds:ui (ui.canvas + ui.ticker)! Features fast 3-substep CCD physics, 100% direct full-screen touch & drag controls (no bottom slider or launch button), 10 brick types, 13 power-ups, 120 levels across 10 worlds, Endless/Survival/Daily modes, interactive touch Level Editor, 5 themes, skins, achievements, shop, and auto-save.',
     descriptionAr:
-        'لعبة تكسير الطوب الاحترافية مبنية بالكامل 100% بلغة قدس الخالصة على لوحة الرسم العامة ui.canvas بدون أي تخصيص للمشغّل! تضم فيزياء دقيقة، 10 أنواع طوب، 13 قوة خارقة، 120 مستوى عبر 10 عوالم، محرر مستويات تفاعلي باللمس، 5 ثيمات وتصاميم مضارب وكرات، متجر وإنجازات وحفظ تلقائي.',
+        'لعبة تكسير الطوب الاحترافية مبنية بالكامل 100% بلغة قدس الخالصة على لوحة الرسم العامة ui.canvas! حركة سريعة وسلسة، تحكم كامل 100% باللمس والسحب المباشر على ساحة اللعب (بدون شريط تمرير أو زر إطلاق سفلي)، 10 أنواع طوب، 13 قوة خارقة، 120 مستوى عبر 10 عوالم، محرر مستويات تفاعلي باللمس، 5 ثيمات وتصاميم مضارب وكرات، متجر وإنجازات وحفظ تلقائي.',
     author: 'Quds Runtime Studio',
     category: 'game',
     accentColor: '#38BDF8',
@@ -36,7 +36,7 @@ Future<void> main() async {
   );
 
   stdout.writeln(
-    'Packing org.quds.brick_breaker v2.0.0 (100% pure Quds + generic ui.canvas)...',
+    'Packing org.quds.brick_breaker v2.1.0 (100% pure Quds, fast physics + 100% touch controls)...',
   );
   final pkg = QappPackage.build(
     manifest: manifest,
@@ -45,7 +45,7 @@ Future<void> main() async {
     iconPng: iconPng,
   );
   final rawQapp = QappCodec.encode(pkg, signingSeed: seed);
-  final outPath = '$projectRoot/dist/quds_brick_breaker_v2.0.0.qapp';
+  final outPath = '$projectRoot/dist/quds_brick_breaker_v2.1.0.qapp';
   File(outPath).writeAsBytesSync(rawQapp, flush: true);
   final kb = (rawQapp.length / 1024.0).toStringAsFixed(1);
   stdout.writeln('Built $outPath (${rawQapp.length} bytes / $kb KB)');
@@ -118,7 +118,7 @@ _remAfterBlast = countDestructible(asList(_st["bricks"]))
   }
 
   // 3-10. Isolated Runner Full Lifecycle E2E Verification
-  final tmpDir = Directory.systemTemp.createTempSync('quds_brick_v2_e2e_');
+  final tmpDir = Directory.systemTemp.createTempSync('quds_brick_v21_e2e_');
   try {
     final decoded = QappCodec.decode(rawQapp);
     var runner = await QappIsolatedRunner.spawn(
@@ -137,7 +137,7 @@ _remAfterBlast = countDestructible(asList(_st["bricks"]))
       st = res.state ?? st;
       stdout.writeln('  3/10 Pure-Quds Main Menu Render PASSED!');
 
-      // 4. Start Campaign Level 1 -> Generic ui.canvas + ui.ticker + ui.slider (ZERO gridArcade!)
+      // 4. Start Campaign Level 1 -> Generic ui.canvas + ui.ticker (ZERO gridArcade & ZERO bottom slider/launch!)
       res = await runner.dispatchAction(
         'play_level',
         st,
@@ -149,26 +149,33 @@ _remAfterBlast = countDestructible(asList(_st["bricks"]))
           st['screen'] != 'play' ||
           !playTree.contains('canvas') ||
           !playTree.contains('ticker') ||
+          playTree.contains('paddle_slider') ||
+          playTree.contains('launch_balls') ||
           playTree.contains('gridArcade')) {
-        throw StateError('Live pure-Quds arena failed: ${res.error}');
+        throw StateError('Live pure-Quds full-touch arena failed: ${res.error}');
       }
-      stdout.writeln('  4/10 Pure Generic ui.canvas Arena (Zero gridArcade) PASSED!');
+      stdout.writeln('  4/10 Pure Full-Touch ui.canvas Arena (Zero Slider/Launch Bar) PASSED!');
 
-      // 5. Direct Arena Drag + Ball Launch + 35 Physics Ticks
+      // 5. Direct Arena Drag + Release-to-Launch + Brisk 15-Tick Ball Travel Verification!
       res = await runner.dispatchAction('arena_drag', st, {'x': 68.0, 'y': 20.0, 'phase': 'move'});
       st = res.state ?? st;
-      res = await runner.dispatchAction('launch_balls', st, const {});
+      // Releasing finger launches stuck ball automatically!
+      res = await runner.dispatchAction('arena_drag', st, {'x': 68.0, 'y': 20.0, 'phase': 'up'});
       st = res.state ?? st;
-      final yBefore = (((st['balls'] as List).first as Map)['y'] as num).toDouble();
-      for (var t = 0; t < 35; t++) {
+      final bAfterUp = (st['balls'] as List).first as Map;
+      if (bAfterUp['stuck'] == true) {
+        throw StateError('Releasing drag did not launch the ball!');
+      }
+      final yBefore = (bAfterUp['y'] as num).toDouble();
+      for (var t = 0; t < 15; t++) {
         res = await runner.dispatchAction('game_tick', st, const {});
         st = res.state ?? st;
       }
       final yAfter = (((st['balls'] as List).first as Map)['y'] as num).toDouble();
-      if (!res.ok || (yAfter - yBefore).abs() < 1.0) {
-        throw StateError('Ball simulation did not move cleanly: yBefore=$yBefore yAfter=$yAfter');
+      if (!res.ok || (yAfter - yBefore).abs() < 30.0) {
+        throw StateError('Ball simulation too slow or stuck: yBefore=$yBefore yAfter=$yAfter');
       }
-      stdout.writeln('  5/10 Touch Paddle Drag + Ball Launch + 35 Physics Ticks PASSED!');
+      stdout.writeln('  5/10 Direct Touch Drag + Release-to-Launch + Fast Physics (Δy=${(yAfter - yBefore).toStringAsFixed(1)} in 15 ticks) PASSED!');
 
       // 6. All 13 Power-Ups Activation Check
       for (final pid in const [
@@ -260,5 +267,5 @@ _remAfterBlast = countDestructible(asList(_st["bricks"]))
     if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
   }
 
-  stdout.writeln('\nALL 10/10 E2E CHECKS PASSED FOR Quds Brick Breaker Pro v2.0.0 (100% Pure Quds)!');
+  stdout.writeln('\nALL 10/10 E2E CHECKS PASSED FOR Quds Brick Breaker Pro v2.1.0 (100% Pure Quds, Fast + Full Touch)!');
 }

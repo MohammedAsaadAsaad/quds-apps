@@ -8,13 +8,13 @@ import 'package:quds_codepush_flutter/quds_codepush_flutter.dart';
 
 void main() {
   testWidgets(
-    'Quds Brick Breaker Pro v2.0.0 (100% Pure Quds) renders ALL screens with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR & EN)',
+    'Quds Brick Breaker Pro v2.1.0 (100% Pure Quds, Full Touch) renders ALL screens with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR & EN)',
     (tester) async {
       const qappPath =
-          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_brick_breaker/dist/quds_brick_breaker_v2.0.0.qapp';
+          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_brick_breaker/dist/quds_brick_breaker_v2.1.0.qapp';
       final raw = File(qappPath).readAsBytesSync();
       final decoded = QappCodec.decode(raw);
-      final tmpWork = Directory.systemTemp.createTempSync('brick_v2_ui_');
+      final tmpWork = Directory.systemTemp.createTempSync('brick_v21_ui_');
 
       final flutterErrors = <String>[];
       var curStep = 'init';

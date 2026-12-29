@@ -1,9 +1,9 @@
 # =============================================================================
-# Quds Brick Breaker Pro v2.0.0 — مُحطّم القوالب برو (100% Pure Quds)
+# Quds Brick Breaker Pro v2.1.0 — مُحطّم القوالب برو (100% Pure Quds)
 # Package ID: org.quds.brick_breaker
-# 100% Pure-Quds 2D Physics, 10 Brick Types, 13 Power-Ups, 120 Levels (10 Worlds),
-# Interactive Level Editor, 5 Themes, Skins, Shop, Achievements & Auto-Save!
-# Uses ONLY generic quds:ui (ui.canvas + ui.ticker + ui.slider), quds:storage & quds:runtime.
+# 100% Pure-Quds 2D Physics, Full-Screen Touch Controls (Zero Slider/Buttons),
+# 10 Brick Types, 13 Power-Ups, 120 Levels (10 Worlds), Level Editor & Auto-Save!
+# Uses ONLY generic quds:ui (ui.canvas + ui.ticker), quds:storage & quds:runtime.
 # =============================================================================
 use quds:ui as ui
 use quds:storage as storage
@@ -369,7 +369,7 @@ defaultState() -> Map:
     "unlockedBalls", ["plasma"],
     "claimedAch", [],
     "inv", defaultInventory(),
-    "speedScale", 0.85,
+    "speedScale", 1.0,
     "autoPaddle", false,
     "screenShake", true,
     "haptics", true,
@@ -724,14 +724,14 @@ startLevelState(st: Map, mode: String, levelId: int) -> Map:
   s["paddleW"] = 22.0 + wLvl * 3.0
   s["paddleX"] = 50.0
 
-  # Gentle, controllable initial ball speed!
-  spd = 1.65 * asDouble(s["speedScale"], 0.85)
+  # Crisp, lively arcade ball speed!
+  spd = 2.85 * asDouble(s["speedScale"], 1.0)
   startCnt = 1 + asInt(s["startBallsLvl"], 0)
   var balls = []
   var bi = 0
   while bi < startCnt:
     angOff = (bi - (startCnt - 1) * 0.5) * 0.42
-    balls.add(makeBall(50.0 + angOff * 4.0, 15.5, spd * (0.45 + angOff), spd * 0.92, bi == 0))
+    balls.add(makeBall(50.0 + angOff * 4.0, 15.5, spd * (0.42 + angOff), spd * 0.94, bi == 0))
     bi = bi + 1
   s["balls"] = balls
   s["capsules"] = []
@@ -827,7 +827,7 @@ damageBrickAt(st: Map, bricks: List, idx: int, dmg: int, balls: List, capsules: 
     capsules.add(mkMap(["x", cx, "y", cy, "id", pm["id"], "tag", pm["tag"], "col", pm["col"]]))
   else if bt == 7:
     # Multiplier brick -> spawns 2 extra balls right on impact!
-    spd = 1.65 * asDouble(st["speedScale"], 0.85)
+    spd = 2.85 * asDouble(st["speedScale"], 1.0)
     if balls.length < 36:
       balls.add(makeBall(cx, cy, -spd * 0.72, spd * 0.82, false))
     if balls.length < 36:
@@ -846,7 +846,7 @@ activatePowerUp(st: Map, pid: String) -> Map:
   var capsules = asList(s["capsules"])
   var particles = asList(s["particles"])
   px = asDouble(s["paddleX"], 50.0)
-  spd = 1.65 * asDouble(s["speedScale"], 0.85)
+  spd = 2.85 * asDouble(s["speedScale"], 1.0)
   s["powersUsed"] = asInt(s["powersUsed"], 0) + 1
 
   if pid == "x3_balls":
@@ -859,9 +859,9 @@ activatePowerUp(st: Map, pid: String) -> Map:
       bvx = asDouble(b["vx"], spd * 0.5)
       bvy = asDouble(b["vy"], spd * 0.9)
       if balls.length < 42:
-        balls.add(makeBall(bx, by, clampD(bvx + 0.55, -2.5, 2.5), if bvy > 0.0: bvy else: spd * 0.85, false))
+        balls.add(makeBall(bx, by, clampD(bvx + 0.85, -3.6, 3.6), if bvy > 0.0: bvy else: spd * 0.88, false))
       if balls.length < 42:
-        balls.add(makeBall(bx, by, clampD(bvx - 0.55, -2.5, 2.5), if bvy > 0.0: bvy else: spd * 0.85, false))
+        balls.add(makeBall(bx, by, clampD(bvx - 0.85, -3.6, 3.6), if bvy > 0.0: bvy else: spd * 0.88, false))
       i = i + 1
   else if pid == "plus3_balls":
     var k = -1
@@ -958,10 +958,10 @@ stepSimulation(st: Map) -> Map:
         minY = by
         targetX = asDouble(bm["x"], 50.0)
     diff = targetX - pX
-    pX = clampD(pX + clampD(diff, -4.5, 4.5), pW * 0.5 + 2.0, 98.0 - pW * 0.5)
+    pX = clampD(pX + clampD(diff, -8.5, 8.5), pW * 0.5 + 2.0, 98.0 - pW * 0.5)
     s["paddleX"] = pX
-    # Auto-launch stuck ball after 15 ticks in AI mode
-    if tc % 18 == 0:
+    # Auto-launch stuck ball after 10 ticks in AI mode
+    if tc % 12 == 0:
       var bi = 0
       while bi < balls.length:
         bm = balls[bi] as Map
@@ -978,14 +978,14 @@ stepSimulation(st: Map) -> Map:
       bm = bricks[bi] as Map
       bt = asInt(bm["t"], 1)
       if bt == 9 and bm["alive"] == true:
-        nx = asDouble(bm["x"], 10.0) + asDouble(bm["vx"], 0.35)
+        nx = asDouble(bm["x"], 10.0) + asDouble(bm["vx"], 0.55) * 1.45
         bw = asDouble(bm["w"], 7.0)
         if nx < 4.0:
           nx = 4.0
-          bm["vx"] = absD(asDouble(bm["vx"], 0.35))
+          bm["vx"] = absD(asDouble(bm["vx"], 0.55))
         else if nx + bw > 96.0:
           nx = 96.0 - bw
-          bm["vx"] = -absD(asDouble(bm["vx"], 0.35))
+          bm["vx"] = -absD(asDouble(bm["vx"], 0.55))
         bm["x"] = nx
         bricks[bi] = bm
       else if bt == 5 and bm["alive"] != true:
@@ -1000,7 +1000,7 @@ stepSimulation(st: Map) -> Map:
       bi = bi + 1
 
   # Dual Laser Paddle Auto-Fire!
-  if asInt(s["tLaser"], 0) > 0 and tc % 9 == 0 and lasers.length < 16:
+  if asInt(s["tLaser"], 0) > 0 and tc % 6 == 0 and lasers.length < 16:
     lasers.add(mkMap(["x", pX - pW * 0.38, "y", 14.5]))
     lasers.add(mkMap(["x", pX + pW * 0.38, "y", 14.5]))
 
@@ -1010,7 +1010,7 @@ stepSimulation(st: Map) -> Map:
   for l0 in lasers:
     lm = l0 as Map
     lx = asDouble(lm["x"], 50.0)
-    ly = asDouble(lm["y"], 20.0) + 4.4
+    ly = asDouble(lm["y"], 20.0) + 7.2
     var hit = false
     if ly < 138.0:
       var k = 0
@@ -1027,7 +1027,7 @@ stepSimulation(st: Map) -> Map:
         nextLasers.add(mkMap(["x", lx, "y", ly]))
   lasers = nextLasers
 
-  # Ball Physics (2 sub-steps per tick for rock-solid CCD with zero tunneling!)
+  # Ball Physics (3 sub-steps per tick for snappy arcade motion & rock-solid CCD with zero tunneling!)
   bRad = if asInt(s["tGiant"], 0) > 0: 2.8 else: 1.65
   isFire = asInt(s["tFire"], 0) > 0
   isSlow = asInt(s["tSlow"], 0) > 0
@@ -1035,7 +1035,7 @@ stepSimulation(st: Map) -> Map:
   hasShield = asInt(s["tShield"], 0) > 0
   isHoming = asInt(s["tHoming"], 0) > 0
   hasBH = asInt(s["tBlackHole"], 0) > 0
-  speedFactor = (if isSlow: 0.58 else: 1.0)
+  speedFactor = (if isSlow: 0.56 else: 1.0)
   dmgVal = if (asInt(s["tGiant"], 0) > 0 or isFire): 2 else: 1
 
   # Find a target brick center if Homing active
@@ -1060,8 +1060,8 @@ stepSimulation(st: Map) -> Map:
     else:
       var x = asDouble(bm["x"], 50.0)
       var y = asDouble(bm["y"], 25.0)
-      var vx = asDouble(bm["vx"], 1.0)
-      var vy = asDouble(bm["vy"], 1.4)
+      var vx = asDouble(bm["vx"], 1.4)
+      var vy = asDouble(bm["vy"], 2.4)
       bm["px"] = x
       bm["py"] = y
       var aliveBall = true
@@ -1069,17 +1069,17 @@ stepSimulation(st: Map) -> Map:
       # Homing & Black Hole gentle steering
       if isHoming and vy > 0.0:
         dxH = homeX - x
-        vx = clampD(vx + clampD(dxH * 0.012, -0.14, 0.14), -2.4, 2.4)
+        vx = clampD(vx + clampD(dxH * 0.018, -0.22, 0.22), -3.6, 3.6)
       if hasBH:
         dxB = 50.0 - x
         dyB = 96.0 - y
-        vx = clampD(vx + clampD(dxB * 0.01, -0.16, 0.16), -2.6, 2.6)
-        vy = clampD(vy + clampD(dyB * 0.01, -0.16, 0.16), -2.6, 2.6)
+        vx = clampD(vx + clampD(dxB * 0.014, -0.24, 0.24), -3.8, 3.8)
+        vy = clampD(vy + clampD(dyB * 0.014, -0.24, 0.24), -3.8, 3.8)
 
       var sub = 0
-      while sub < 2 and aliveBall:
-        x = x + vx * speedFactor * 0.65
-        y = y + vy * speedFactor * 0.65
+      while sub < 3 and aliveBall:
+        x = x + vx * speedFactor * 0.62
+        y = y + vy * speedFactor * 0.62
 
         # Walls
         if x - bRad < 2.0:
@@ -1096,12 +1096,12 @@ stepSimulation(st: Map) -> Map:
         if vy < 0.0 and y - bRad <= 14.2 and y >= 9.5 and x >= (pX - pW * 0.5 - bRad) and x <= (pX + pW * 0.5 + bRad):
           hitRel = clampD((x - pX) / (pW * 0.5), -1.0, 1.0)
           baseSpd = sqrtApprox(vx * vx + vy * vy)
-          minSpd = 1.45 * asDouble(s["speedScale"], 0.85)
-          maxSpd = 2.75 * asDouble(s["speedScale"], 0.85)
-          targetSpd = clampD(baseSpd * 1.01, minSpd, maxSpd)
-          vx = hitRel * targetSpd * 0.82
+          minSpd = 2.45 * asDouble(s["speedScale"], 1.0)
+          maxSpd = 4.25 * asDouble(s["speedScale"], 1.0)
+          targetSpd = clampD(baseSpd * 1.015, minSpd, maxSpd)
+          vx = hitRel * targetSpd * 0.80
           vySq = targetSpd * targetSpd - vx * vx
-          vy = if vySq > 0.36: sqrtApprox(vySq) else: 0.75
+          vy = if vySq > 0.64: sqrtApprox(vySq) else: 1.15
           y = 14.3 + bRad
           s["combo"] = 0
           if isMag:
@@ -1156,8 +1156,8 @@ stepSimulation(st: Map) -> Map:
             k = k + 1
 
         # Prevent flat horizontal loops
-        if absD(vy) < 0.42:
-          vy = if vy >= 0.0: 0.48 else: -0.48
+        if absD(vy) < 0.72:
+          vy = if vy >= 0.0: 0.82 else: -0.82
         sub = sub + 1
 
       if aliveBall:
@@ -1174,7 +1174,7 @@ stepSimulation(st: Map) -> Map:
   for c0 in capsules:
     cm = c0 as Map
     cx = asDouble(cm["x"], 50.0)
-    cy = asDouble(cm["y"], 50.0) - 1.35
+    cy = asDouble(cm["y"], 50.0) - 2.25
     if cy <= 16.0 and cy >= 8.0 and absD(cx - pX) <= (pW * 0.55 + 3.0):
       s["balls"] = balls
       s["bricks"] = bricks
@@ -1195,8 +1195,8 @@ stepSimulation(st: Map) -> Map:
     pm = p0 as Map
     lf = asInt(pm["life"], 0) - 1
     if lf > 0:
-      pm["x"] = asDouble(pm["x"], 50.0) + asDouble(pm["vx"], 0.0)
-      pm["y"] = asDouble(pm["y"], 50.0) + asDouble(pm["vy"], 0.0)
+      pm["x"] = asDouble(pm["x"], 50.0) + asDouble(pm["vx"], 0.0) * 1.4
+      pm["y"] = asDouble(pm["y"], 50.0) + asDouble(pm["vy"], 0.0) * 1.4
       pm["life"] = lf
       nextParts.add(pm)
   particles = nextParts
@@ -1243,8 +1243,8 @@ stepSimulation(st: Map) -> Map:
     if lv <= 0:
       s["roundResult"] = "lose"
     else:
-      spd = 1.65 * asDouble(s["speedScale"], 0.85)
-      balls.add(makeBall(pX, 16.0, spd * 0.48, spd * 0.92, true))
+      spd = 2.85 * asDouble(s["speedScale"], 1.0)
+      balls.add(makeBall(pX, 16.0, spd * 0.42, spd * 0.94, true))
       s["combo"] = 0
 
   s["bricks"] = bricks
@@ -1343,12 +1343,20 @@ buildArenaCanvas(st: Map, pal: Map) -> Map:
     pm = p0 as Map
     shapes.add(ui.drawCircle(x: asDouble(pm["x"], 50.0), y: asDouble(pm["y"], 50.0), radius: 1.05, fill: "{pm['col']}", color: "#FFFFFF", strokeWidth: 0.4))
 
+  # Subtle touch-to-launch cue ONLY while a ball is resting on the paddle
+  var hasStuck = false
+  for b0 in balls:
+    if (b0 as Map)["stuck"] == true:
+      hasStuck = true
+  if hasStuck:
+    shapes.add(ui.drawText(tr(st, "المس واسحب لتحريك المضرب وإطلاق الكرة", "Touch & drag to aim — release or tap to launch"), x: 50.0, y: 34.0, color: "#99E2E8F0", size: 10.5, align: "center", bold: true))
+
   # Optional subtle screen shake offset
   sh = if (st["screenShake"] == true and asInt(st["shakeTicks"], 0) > 0): (if (asInt(st["shakeTicks"], 0) % 2 == 0): 1.2 else: -1.2) else: 0.0
 
   return ui.canvas(
     key: "brick_pro_arena",
-    height: 410,
+    height: 550,
     bg: "{pal['arenaBg']}",
     xMin: 0.0 + sh,
     xMax: 100.0 + sh,
@@ -1575,9 +1583,9 @@ buildPlayScreen(st: Map, pal: Map) -> Map:
       child: ui.column(gap: 9, crossAlign: "stretch", children: [
         ui.text(tr(st, "⏸ إيقاف مؤقت", "⏸ PAUSED"), size: 16.0, weight: "bold", color: "{pal['accent']}", align: "center"),
         ui.row(mainSize: "max", gap: 6, children: [
-          ui.expanded(child: btnChip("0.75×", "set_speed", if asDouble(st["speedScale"], 0.85) < 0.80: "{pal['accent']}" else: "{pal['cardAlt']}", if asDouble(st["speedScale"], 0.85) < 0.80: "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 0.72]))),
-          ui.expanded(child: btnChip("0.85×", "set_speed", if (asDouble(st["speedScale"], 0.85) >= 0.80 and asDouble(st["speedScale"], 0.85) <= 0.95): "{pal['accent']}" else: "{pal['cardAlt']}", if (asDouble(st["speedScale"], 0.85) >= 0.80 and asDouble(st["speedScale"], 0.85) <= 0.95): "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 0.85]))),
-          ui.expanded(child: btnChip("1.15×", "set_speed", if asDouble(st["speedScale"], 0.85) > 0.95: "{pal['accent']}" else: "{pal['cardAlt']}", if asDouble(st["speedScale"], 0.85) > 0.95: "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 1.15])))
+          ui.expanded(child: btnChip("0.75×", "set_speed", if asDouble(st["speedScale"], 1.0) < 0.85: "{pal['accent']}" else: "{pal['cardAlt']}", if asDouble(st["speedScale"], 1.0) < 0.85: "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 0.75]))),
+          ui.expanded(child: btnChip("1.0×", "set_speed", if (asDouble(st["speedScale"], 1.0) >= 0.85 and asDouble(st["speedScale"], 1.0) <= 1.15): "{pal['accent']}" else: "{pal['cardAlt']}", if (asDouble(st["speedScale"], 1.0) >= 0.85 and asDouble(st["speedScale"], 1.0) <= 1.15): "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 1.0]))),
+          ui.expanded(child: btnChip("1.35×", "set_speed", if asDouble(st["speedScale"], 1.0) > 1.15: "{pal['accent']}" else: "{pal['cardAlt']}", if asDouble(st["speedScale"], 1.0) > 1.15: "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 1.35])))
         ]),
         btnChip(tr(st, "▶ استئناف اللعب", "▶ Resume"), "toggle_pause", "{pal['accent']}", "#06101F", "play_arrow", "{pal['accent']}"),
         btnChip(tr(st, "إعادة المستوى", "Restart Level"), "play_level", "{pal['cardAlt']}", "{pal['text']}", "refresh", "{pal['border']}", mkMap(["mode", st["mode"], "levelId", st["levelId"]])),
@@ -1603,35 +1611,16 @@ buildPlayScreen(st: Map, pal: Map) -> Map:
       ])
     )
 
+  centerArea = if running: centerWidget else: ui.column(scroll: true, crossAlign: "stretch", children: [centerWidget])
+
   return ui.ticker(
     key: "brick_pro_ticker",
-    intervalMs: 36,
+    intervalMs: 22,
     running: running,
     onTick: "game_tick",
-    child: ui.column(padding: 7, gap: 5, crossAlign: "stretch", children: [
+    child: ui.column(padding: 6, gap: 5, crossAlign: "stretch", children: [
       topHud,
-      ui.expanded(child: ui.column(scroll: true, crossAlign: "stretch", children: [centerWidget])),
-      # Precision Tactile Paddle Track (works on every device + touch drag right on arena!)
-      ui.box(
-        bg: "{pal['card']}",
-        borderColor: "{pal['border']}",
-        borderWidth: 0.8,
-        radius: 11,
-        px: 6,
-        py: 2,
-        child: ui.row(mainSize: "max", crossAlign: "center", gap: 6, children: [
-          ui.expanded(
-            child: ui.slider(
-              key: "paddle_slider",
-              value: asDouble(st["paddleX"], 50.0),
-              min: 10.0,
-              max: 90.0,
-              onChanged: "move_paddle_slider"
-            )
-          ),
-          btnChip(tr(st, "إطلاق", "Launch"), "launch_balls", "{pal['accent']}", "#06101F", "north", "{pal['accent']}")
-        ])
-      ),
+      ui.expanded(child: centerArea),
       ui.scrollRow(gap: 5, children: dockItems)
     ])
   )
@@ -1929,7 +1918,7 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
     return st
 
   if action == "set_speed":
-    st["speedScale"] = clampD(asDouble(payload["val"], 0.85), 0.65, 1.45)
+    st["speedScale"] = clampD(asDouble(payload["val"], 1.0), 0.65, 1.50)
     await saveProgress(st)
     return st
 
@@ -1957,12 +1946,33 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
 
   if action == "arena_drag":
     ph = "{payload['phase']}"
-    if ph != "up" and (payload["x"] is num):
-      pW = asDouble(st["paddleW"], 22.0)
-      st["paddleX"] = clampD(asDouble(payload["x"], 50.0), pW * 0.5 + 2.0, 98.0 - pW * 0.5)
+    pW = asDouble(st["paddleW"], 22.0)
+    if payload["x"] is num:
+      nx = clampD(asDouble(payload["x"], 50.0), pW * 0.5 + 2.0, 98.0 - pW * 0.5)
+      st["paddleX"] = nx
+      var balls = asList(st["balls"])
+      var bi = 0
+      while bi < balls.length:
+        bm = balls[bi] as Map
+        if bm["stuck"] == true:
+          bm["x"] = clampD(nx + asDouble(bm["offX"], 0.0), 4.0, 96.0)
+          bm["px"] = bm["x"]
+          balls[bi] = bm
+        bi = bi + 1
+      st["balls"] = balls
+    if ph == "up":
+      var balls = asList(st["balls"])
+      var i = 0
+      while i < balls.length:
+        bm = balls[i] as Map
+        if bm["stuck"] == true:
+          bm["stuck"] = false
+          balls[i] = bm
+        i = i + 1
+      st["balls"] = balls
     return st
 
-  if action == "arena_tap" or action == "launch_balls":
+  if action == "arena_tap":
     if payload["x"] is num:
       pW = asDouble(st["paddleW"], 22.0)
       st["paddleX"] = clampD(asDouble(payload["x"], 50.0), pW * 0.5 + 2.0, 98.0 - pW * 0.5)
@@ -1975,11 +1985,6 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
         balls[i] = bm
       i = i + 1
     st["balls"] = balls
-    return st
-
-  if action == "move_paddle_slider":
-    pW = asDouble(st["paddleW"], 22.0)
-    st["paddleX"] = clampD(asDouble(payload["value"], 50.0), pW * 0.5 + 2.0, 98.0 - pW * 0.5)
     return st
 
   if action == "use_powerup":

@@ -3,10 +3,10 @@
   "id": "org.quds.brick_breaker",
   "name": "Quds Brick Breaker Pro",
   "nameAr": "مُحطّم القوالب برو (100% Pure Quds)",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "author": "Quds Runtime Studio",
-  "description": "100% pure-Quds 2D arcade Brick Breaker built exclusively on generic quds:ui (ui.canvas + ui.ticker + ui.slider)! Features sub-stepped continuous collision detection, gentle starting speed with 3 speed presets, 3D beveled metallic bricks across 10 brick types (Normal, Armored, Steel, Explosive, Regenerating, Reward, Multiplier, Portal, Moving, Chain), all 13 power-ups, 120 procedural levels across 10 themed worlds, Endless/Survival/Daily modes, interactive touch Level Editor, 5 themes, 5 paddle skins, 5 ball skins, achievements, shop, and auto-save.",
-  "descriptionAr": "لعبة تكسير الطوب الاحترافية مبنية بالكامل 100% بلغة قدس الخالصة على لوحة الرسم العامة ui.canvas بدون أي تخصيص للمشغّل! تضم فيزياء دقيقة بكشف تصادم مستمر وسرعة بداية متوازنة مع 3 مستويات سرعة، 10 أنواع طوب معدني ثلاثي الأبعاد (عادي، مقوّى، فولاذ، متفجّر، متجدّد، مكافأة، مضاعف، بوابة، متحرك، سلسلة)، 13 قوة خارقة، 120 مستوى عبر 10 عوالم، محرر مستويات تفاعلي باللمس، 5 ثيمات وتصاميم مضارب وكرات، متجر وإنجازات وحفظ تلقائي.",
+  "description": "100% pure-Quds 2D arcade Brick Breaker built exclusively on generic quds:ui (ui.canvas + ui.ticker)! Features fast, snappy 3-substep CCD physics, 100% direct full-screen touch & drag paddle control + tap/release launch (no bulky slider or launch button), 3D beveled metallic bricks across 10 brick types, all 13 power-ups, 120 procedural levels across 10 themed worlds, Endless/Survival/Daily modes, interactive touch Level Editor, 5 themes, skins, achievements, shop, and auto-save.",
+  "descriptionAr": "لعبة تكسير الطوب الاحترافية مبنية بالكامل 100% بلغة قدس الخالصة على لوحة الرسم العامة ui.canvas! حركة سريعة وسلسة بفيزياء تصادم مستمر، تحكم كامل 100% باللمس والسحب المباشر على ساحة اللعب (بدون شريط تمرير أو زر إطلاق سفلي) ومساحة لعب أوسع تملأ الشاشة، 10 أنواع طوب معدني ثلاثي الأبعاد، 13 قوة خارقة، 120 مستوى عبر 10 عوالم، محرر مستويات تفاعلي باللمس، 5 ثيمات وتصاميم مضارب وكرات، متجر وإنجازات وحفظ تلقائي.",
   "category": "game",
   "tags": [
     "game",
