@@ -1,0 +1,1698 @@
+use quds:ui as ui
+use quds:storage as storage
+use quds:runtime as rt
+
+SAVE_KEY = "galactic_assault_save_v1"
+
+mkMap(pairs: List) -> Map:
+  m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    m["{pairs[i]}"] = pairs[i + 1]
+    i = i + 2
+  return m
+
+isAr(st: Map) -> bool:
+  return "{st['lang']}" != "en"
+
+tr(st: Map, ar: String, en: String) -> String:
+  if isAr(st):
+    return ar
+  return en
+
+# =============================================================================
+# DATA-DRIVEN CATALOGS (20 Ships, 25+ Weapons, 12 Cosmic Regions, 10 Modes, Tech Tree)
+# =============================================================================
+REGIONS = [
+  mkMap(["idx", 0, "id", "earth_orbit", "ar", "مدار الأرض", "en", "Earth Orbit", "s", 1, "e", 12, "col", "#38BDF8", "hzAr", "حطام مداري", "hzEn", "Orbital Debris", "bossAr", "حارس المدار MK-I", "bossEn", "Orbital Warden MK-I"]),
+  mkMap(["idx", 1, "id", "asteroid_belt", "ar", "حزام الكويكبات", "en", "Asteroid Belt", "s", 13, "e", 25, "col", "#F59E0B", "hzAr", "كويكبات كثيفة", "hzEn", "Dense Asteroids", "bossAr", "تايتان الساحق", "bossEn", "Iron Crusher Titan"]),
+  mkMap(["idx", 2, "id", "deep_space", "ar", "الفضاء السحيق", "en", "Deep Space Void", "s", 26, "e", 37, "col", "#818CF8", "hzAr", "ألغام فضائية", "hzEn", "Proximity Mines", "bossAr", "ملكة السديم", "bossEn", "Nebula Weaver Queen"]),
+  mkMap(["idx", 3, "id", "atmosphere", "ar", "الغلاف الجوي", "en", "Planetary Atmosphere", "s", 38, "e", 50, "col", "#0EA5E9", "hzAr", "عواصف رياح", "hzEn", "Atmospheric Gales", "bossAr", "مدمّرة الغلاف", "bossEn", "Stratosphere Dread"]),
+  mkMap(["idx", 4, "id", "frozen_world", "ar", "الكواكب المتجمدة", "en", "Frozen Worlds", "s", 51, "e", 62, "col", "#67E8F9", "hzAr", "شظايا جليدية", "hzEn", "Cryo Shards", "bossAr", "عملاق الجليد", "bossEn", "Cryo-Core Behemoth"]),
+  mkMap(["idx", 5, "id", "volcanic_world", "ar", "الكواكب البركانية", "en", "Volcanic Frontier", "s", 63, "e", 75, "col", "#F97316", "hzAr", "نيازك بركانية", "hzEn", "Magma Meteors", "bossAr", "عملاق الصهارة", "bossEn", "Magma Forge Colossus"]),
+  mkMap(["idx", 6, "id", "alien_station", "ar", "محطات الفضائيين", "en", "Alien Space Stations", "s", 76, "e", 87, "col", "#10B981", "hzAr", "أبراج وألغام", "hzEn", "Station Mines", "bossAr", "سيّد المحطة", "bossEn", "Xeno-Station Overlord"]),
+  mkMap(["idx", 7, "id", "abandoned_civ", "ar", "الحضارات المندثرة", "en", "Abandoned Civilizations", "s", 88, "e", 100, "col", "#EAB308", "hzAr", "أنقاض أثرية", "hzEn", "Ancient Ruins", "bossAr", "الحارس الأثري", "bossEn", "Relic Sentinel Prime"]),
+  mkMap(["idx", 8, "id", "black_hole", "ar", "أفق الثقب الأسود", "en", "Black Hole Horizon", "s", 101, "e", 112, "col", "#C084FC", "hzAr", "شدّ الجاذبية", "hzEn", "Gravity Shear", "bossAr", "مفترس الأفق", "bossEn", "Event Horizon Devourer"]),
+  mkMap(["idx", 9, "id", "nebula_clouds", "ar", "سحب السديم", "en", "Chromatic Nebulas", "s", 113, "e", 125, "col", "#F472B6", "hzAr", "سحب أيونية", "hzEn", "Ion Storms", "bossAr", "سفينة العاصفة", "bossEn", "Chromatic Tempest Ark"]),
+  mkMap(["idx", 10, "id", "hostile_system", "ar", "النظام المعادي", "en", "Hostile Star System", "s", 126, "e", 137, "col", "#EF4444", "hzAr", "وابل نيازك", "hzEn", "Meteor Storm", "bossAr", "أمير الحرب القرمزي", "bossEn", "Crimson Warlord Rex"]),
+  mkMap(["idx", 11, "id", "ancient_structures", "ar", "الهياكل القديمة", "en", "Ancient Structures", "s", 138, "e", 150, "col", "#00F5FF", "hzAr", "أشعة أثرية", "hzEn", "Relic Beams", "bossAr", "آكل النجوم أوميغا", "bossEn", "Omega Star-Eater"])
+]
+
+SHIPS = [
+  mkMap(["id", "vanguard_mk1", "ar", "فانغارد Mk-I", "en", "Vanguard Mk-I", "cls", "light", "clsAr", "مقاتلة خفيفة", "clsEn", "Light Fighter", "hp", 110, "arm", 14, "shd", 75, "spd", 390, "dmg", 100, "crit", 12, "cap", 10, "spAr", "وابل مضاعف", "spEn", "Overdrive Barrage", "cost", 0, "cry", 0, "col", "#38BDF8"]),
+  mkMap(["id", "sparrow_dart", "ar", "سبارو X-7", "en", "Sparrow X-7", "cls", "light", "clsAr", "مقاتلة خفيفة", "clsEn", "Light Fighter", "hp", 100, "arm", 12, "shd", 85, "spd", 420, "dmg", 98, "crit", 15, "cap", 10, "spAr", "نبضة EMP", "spEn", "EMP Pulse", "cost", 350, "cry", 0, "col", "#0EA5E9"]),
+  mkMap(["id", "kestrel_wing", "ar", "جناح كيستريل", "en", "Kestrel Wing", "cls", "light", "clsAr", "مقاتلة خفيفة", "clsEn", "Light Fighter", "hp", 120, "arm", 16, "shd", 90, "spd", 405, "dmg", 106, "crit", 16, "cap", 10, "spAr", "سرب درونز", "spEn", "Drone Swarm", "cost", 520, "cry", 5, "col", "#10B981"]),
+  mkMap(["id", "falcon_needle", "ar", "إبرة الصقر", "en", "Falcon Needle", "cls", "interceptor", "clsAr", "اعتراضية", "clsEn", "Interceptor", "hp", 105, "arm", 15, "shd", 95, "spd", 465, "dmg", 110, "crit", 22, "cap", 12, "spAr", "تسريع طوري", "spEn", "Phase Overclock", "cost", 750, "cry", 8, "col", "#60A5FA"]),
+  mkMap(["id", "zephyr_blade", "ar", "نصل زيفير", "en", "Zephyr Blade", "cls", "interceptor", "clsAr", "اعتراضية", "clsEn", "Interceptor", "hp", 115, "arm", 17, "shd", 105, "spd", 475, "dmg", 114, "crit", 24, "cap", 12, "spAr", "إبطاء الزمن", "spEn", "Chrono Dilate", "cost", 980, "cry", 12, "col", "#818CF8"]),
+  mkMap(["id", "tempest_vector", "ar", "فيكتور العاصفة", "en", "Tempest Vector", "cls", "interceptor", "clsAr", "اعتراضية", "clsEn", "Interceptor", "hp", 125, "arm", 18, "shd", 110, "spd", 485, "dmg", 118, "crit", 26, "cap", 12, "spAr", "وابل مضاعف", "spEn", "Overdrive Barrage", "cost", 1200, "cry", 16, "col", "#EC4899"]),
+  mkMap(["id", "bastion_iron", "ar", "الحصن الحديدي", "en", "Iron Bastion", "cls", "heavy", "clsAr", "مقاتلة ثقيلة", "clsEn", "Heavy Fighter", "hp", 180, "arm", 34, "shd", 130, "spd", 340, "dmg", 126, "crit", 16, "cap", 12, "spAr", "قبة إيجيس", "spEn", "Aegis Dome", "cost", 1450, "cry", 18, "col", "#F59E0B"]),
+  mkMap(["id", "paladin_valkyrie", "ar", "فالكيري MK-IV", "en", "Valkyrie MK-IV", "cls", "heavy", "clsAr", "مقاتلة ثقيلة", "clsEn", "Heavy Fighter", "hp", 195, "arm", 38, "shd", 140, "spd", 350, "dmg", 132, "crit", 18, "cap", 14, "spAr", "مطرقة مدارية", "spEn", "Orbital Hammer", "cost", 1750, "cry", 22, "col", "#EF4444"]),
+  mkMap(["id", "crusader_rex", "ar", "كروسيدر ريكس", "en", "Crusader Rex", "cls", "heavy", "clsAr", "مقاتلة ثقيلة", "clsEn", "Heavy Fighter", "hp", 210, "arm", 42, "shd", 155, "spd", 345, "dmg", 136, "crit", 20, "cap", 14, "spAr", "قبة إيجيس", "spEn", "Aegis Dome", "cost", 2100, "cry", 26, "col", "#14B8A6"]),
+  mkMap(["id", "thunder_anvil", "ar", "سندان الرعد", "en", "Thunder Anvil", "cls", "bomber", "clsAr", "قاذفة", "clsEn", "Bomber", "hp", 225, "arm", 45, "shd", 125, "spd", 315, "dmg", 148, "crit", 20, "cap", 14, "spAr", "مطرقة مدارية", "spEn", "Orbital Hammer", "cost", 2400, "cry", 30, "col", "#F97316"]),
+  mkMap(["id", "cataclysm_b9", "ar", "كاتاكليزم B-9", "en", "Cataclysm B-9", "cls", "bomber", "clsAr", "قاذفة", "clsEn", "Bomber", "hp", 240, "arm", 48, "shd", 145, "spd", 320, "dmg", 156, "crit", 22, "cap", 14, "spAr", "انفجار نوفا", "spEn", "Nova Detonation", "cost", 2800, "cry", 36, "col", "#DC2626"]),
+  mkMap(["id", "wraith_shadow", "ar", "شبح الظل", "en", "Wraith Shadow", "cls", "stealth", "clsAr", "شبحية", "clsEn", "Stealth Ship", "hp", 135, "arm", 22, "shd", 150, "spd", 455, "dmg", 138, "crit", 34, "cap", 14, "spAr", "تخفٍ كمي", "spEn", "Stealth Cloak", "cost", 3100, "cry", 40, "col", "#8B5CF6"]),
+  mkMap(["id", "spectre_eclipse", "ar", "طيف الكسوف", "en", "Spectre Eclipse", "cls", "stealth", "clsAr", "شبحية", "clsEn", "Stealth Ship", "hp", 145, "arm", 25, "shd", 165, "spd", 465, "dmg", 144, "crit", 38, "cap", 15, "spAr", "تخفٍ كمي", "spEn", "Stealth Cloak", "cost", 3600, "cry", 46, "col", "#22D3EE"]),
+  mkMap(["id", "sovereign_dread", "ar", "طراد السيادة", "en", "Sovereign Cruiser", "cls", "cruiser", "clsAr", "طراد حربي", "clsEn", "Battle Cruiser", "hp", 310, "arm", 58, "shd", 220, "spd", 295, "dmg", 162, "crit", 22, "cap", 16, "spAr", "مطرقة مدارية", "spEn", "Orbital Hammer", "cost", 4200, "cry", 55, "col", "#0284C7"]),
+  mkMap(["id", "titan_aegis", "ar", "تايتان إيجيس", "en", "Titan Aegis", "cls", "cruiser", "clsAr", "طراد حربي", "clsEn", "Battle Cruiser", "hp", 350, "arm", 65, "shd", 260, "spd", 290, "dmg", 168, "crit", 24, "cap", 16, "spAr", "قبة إيجيس", "spEn", "Aegis Dome", "cost", 4900, "cry", 65, "col", "#EAB308"]),
+  mkMap(["id", "chronos_lab", "ar", "كرونوس X-0", "en", "Chronos X-0", "cls", "experimental", "clsAr", "تجريبية", "clsEn", "Experimental", "hp", 230, "arm", 42, "shd", 240, "spd", 430, "dmg", 172, "crit", 30, "cap", 18, "spAr", "إبطاء الزمن", "spEn", "Chrono Dilate", "cost", 5600, "cry", 75, "col", "#06B6D4"]),
+  mkMap(["id", "tesla_arc", "ar", "أركون البرق", "en", "Volt Archon", "cls", "experimental", "clsAr", "تجريبية", "clsEn", "Experimental", "hp", 245, "arm", 46, "shd", 265, "spd", 420, "dmg", 178, "crit", 32, "cap", 18, "spAr", "نبضة EMP", "spEn", "EMP Pulse", "cost", 6300, "cry", 85, "col", "#38BDF8"]),
+  mkMap(["id", "singularity_mk9", "ar", "سينغولاريتي IX", "en", "Singularity Mk-IX", "cls", "experimental", "clsAr", "تجريبية", "clsEn", "Experimental", "hp", 260, "arm", 50, "shd", 280, "spd", 425, "dmg", 185, "crit", 34, "cap", 18, "spAr", "انهيار جاذبية", "spEn", "Gravity Collapse", "cost", 7200, "cry", 95, "col", "#A855F7"]),
+  mkMap(["id", "solaris_seraph", "ar", "سيراف سولاريس", "en", "Solaris Seraph", "cls", "legendary", "clsAr", "أسطورية", "clsEn", "Legendary", "hp", 360, "arm", 68, "shd", 340, "spd", 455, "dmg", 205, "crit", 38, "cap", 20, "spAr", "انفجار نوفا", "spEn", "Nova Detonation", "cost", 9000, "cry", 130, "col", "#FACC15"]),
+  mkMap(["id", "quds_hyperion", "ar", "هايبريون قدس", "en", "Quds Hyperion Apex", "cls", "legendary", "clsAr", "أسطورية", "clsEn", "Legendary", "hp", 420, "arm", 76, "shd", 400, "spd", 470, "dmg", 225, "crit", 42, "cap", 20, "spAr", "عاصفة هايبريون", "spEn", "Hyperion Apocalypse", "cost", 12000, "cry", 180, "col", "#00F5FF"])
+]
+
+WEAPONS = [
+  mkMap(["id", "plasma_twin", "ar", "بلازما مزدوجة", "en", "Twin Plasma Cannon", "slot", "primary", "type", "PLASMA", "dmg", 16, "spd", 740, "cost", 0, "col", "#38BDF8"]),
+  mkMap(["id", "plasma_tri", "ar", "بلازما ثلاثية", "en", "Tri-Arc Plasma", "slot", "primary", "type", "PLASMA", "dmg", 15, "spd", 760, "cost", 380, "col", "#22D3EE"]),
+  mkMap(["id", "plasma_heavy", "ar", "بلازما شمسية", "en", "Solar Plasma Repeater", "slot", "primary", "type", "PLASMA", "dmg", 28, "spd", 690, "cost", 850, "col", "#FB923C"]),
+  mkMap(["id", "vulcan_gatling", "ar", "رشاش فولكان", "en", "Vulcan Rotary Gun", "slot", "primary", "type", "KINETIC", "dmg", 10, "spd", 860, "cost", 320, "col", "#FDE047"]),
+  mkMap(["id", "heavy_autocannon", "ar", "مدفع آلي ثقيل", "en", "Titan Autocannon", "slot", "primary", "type", "KINETIC", "dmg", 19, "spd", 820, "cost", 680, "col", "#F59E0B"]),
+  mkMap(["id", "laser_prism", "ar", "ليزر المنشور", "en", "Prism Laser Beam", "slot", "primary", "type", "BEAM", "dmg", 26, "spd", 1200, "cost", 740, "col", "#EC4899"]),
+  mkMap(["id", "laser_cutter", "ar", "ليزر الرمح المزدوج", "en", "Twin Lance Laser", "slot", "primary", "type", "BEAM", "dmg", 22, "spd", 1200, "cost", 1100, "col", "#06B6D4"]),
+  mkMap(["id", "solar_beam", "ar", "شعاع هيليوس", "en", "Solar Helios Beam", "slot", "primary", "type", "BEAM", "dmg", 46, "spd", 1200, "cost", 2400, "col", "#FACC15"]),
+  mkMap(["id", "rail_needle", "ar", "سكة إبرية", "en", "Needle Railgun", "slot", "primary", "type", "RAIL", "dmg", 34, "spd", 1180, "cost", 820, "col", "#93C5FD"]),
+  mkMap(["id", "gauss_sniper", "ar", "مسرّع غاوس", "en", "Gauss Accelerator", "slot", "primary", "type", "RAIL", "dmg", 48, "spd", 1260, "cost", 1450, "col", "#C084FC"]),
+  mkMap(["id", "rail_hyper", "ar", "سكة هايبريون", "en", "Hyperion Dual Rail", "slot", "primary", "type", "RAIL", "dmg", 44, "spd", 1260, "cost", 2100, "col", "#38BDF8"]),
+  mkMap(["id", "omega_rail_beam", "ar", "ثاقب النجوم أوميغا", "en", "Omega Star-Piercer", "slot", "primary", "type", "OMEGA", "dmg", 64, "spd", 1320, "cost", 3600, "col", "#00F5FF"]),
+  mkMap(["id", "pulse_scatter", "ar", "نبضة موجية", "en", "Wave Energy Pulse", "slot", "primary", "type", "PULSE", "dmg", 14, "spd", 640, "cost", 760, "col", "#34D399"]),
+  mkMap(["id", "ion_storm", "ar", "عاصفة الأيونات", "en", "Ion Storm Cannon", "slot", "primary", "type", "ION", "dmg", 26, "spd", 780, "cost", 1280, "col", "#38BDF8"]),
+  mkMap(["id", "arc_coil", "ar", "ملف عاصفة تسلا", "en", "Tesla Storm Coil", "slot", "primary", "type", "ARC", "dmg", 38, "spd", 1020, "cost", 1850, "col", "#7DD3FC"]),
+  mkMap(["id", "nova_mortar", "ar", "هاون نوفا", "en", "Nova Shell Mortar", "slot", "primary", "type", "BLAST", "dmg", 54, "spd", 540, "cost", 1320, "col", "#EA580C"]),
+  mkMap(["id", "cluster_bomb", "ar", "قاذف عنقودي", "en", "Cluster Warhead Pod", "slot", "primary", "type", "BLAST", "dmg", 36, "spd", 560, "cost", 1640, "col", "#DC2626"]),
+  mkMap(["id", "gravity_singularity", "ar", "بئر الجاذبية", "en", "Gravity Well Cannon", "slot", "primary", "type", "GRAV", "dmg", 34, "spd", 460, "cost", 2150, "col", "#A855F7"]),
+  mkMap(["id", "gravity_vortex", "ar", "دوامة المادة المظلمة", "en", "Dark-Matter Vortex", "slot", "primary", "type", "GRAV", "dmg", 44, "spd", 460, "cost", 2850, "col", "#D946EF"]),
+  # Secondary Tactical Weapons
+  mkMap(["id", "seeker_micro", "ar", "صواريخ البحث", "en", "Micro Seeker Missiles", "slot", "secondary", "type", "HOMING", "dmg", 26, "spd", 480, "cost", 0, "col", "#F97316"]),
+  mkMap(["id", "homing_swarm", "ar", "سرب هيدرا", "en", "Hydra Swarm Missiles", "slot", "secondary", "type", "HOMING", "dmg", 24, "spd", 500, "cost", 1150, "col", "#FB7185"]),
+  mkMap(["id", "guided_torpedo", "ar", "طوربيد موجّه", "en", "Guided Plasma Torpedo", "slot", "secondary", "type", "ROCKET", "dmg", 56, "spd", 440, "cost", 1380, "col", "#EF4444"]),
+  mkMap(["id", "ion_lance", "ar", "رمح الأيونات", "en", "Ion Shield-Breaker", "slot", "secondary", "type", "ION", "dmg", 24, "spd", 760, "cost", 620, "col", "#60A5FA"]),
+  mkMap(["id", "arc_tether", "ar", "صاعقة متسلسلة", "en", "Arc Tether Emitter", "slot", "secondary", "type", "ARC", "dmg", 28, "spd", 980, "cost", 1050, "col", "#7DD3FC"]),
+  mkMap(["id", "flak_burst", "ar", "مدفع الشظايا", "en", "Flak Shrapnel Cannon", "slot", "secondary", "type", "BLAST", "dmg", 32, "spd", 620, "cost", 920, "col", "#F59E0B"]),
+  mkMap(["id", "orbital_lance", "ar", "ضربة مدارية", "en", "Orbital Strike Beacon", "slot", "secondary", "type", "ORBITAL", "dmg", 92, "spd", 1400, "cost", 1950, "col", "#38BDF8"]),
+  mkMap(["id", "orbital_hammer_pod", "ar", "مصفوفة مدارية", "en", "Hyperion Orbital Matrix", "slot", "secondary", "type", "ORBITAL", "dmg", 115, "spd", 1400, "cost", 3100, "col", "#00F5FF"]),
+  mkMap(["id", "emp_disruptor", "ar", "معطّل EMP", "en", "EMP Nova Disruptor", "slot", "secondary", "type", "EMP", "dmg", 42, "spd", 540, "cost", 1480, "col", "#818CF8"]),
+  mkMap(["id", "drone_wingman", "ar", "درون الجناح", "en", "Wingman Combat Drone", "slot", "secondary", "type", "DRONE", "dmg", 14, "spd", 760, "cost", 860, "col", "#34D399"]),
+  mkMap(["id", "drone_swarm_pod", "ar", "حظيرة الدرون", "en", "Swarm Interceptor Bay", "slot", "secondary", "type", "DRONE", "dmg", 18, "spd", 780, "cost", 1820, "col", "#22D3EE"]),
+  mkMap(["id", "turret_pointdef", "ar", "برج دفاع آلي", "en", "Point-Defense Turret", "slot", "secondary", "type", "TURRET", "dmg", 16, "spd", 840, "cost", 960, "col", "#2DD4BF"]),
+  mkMap(["id", "turret_sentinel", "ar", "برج سنتينل", "en", "Sentinel Rail Turret", "slot", "secondary", "type", "TURRET", "dmg", 24, "spd", 920, "cost", 1740, "col", "#38BDF8"])
+]
+
+GAME_MODES = [
+  mkMap(["id", "campaign", "ar", "الحملة (150)", "en", "Campaign (150)", "col", "#00F5FF", "icon", "rocket_launch"]),
+  mkMap(["id", "endless", "ar", "البقاء اللانهائي", "en", "Endless Survival", "col", "#F97316", "icon", "all_inclusive"]),
+  mkMap(["id", "boss_rush", "ar", "تحدي الزعماء (20)", "en", "Boss Rush (20)", "col", "#EF4444", "icon", "warning"]),
+  mkMap(["id", "time_attack", "ar", "سباق الزمن", "en", "Time Attack", "col", "#FACC15", "icon", "timer"]),
+  mkMap(["id", "daily", "ar", "المهمة اليومية", "en", "Daily Mission", "col", "#10B981", "icon", "today"]),
+  mkMap(["id", "weekly", "ar", "التحدي الأسبوعي", "en", "Weekly Challenge", "col", "#A855F7", "icon", "emoji_events"]),
+  mkMap(["id", "elite", "ar", "مستوى النخبة", "en", "Elite Difficulty", "col", "#EC4899", "icon", "bolt"]),
+  mkMap(["id", "hardcore", "ar", "الوضع القاسي", "en", "Hardcore Mode", "col", "#DC2626", "icon", "local_fire_department"]),
+  mkMap(["id", "procedural", "ar", "مهمة توليدية", "en", "Procedural Mission", "col", "#38BDF8", "icon", "casino"]),
+  mkMap(["id", "training", "ar", "وضع التدريب", "en", "Training Mode", "col", "#34D399", "icon", "school"])
+]
+
+UPGRADE_SYSTEMS = [
+  mkMap(["key", "shipUpgradeLvl", "ar", "هيكل المركبة (HP)", "en", "Spacecraft Hull (+12% HP)", "base", 120, "max", 20, "col", "#38BDF8"]),
+  mkMap(["key", "weaponUpgradeLvl", "ar", "أنظمة الأسلحة (+12% ضرر)", "en", "Weapons Systems (+12% DMG)", "base", 140, "max", 20, "col", "#F97316"]),
+  mkMap(["key", "shieldUpgradeLvl", "ar", "مولّدات الدروع (+15% درع)", "en", "Shield Matrix (+15% Shield)", "base", 130, "max", 20, "col", "#22D3EE"]),
+  mkMap(["key", "armorUpgradeLvl", "ar", "التدريع الثقيل (+4 درع)", "en", "Composite Armor (+4 Armor)", "base", 110, "max", 20, "col", "#F59E0B"]),
+  mkMap(["key", "engineUpgradeLvl", "ar", "المحركات والدفع (+سرعة)", "en", "Thruster Engines (+Speed)", "base", 115, "max", 20, "col", "#10B981"]),
+  mkMap(["key", "energyUpgradeLvl", "ar", "مفاعل الطاقة (+شحن)", "en", "Energy Reactor (+Charge)", "base", 125, "max", 20, "col", "#818CF8"]),
+  mkMap(["key", "droneUpgradeLvl", "ar", "أسراب الدرون القتالية", "en", "Companion Drones (+Units/DMG)", "base", 180, "max", 12, "col", "#34D399"]),
+  mkMap(["key", "specialUpgradeLvl", "ar", "القدرة الخاصة الفائقة", "en", "Special Ability (+Power/Dur)", "base", 160, "max", 15, "col", "#EC4899"])
+]
+
+TECH_BRANCHES = [
+  mkMap(["key", "techOffense", "ar", "فرع الهجوم الناري", "en", "Assault Offense Branch", "descAr", "+9% ضرر · +5% سرعة إطلاق · +3% حرجة لكل عقدة", "descEn", "+9% DMG · +5% Fire Rate · +3% Crit per node", "col", "#EF4444"]),
+  mkMap(["key", "techDefense", "ar", "فرع إيجيس الدفاعي", "en", "Aegis Defense Branch", "descAr", "+8% صحة · +10% درع · +3 تدريع لكل عقدة", "descEn", "+8% HP · +10% Shield · +3 Armor per node", "col", "#38BDF8"]),
+  mkMap(["key", "techMobility", "ar", "فرع السرعة والمناورة", "en", "Velocity & Magnet Branch", "descAr", "+16 سرعة حركة · +22 مدى المغناطيس لكل عقدة", "descEn", "+16 Speed · +22 Pickup Magnet per node", "col", "#10B981"]),
+  mkMap(["key", "techTactical", "ar", "فرع التكتيك والدرونز", "en", "Tactical & Drone Branch", "descAr", "+8% طاقة · +درون إضافي عند المستوى 2", "descEn", "+8% Energy · +1 Extra Drone at Node 2", "col", "#A855F7"])
+]
+
+ACHIEVEMENTS = [
+  mkMap(["id", "first_sortie", "ar", "الإقلاع الأول", "en", "First Sortie", "metric", "missionsCleared", "goal", 1, "cr", 250, "cry", 8]),
+  mkMap(["id", "ace_50", "ar", "صيّاد النجوم (50 عدو)", "en", "Star Hunter (50 Kills)", "metric", "totalKills", "goal", 50, "cr", 350, "cry", 12]),
+  mkMap(["id", "ace_500", "ar", "قائد الأسطول (500 عدو)", "en", "Fleet Ace (500 Kills)", "metric", "totalKills", "goal", 500, "cr", 1200, "cry", 35]),
+  mkMap(["id", "boss_1", "ar", "قاهر الزعماء", "en", "Boss Slayer", "metric", "totalBosses", "goal", 1, "cr", 450, "cry", 15]),
+  mkMap(["id", "boss_10", "ar", "محطّم العمالقة (10 زعماء)", "en", "Titan Breaker (10 Bosses)", "metric", "totalBosses", "goal", 10, "cr", 2200, "cry", 65]),
+  mkMap(["id", "combo_25", "ar", "سلسلة نارية (×25)", "en", "Chain Fury (x25 Combo)", "metric", "bestCombo", "goal", 25, "cr", 500, "cry", 16]),
+  mkMap(["id", "armada_5", "ar", "أسطول متنامٍ (5 مركبات)", "en", "Growing Armada (5 Ships)", "metric", "shipsOwnedCount", "goal", 5, "cr", 900, "cry", 25]),
+  mkMap(["id", "arsenal_8", "ar", "ترسانة متكاملة (8 أسلحة)", "en", "Full Arsenal (8 Weapons)", "metric", "weaponsOwnedCount", "goal", 8, "cr", 950, "cry", 28]),
+  mkMap(["id", "sector_50", "ar", "فاتح المجرة (50 مهمة)", "en", "Galaxy Conqueror (50 Missions)", "metric", "missionsCleared", "goal", 50, "cr", 3000, "cry", 90]),
+  mkMap(["id", "bench_pro", "ar", "مهندس الأداء", "en", "Performance Engineer", "metric", "benchRuns", "goal", 1, "cr", 300, "cry", 10])
+]
+
+# =============================================================================
+# DEFAULT STATE & PERSISTENCE
+# =============================================================================
+defaultState() -> Map:
+  return mkMap([
+    "hydrated", true,
+    "screen", "menu",
+    "lang", "ar",
+    "credits", 650,
+    "crystals", 25,
+    "rareCores", 3,
+    "xp", 0,
+    "blueprints", 2,
+    "weaponFrags", 4,
+    "dailyClaimed", false,
+    "crates", 2,
+    "highestMission", 1,
+    "unlockAll", false,
+    "missionStars", mkMap([]),
+    "selectedRegion", 0,
+    "shipClassFilter", "all",
+    "weaponSlotFilter", "all",
+    "equippedShip", "vanguard_mk1",
+    "primaryWeapon", "plasma_twin",
+    "secondaryWeapon", "seeker_micro",
+    "ownedShips", mkMap(["vanguard_mk1", true]),
+    "ownedWeapons", mkMap(["plasma_twin", true, "seeker_micro", true]),
+    "shipUpgradeLvl", 0,
+    "weaponUpgradeLvl", 0,
+    "shieldUpgradeLvl", 0,
+    "armorUpgradeLvl", 0,
+    "engineUpgradeLvl", 0,
+    "energyUpgradeLvl", 0,
+    "droneUpgradeLvl", 0,
+    "specialUpgradeLvl", 0,
+    "techOffense", 0,
+    "techDefense", 0,
+    "techMobility", 0,
+    "techTactical", 0,
+    "claimedAch", mkMap([]),
+    # Career Stats
+    "highScore", 0,
+    "totalKills", 0,
+    "totalBosses", 0,
+    "bestCombo", 0,
+    "sortiesPlayed", 0,
+    "benchRuns", 0,
+    "lastBench", mkMap([]),
+    # Settings
+    "freeMovement", true,
+    "autoFire", true,
+    "graphicsQuality", "high",
+    "showPerfOverlay", false,
+    "sfx", true,
+    "music", false,
+    "haptics", true,
+    # Active Combat Session
+    "mode", "campaign",
+    "missionId", 1,
+    "seed", 20261229,
+    "sessionNonce", 1,
+    "restartNonce", 0,
+    "specialNonce", 0,
+    "benchmarkNonce", 0,
+    "paused", false,
+    "curScore", 0,
+    "curWave", 1,
+    "curWaveCount", 3,
+    "curCombo", 0,
+    "curHp", 110,
+    "curMaxHp", 110,
+    "curShield", 75,
+    "curMaxShield", 75,
+    "curEnergy", 55,
+    "curMaxEnergy", 100,
+    "curBossActive", false,
+    "curBossPhase", 1,
+    "resVictory", true,
+    "resStars", 3,
+    "resCredits", 0,
+    "resCrystals", 0,
+    "resRare", 0,
+    "resXp", 0,
+    "resKills", 0,
+    "resBosses", 0,
+    "toast", ""
+  ])
+
+hydrateState(raw: Map) async -> Future<Map>:
+  if raw["hydrated"] == true:
+    return raw
+  st = defaultState()
+  saved = storage.get(SAVE_KEY)
+  if saved != null and (saved is Map):
+    sm = saved as Map
+    for k in sm.keys:
+      st["{k}"] = sm[k]
+  st["hydrated"] = true
+  return st
+
+saveProgress(st: Map) async -> Future<void>:
+  data = mkMap([
+    "lang", st["lang"],
+    "credits", st["credits"],
+    "crystals", st["crystals"],
+    "rareCores", st["rareCores"],
+    "xp", st["xp"],
+    "blueprints", st["blueprints"],
+    "weaponFrags", st["weaponFrags"],
+    "dailyClaimed", st["dailyClaimed"],
+    "crates", st["crates"],
+    "highestMission", st["highestMission"],
+    "unlockAll", st["unlockAll"],
+    "missionStars", st["missionStars"],
+    "equippedShip", st["equippedShip"],
+    "primaryWeapon", st["primaryWeapon"],
+    "secondaryWeapon", st["secondaryWeapon"],
+    "ownedShips", st["ownedShips"],
+    "ownedWeapons", st["ownedWeapons"],
+    "shipUpgradeLvl", st["shipUpgradeLvl"],
+    "weaponUpgradeLvl", st["weaponUpgradeLvl"],
+    "shieldUpgradeLvl", st["shieldUpgradeLvl"],
+    "armorUpgradeLvl", st["armorUpgradeLvl"],
+    "engineUpgradeLvl", st["engineUpgradeLvl"],
+    "energyUpgradeLvl", st["energyUpgradeLvl"],
+    "droneUpgradeLvl", st["droneUpgradeLvl"],
+    "specialUpgradeLvl", st["specialUpgradeLvl"],
+    "techOffense", st["techOffense"],
+    "techDefense", st["techDefense"],
+    "techMobility", st["techMobility"],
+    "techTactical", st["techTactical"],
+    "claimedAch", st["claimedAch"],
+    "highScore", st["highScore"],
+    "totalKills", st["totalKills"],
+    "totalBosses", st["totalBosses"],
+    "bestCombo", st["bestCombo"],
+    "sortiesPlayed", st["sortiesPlayed"],
+    "benchRuns", st["benchRuns"],
+    "freeMovement", st["freeMovement"],
+    "autoFire", st["autoFire"],
+    "graphicsQuality", st["graphicsQuality"],
+    "showPerfOverlay", st["showPerfOverlay"],
+    "sfx", st["sfx"],
+    "music", st["music"],
+    "haptics", st["haptics"]
+  ])
+  storage.set(SAVE_KEY, data)
+
+pilotRank(xp: int) -> int:
+  return 1 + (xp ~/ 350)
+
+rankTitle(st: Map, rk: int) -> String:
+  if rk >= 20:
+    return tr(st, "أدميرال المجرة", "Galactic Admiral")
+  if rk >= 12:
+    return tr(st, "قائد الأسطول", "Fleet Commander")
+  if rk >= 6:
+    return tr(st, "طيار نخبة", "Ace Vanguard")
+  if rk >= 3:
+    return tr(st, "ملازم فضائي", "Star Lieutenant")
+  return tr(st, "طيار مبتدئ", "Space Cadet")
+
+findShip(id: String) -> Map:
+  for s0 in SHIPS:
+    sm = s0 as Map
+    if "{sm['id']}" == id:
+      return sm
+  return SHIPS[0] as Map
+
+findWeapon(id: String) -> Map:
+  for w0 in WEAPONS:
+    wm = w0 as Map
+    if "{wm['id']}" == id:
+      return wm
+  return WEAPONS[0] as Map
+
+countMapKeys(obj: dynamic) -> int:
+  if obj != null and (obj is Map):
+    return (obj as Map).length
+  return 0
+
+totalEarnedStars(st: Map) -> int:
+  ms = st["missionStars"]
+  if ms == null or not (ms is Map):
+    return 0
+  m = ms as Map
+  var tot = 0
+  for k in m.keys:
+    tot = tot + (m[k] as num? ?? 0).toInt()
+  return tot
+
+# =============================================================================
+# SHARED SCI-FI GLASSMORPHIC UI PRIMITIVES (ZERO OVERFLOW ON 360x640!)
+# =============================================================================
+glassPanel(child: Map, pad: double = 12.0, borderCol: String = "#2A38BDF8", tap: String = "", pay: Map? = null) -> Map:
+  return ui.box(
+    glass: true,
+    bg: "#CC0B1528",
+    borderColor: borderCol,
+    borderWidth: 1.0,
+    radius: 16,
+    padding: pad,
+    onTap: if tap.isNotEmpty: tap else: null,
+    payload: pay,
+    child: child
+  )
+
+actionBtn(txt: String, action: String, bg: String, fg: String, iconName: String = "", border: String = "", pay: Map? = null) -> Map:
+  var kids = []
+  if iconName.isNotEmpty:
+    kids.add(ui.icon(iconName, size: 15, color: fg))
+  kids.add(ui.flexible(child: ui.text(txt, size: 11.8, weight: "bold", color: fg, maxLines: 1, overflow: "ellipsis")))
+  return ui.box(
+    bg: bg,
+    borderColor: if border.isNotEmpty: border else: bg,
+    borderWidth: if border.isNotEmpty: 1.0 else: 0.0,
+    radius: 12,
+    px: 10,
+    py: 8,
+    onTap: action,
+    payload: pay,
+    child: ui.row(mainSize: "min", gap: 5, crossAlign: "center", children: kids)
+  )
+
+spaceToggleRow(txt: String, val: bool, action: String, st: Map) -> Map:
+  return ui.box(
+    bg: "#101D35",
+    borderColor: "#2438BDF8",
+    borderWidth: 0.9,
+    radius: 12,
+    px: 11,
+    py: 9,
+    onTap: action,
+    child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+      ui.expanded(child: ui.text(txt, size: 12.0, weight: "bold", color: "#F8FAFC", maxLines: 2)),
+      ui.box(
+        bg: if val: "#00F5FF" else: "#1E293B",
+        borderColor: if val: "#00F5FF" else: "#475569",
+        borderWidth: 1.0,
+        radius: 10,
+        px: 10,
+        py: 4,
+        child: ui.text(if val: tr(st, "مفعّل", "ON") else: tr(st, "متوقف", "OFF"), size: 10.2, weight: "bold", color: if val: "#04101D" else: "#94A3B8")
+      )
+    ])
+  )
+
+currencyStrip(st: Map) -> Map:
+  return ui.row(mainSize: "max", gap: 6, children: [
+    ui.expanded(child: miniChip("₵ {st['credits']}", "#FACC15")),
+    ui.expanded(child: miniChip("◆ {st['crystals']}", "#38BDF8")),
+    ui.expanded(child: miniChip("❖ {st['rareCores']}", "#E879F9"))
+  ])
+
+miniChip(txt: String, col: String) -> Map:
+  return ui.box(
+    bg: "#111E36",
+    borderColor: "#2A475569",
+    borderWidth: 0.9,
+    radius: 10,
+    px: 8,
+    py: 5,
+    child: ui.text(txt, size: 11.2, weight: "bold", color: col, align: "center", maxLines: 1)
+  )
+
+screenHeader(st: Map, titleAr: String, titleEn: String, backScreen: String = "menu") -> Map:
+  return ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+    actionBtn(tr(st, "رجوع", "Back"), "go_screen", "#111E36", "#E2E8F0", "back", "#334155", mkMap(["screen", backScreen])),
+    ui.expanded(child: ui.text(tr(st, titleAr, titleEn), size: 15.5, weight: "bold", color: "#F8FAFC", align: "center", maxLines: 1, overflow: "ellipsis")),
+    ui.box(
+      bg: "#111E36",
+      borderColor: "#334155",
+      borderWidth: 0.8,
+      radius: 10,
+      px: 8,
+      py: 5,
+      child: ui.text("₵ {st['credits']}", size: 10.8, weight: "bold", color: "#FACC15", maxLines: 1)
+    )
+  ])
+
+# =============================================================================
+# SCREEN 1: MAIN MENU
+# =============================================================================
+buildMenuScreen(st: Map) -> Map:
+  rk = pilotRank((st["xp"] as num? ?? 0).toInt())
+  ship = findShip("{st['equippedShip']}")
+  w1 = findWeapon("{st['primaryWeapon']}")
+  w2 = findWeapon("{st['secondaryWeapon']}")
+  curM = (st["highestMission"] as num? ?? 1).toInt()
+  crates = (st["crates"] as num? ?? 0).toInt()
+
+  var modeChips = []
+  for m0 in GAME_MODES:
+    mm = m0 as Map
+    mid = "{mm['id']}"
+    modeChips.add(
+      actionBtn(
+        tr(st, "{mm['ar']}", "{mm['en']}"),
+        "launch_mode",
+        "#111F38",
+        "#F8FAFC",
+        "{mm['icon']}",
+        "{mm['col']}",
+        mkMap(["mode", mid, "missionId", if mid == "campaign": curM else: 1])
+      )
+    )
+
+  return ui.column(scroll: true, padding: 12, gap: 10, crossAlign: "stretch", children: [
+    # Cinematic Hero Banner
+    ui.box(
+      radius: 18,
+      borderColor: "#4400F5FF",
+      borderWidth: 1.1,
+      bg: "#071020",
+      child: ui.column(crossAlign: "stretch", children: [
+        ui.image(asset: "assets/banner.jpg", height: 148, fit: "cover", radius: 17),
+        ui.box(
+          padding: 12,
+          child: ui.column(gap: 6, crossAlign: "stretch", children: [
+            ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+              ui.expanded(child: ui.text(tr(st, "هجوم المجرة · القتال الفضائي", "GALACTIC ASSAULT"), size: 17.5, weight: "bold", color: "#00F5FF", maxLines: 1, overflow: "ellipsis")),
+              ui.box(
+                bg: "#162A4A",
+                borderColor: "#00F5FF",
+                borderWidth: 0.9,
+                radius: 9,
+                px: 8,
+                py: 3,
+                onTap: "toggle_lang",
+                child: ui.text(if isAr(st): "EN" else: "عربي", size: 10.5, weight: "bold", color: "#00F5FF")
+              )
+            ]),
+            ui.text(
+              tr(st, "الرتبة {rk} · {rankTitle(st, rk)} · ★ {totalEarnedStars(st)}/450", "Rank {rk} · {rankTitle(st, rk)} · ★ {totalEarnedStars(st)}/450"),
+              size: 11.5,
+              color: "#94A3B8",
+              maxLines: 1
+            ),
+            currencyStrip(st)
+          ])
+        )
+      ])
+    ),
+
+    # Active Ship Loadout + Quick Launch
+    glassPanel(
+      ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text(tr(st, "المركبة الجاهزة: {ship['ar']}", "Active Ship: {ship['en']}"), size: 13.0, weight: "bold", color: "#F8FAFC", maxLines: 1, overflow: "ellipsis"),
+              ui.text(tr(st, "{w1['ar']} + {w2['ar']}", "{w1['en']} + {w2['en']}"), size: 10.8, color: "#94A3B8", maxLines: 1, overflow: "ellipsis")
+            ])
+          ),
+          actionBtn(tr(st, "انطلاق #{curM}", "SORTIE #{curM}"), "launch_mode", "#00F5FF", "#04101D", "play_arrow", "", mkMap(["mode", "campaign", "missionId", curM]))
+        ]),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: actionBtn(tr(st, "خريطة المجرة", "Galaxy Map"), "go_screen", "#13233E", "#38BDF8", "public", "#38BDF8", mkMap(["screen", "galaxy"]))),
+          ui.expanded(child: actionBtn(tr(st, "المهام (150)", "Missions (150)"), "go_screen", "#13233E", "#FACC15", "map", "#FACC15", mkMap(["screen", "missions"])))
+        ])
+      ]),
+      12.0,
+      "#4400F5FF"
+    ),
+
+    # Daily Login & Treasure Crates Bar
+    glassPanel(
+      ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+        ui.expanded(
+          child: actionBtn(
+            if st["dailyClaimed"] == true: tr(st, "تم استلام المكافأة", "Daily Claimed") else: tr(st, "مكافأة اليوم +300₵", "Daily Login +300₵"),
+            "claim_daily",
+            if st["dailyClaimed"] == true: "#1E293B" else: "#10B981",
+            if st["dailyClaimed"] == true: "#94A3B8" else: "#04101D",
+            "card_giftcard"
+          )
+        ),
+        ui.expanded(
+          child: actionBtn(
+            tr(st, "فتح صندوق ({crates})", "Open Crate ({crates})"),
+            "open_crate",
+            if crates > 0: "#F59E0B" else: "#1E293B",
+            if crates > 0: "#04101D" else: "#94A3B8",
+            "inventory_2"
+          )
+        )
+      ]),
+      10.0,
+      "#33F59E0B"
+    ),
+
+    # Fleet & Progression Hub (Hangar, Weapons, Workshop, Tech Tree)
+    glassPanel(
+      ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text(tr(st, "إدارة الأسطول والتطوير", "FLEET COMMAND & UPGRADES"), size: 12.2, weight: "bold", color: "#38BDF8"),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: actionBtn(tr(st, "الحظيرة (20)", "Hangar (20)"), "go_screen", "#13233E", "#F8FAFC", "flight", "#38BDF8", mkMap(["screen", "hangar"]))),
+          ui.expanded(child: actionBtn(tr(st, "الأسلحة (32)", "Weapons (32)"), "go_screen", "#13233E", "#F8FAFC", "gps_fixed", "#F97316", mkMap(["screen", "weapons"])))
+        ]),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: actionBtn(tr(st, "ورشة الترقية", "Workshop"), "go_screen", "#13233E", "#F8FAFC", "build", "#10B981", mkMap(["screen", "workshop"]))),
+          ui.expanded(child: actionBtn(tr(st, "شجرة التقنية", "Tech Tree"), "go_screen", "#13233E", "#F8FAFC", "hub", "#A855F7", mkMap(["screen", "tech"])))
+        ]),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: actionBtn(tr(st, "الإنجازات", "Achievements"), "go_screen", "#13233E", "#F8FAFC", "emoji_events", "#FACC15", mkMap(["screen", "achievements"]))),
+          ui.expanded(child: actionBtn(tr(st, "الإحصاءات", "Stats/Bench"), "go_screen", "#13233E", "#F8FAFC", "analytics", "#22D3EE", mkMap(["screen", "stats"]))),
+          ui.expanded(child: actionBtn(tr(st, "الإعدادات", "Settings"), "go_screen", "#13233E", "#F8FAFC", "settings", "#94A3B8", mkMap(["screen", "settings"])))
+        ])
+      ]),
+      11.0
+    ),
+
+    # All 10 Game Modes Selector
+    glassPanel(
+      ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text(tr(st, "أوضاع اللعب الـ 10", "10 COMBAT MODES"), size: 12.2, weight: "bold", color: "#FACC15"),
+        ui.row(gap: 6, wrap: true, children: modeChips)
+      ]),
+      11.0,
+      "#33FACC15"
+    ),
+    ui.box(height: 12)
+  ])
+
+# =============================================================================
+# SCREEN 2: INTERACTIVE GALAXY MAP (12 COSMIC REGIONS)
+# =============================================================================
+buildGalaxyScreen(st: Map) -> Map:
+  highM = (st["highestMission"] as num? ?? 1).toInt()
+  unlockAll = st["unlockAll"] == true
+  var cards = []
+  for r0 in REGIONS:
+    rm = r0 as Map
+    idx = (rm["idx"] as num).toInt()
+    sM = (rm["s"] as num).toInt()
+    eM = (rm["e"] as num).toInt()
+    unlocked = unlockAll or highM >= sM
+    cards.add(
+      glassPanel(
+        ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+          ui.box(
+            bg: if unlocked: "{rm['col']}" else: "#334155",
+            radius: 11,
+            width: 34,
+            height: 34,
+            child: ui.center(child: ui.text("{idx + 1}", size: 13.5, weight: "bold", color: if unlocked: "#04101D" else: "#94A3B8"))
+          ),
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text(tr(st, "{rm['ar']}", "{rm['en']}"), size: 13.0, weight: "bold", color: if unlocked: "#F8FAFC" else: "#64748B", maxLines: 1, overflow: "ellipsis"),
+              ui.text(tr(st, "المهام {sM}–{eM} · خطر: {rm['hzAr']} · الزعيم: {rm['bossAr']}", "Missions {sM}–{eM} · Hazard: {rm['hzEn']} · Boss: {rm['bossEn']}"), size: 10.2, color: "#94A3B8", maxLines: 2)
+            ])
+          ),
+          actionBtn(
+            if unlocked: tr(st, "استكشاف", "Explore") else: tr(st, "مغلق", "Locked"),
+            if unlocked: "select_region_missions" else: "noop",
+            if unlocked: "{rm['col']}" else: "#1E293B",
+            if unlocked: "#04101D" else: "#64748B",
+            "",
+            "",
+            mkMap(["region", idx])
+          )
+        ]),
+        10.0,
+        if unlocked: "{rm['col']}" else: "#1E293B"
+      )
+    )
+
+  return ui.column(scroll: true, padding: 12, gap: 9, crossAlign: "stretch", children: [
+    screenHeader(st, "خريطة المجرة (12 منطقة)", "Galaxy Map (12 Regions)"),
+    ui.column(gap: 8, crossAlign: "stretch", children: cards),
+    ui.box(height: 12)
+  ])
+
+# =============================================================================
+# SCREEN 3: MISSION SELECTION (150 CAMPAIGN MISSIONS)
+# =============================================================================
+buildMissionsScreen(st: Map) -> Map:
+  selIdx = (st["selectedRegion"] as num? ?? 0).toInt()
+  reg = REGIONS[selIdx] as Map
+  sM = (reg["s"] as num).toInt()
+  eM = (reg["e"] as num).toInt()
+  highM = (st["highestMission"] as num? ?? 1).toInt()
+  unlockAll = st["unlockAll"] == true
+  mStars = if st["missionStars"] is Map: st["missionStars"] as Map else: mkMap([])
+
+  var regTabs = []
+  for r0 in REGIONS:
+    rm = r0 as Map
+    rIdx = (rm["idx"] as num).toInt()
+    act = rIdx == selIdx
+    regTabs.add(
+      ui.box(
+        bg: if act: "{rm['col']}" else: "#111E36",
+        borderColor: "{rm['col']}",
+        borderWidth: 1.0,
+        radius: 10,
+        px: 9,
+        py: 5,
+        onTap: "select_region",
+        payload: mkMap(["region", rIdx]),
+        child: ui.text("{rIdx + 1}. {tr(st, rm['ar'], rm['en'])}", size: 10.6, weight: "bold", color: if act: "#04101D" else: "#E2E8F0", maxLines: 1)
+      )
+    )
+
+  var rows = []
+  var m = sM
+  while m <= eM:
+    unlocked = unlockAll or m <= highM
+    stars = (mStars["{m}"] as num? ?? 0).toInt()
+    isBoss = (m == eM) or (m % 8 == 0) or (m == 1)
+    starTxt = if stars >= 3: "★★★" else if stars == 2: "★★☆" else if stars == 1: "★☆☆" else: "☆☆☆"
+    rows.add(
+      glassPanel(
+        ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text(
+                if isBoss: tr(st, "المهمة #{m} · ☠ معركة زعيم", "Mission #{m} · ☠ BOSS") else: tr(st, "المهمة #{m} · {reg['ar']}", "Mission #{m} · {reg['en']}"),
+                size: 12.6,
+                weight: "bold",
+                color: if isBoss: "#FACC15" else: "#F8FAFC",
+                maxLines: 1,
+                overflow: "ellipsis"
+              ),
+              ui.text("{starTxt}  ·  +{140 + m * 18}₵  ·  +{5 + (m ~/ 8)}◆", size: 10.4, color: "#94A3B8", maxLines: 1)
+            ])
+          ),
+          actionBtn(
+            if unlocked: tr(st, "قتال", "Launch") else: tr(st, "مغلق", "Locked"),
+            if unlocked: "launch_mode" else: "noop",
+            if unlocked: "{reg['col']}" else: "#1E293B",
+            if unlocked: "#04101D" else: "#64748B",
+            if unlocked: "play_arrow" else: "lock",
+            "",
+            mkMap(["mode", "campaign", "missionId", m])
+          )
+        ]),
+        9.0,
+        if isBoss: "#55FACC15" else: "#2A38BDF8"
+      )
+    )
+    m = m + 1
+
+  return ui.column(scroll: true, padding: 12, gap: 9, crossAlign: "stretch", children: [
+    screenHeader(st, "المهام (150 مهمة)", "Missions (150 Levels)", "galaxy"),
+    ui.scrollRow(gap: 6, children: regTabs),
+    ui.column(gap: 7, crossAlign: "stretch", children: rows),
+    ui.box(height: 12)
+  ])
+
+# =============================================================================
+# SCREEN 4: LIVE 2.5D SPACE COMBAT GAMEPLAY HUD + PAUSE DIALOG
+# =============================================================================
+buildPlayScreen(st: Map) -> Map:
+  hp = (st["curHp"] as num? ?? 110).toInt()
+  maxHp = (st["curMaxHp"] as num? ?? 110).toInt()
+  shd = (st["curShield"] as num? ?? 75).toInt()
+  maxShd = (st["curMaxShield"] as num? ?? 75).toInt()
+  eng = (st["curEnergy"] as num? ?? 55).toInt()
+  maxEng = (st["curMaxEnergy"] as num? ?? 100).toInt()
+  spReady = eng >= maxEng - 1 or "{st['mode']}" == "training"
+
+  topHud = ui.box(
+    bg: "#CC091324",
+    borderColor: "#3300F5FF",
+    borderWidth: 0.9,
+    radius: 13,
+    px: 8,
+    py: 6,
+    child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+      ui.box(
+        bg: "#13233E",
+        borderColor: "#334155",
+        borderWidth: 1.0,
+        radius: 10,
+        px: 8,
+        py: 7,
+        onTap: "toggle_pause",
+        child: ui.icon("pause", size: 16, color: "#F8FAFC")
+      ),
+      ui.expanded(
+        child: ui.column(gap: 2, crossAlign: "stretch", children: [
+          ui.row(mainSize: "max", align: "between", gap: 4, children: [
+            ui.flexible(child: ui.text("♥ {hp}/{maxHp}", size: 9.6, weight: "bold", color: "#22C55E", maxLines: 1, overflow: "ellipsis")),
+            ui.flexible(child: ui.text("🛡 {shd}/{maxShd}", size: 9.6, weight: "bold", color: "#38BDF8", maxLines: 1, overflow: "ellipsis")),
+            ui.flexible(child: ui.text("★ {st['curScore']}", size: 9.8, weight: "bold", color: "#FACC15", maxLines: 1, overflow: "ellipsis"))
+          ]),
+          ui.row(mainSize: "max", align: "between", gap: 4, children: [
+            ui.flexible(child: ui.text(tr(st, "موجة {st['curWave']} · ×{st['curCombo']}", "W{st['curWave']} · x{st['curCombo']}"), size: 9.4, color: "#94A3B8", maxLines: 1, overflow: "ellipsis")),
+            ui.flexible(child: ui.text("⚡ {eng}/{maxEng}", size: 9.4, weight: "bold", color: if spReady: "#00F5FF" else: "#818CF8", maxLines: 1, overflow: "ellipsis"))
+          ])
+        ])
+      ),
+      actionBtn(
+        tr(st, "فائق", "ULT"),
+        "trigger_special",
+        if spReady: "#00F5FF" else: "#1E293B",
+        if spReady: "#04101D" else: "#64748B",
+        "bolt"
+      )
+    ])
+  )
+
+  arena = ui.expanded(
+    child: ui.spaceCombat(
+      key: "galactic_combat_arena",
+      mode: "{st['mode']}",
+      missionId: (st["missionId"] as num? ?? 1).toInt(),
+      seed: (st["seed"] as num? ?? 20261229).toInt(),
+      sessionNonce: (st["sessionNonce"] as num? ?? 1).toInt(),
+      paused: st["paused"] == true,
+      shipId: "{st['equippedShip']}",
+      primaryWeaponId: "{st['primaryWeapon']}",
+      secondaryWeaponId: "{st['secondaryWeapon']}",
+      freeMovement: st["freeMovement"] != false,
+      autoFire: st["autoFire"] != false,
+      shipUpgradeLvl: (st["shipUpgradeLvl"] as num? ?? 0).toInt(),
+      weaponUpgradeLvl: (st["weaponUpgradeLvl"] as num? ?? 0).toInt(),
+      shieldUpgradeLvl: (st["shieldUpgradeLvl"] as num? ?? 0).toInt(),
+      armorUpgradeLvl: (st["armorUpgradeLvl"] as num? ?? 0).toInt(),
+      engineUpgradeLvl: (st["engineUpgradeLvl"] as num? ?? 0).toInt(),
+      energyUpgradeLvl: (st["energyUpgradeLvl"] as num? ?? 0).toInt(),
+      droneUpgradeLvl: (st["droneUpgradeLvl"] as num? ?? 0).toInt(),
+      specialUpgradeLvl: (st["specialUpgradeLvl"] as num? ?? 0).toInt(),
+      techOffense: (st["techOffense"] as num? ?? 0).toInt(),
+      techDefense: (st["techDefense"] as num? ?? 0).toInt(),
+      techMobility: (st["techMobility"] as num? ?? 0).toInt(),
+      techTactical: (st["techTactical"] as num? ?? 0).toInt(),
+      graphicsQuality: "{st['graphicsQuality']}",
+      showPerfOverlay: st["showPerfOverlay"] == true,
+      sfx: st["sfx"] != false,
+      music: st["music"] == true,
+      haptics: st["haptics"] != false,
+      specialNonce: (st["specialNonce"] as num? ?? 0).toInt(),
+      restartNonce: (st["restartNonce"] as num? ?? 0).toInt(),
+      benchmarkNonce: (st["benchmarkNonce"] as num? ?? 0).toInt(),
+      radius: 14,
+      onEvent: "space_event"
+    )
+  )
+
+  bottomBar = ui.row(mainSize: "max", gap: 6, children: [
+    ui.expanded(
+      child: actionBtn(
+        if st["autoFire"] != false: tr(st, "إطلاق تلقائي ✓", "Auto-Fire ✓") else: tr(st, "إطلاق يدوي", "Manual Fire"),
+        "toggle_autofire",
+        if st["autoFire"] != false: "#0E3A4A" else: "#1E293B",
+        "#00F5FF",
+        "gps_fixed",
+        "#38BDF8"
+      )
+    ),
+    ui.expanded(
+      child: actionBtn(
+        if st["freeMovement"] != false: tr(st, "طيران حر 2D", "Free Flight") else: tr(st, "حركة أفقية", "Horizontal"),
+        "toggle_freemove",
+        "#13233E",
+        "#E2E8F0",
+        "open_with",
+        "#475569"
+      )
+    ),
+    ui.expanded(
+      child: actionBtn(
+        tr(st, "تبديل السلاح", "Cycle Wpn"),
+        "cycle_primary_weapon",
+        "#13233E",
+        "#FACC15",
+        "swap_horiz",
+        "#F59E0B"
+      )
+    )
+  ])
+
+  return ui.column(mainSize: "max", padding: 8, gap: 6, crossAlign: "stretch", children: [
+    topHud,
+    arena,
+    bottomBar
+  ])
+
+buildPauseDialog(st: Map) -> Map?:
+  if st["screen"] != "play" or st["paused"] != true:
+    return null
+  return ui.dialog(
+    key: "galactic_pause_dlg",
+    title: tr(st, "إيقاف مؤقت", "Mission Paused"),
+    subtitle: tr(st, "المهمة #{st['missionId']} · {st['mode']}", "Mission #{st['missionId']} · {st['mode']}"),
+    open: true,
+    radius: 20,
+    onDismiss: "toggle_pause",
+    content: ui.column(gap: 7, crossAlign: "stretch", children: [
+      spaceToggleRow(tr(st, "إطلاق النار التلقائي", "Auto-Fire Weapons"), st["autoFire"] != false, "toggle_autofire", st),
+      spaceToggleRow(tr(st, "الطيران الحر في كل الاتجاهات", "Unrestricted 2D Flight"), st["freeMovement"] != false, "toggle_freemove", st),
+      spaceToggleRow(tr(st, "المؤثرات الصوتية (SFX)", "Sound Effects (SFX)"), st["sfx"] != false, "toggle_sfx", st),
+      spaceToggleRow(tr(st, "مؤشر الأداء (FPS / Physics)", "Performance Overlay (FPS)"), st["showPerfOverlay"] == true, "toggle_perf", st)
+    ]),
+    actions: [
+      actionBtn(tr(st, "استئناف", "Resume"), "toggle_pause", "#00F5FF", "#04101D", "play_arrow"),
+      actionBtn(tr(st, "إعادة", "Restart"), "restart_mission", "#1E293B", "#F8FAFC", "refresh", "#475569"),
+      actionBtn(tr(st, "انسحاب", "Menu"), "exit_to_menu", "#EF4444", "#FFFFFF", "home")
+    ]
+  )
+
+# =============================================================================
+# SCREEN 5: SPACECRAFT HANGAR (20 ORIGINAL SPACECRAFT ACROSS 8 CLASSES)
+# =============================================================================
+buildHangarScreen(st: Map) -> Map:
+  curShip = "{st['equippedShip']}"
+  flt = "{st['shipClassFilter']}"
+  owned = if st["ownedShips"] is Map: st["ownedShips"] as Map else: mkMap([])
+
+  clsTabs = [
+    mkMap(["id", "all", "ar", "الكل (20)", "en", "All (20)"]),
+    mkMap(["id", "light", "ar", "خفيفة", "en", "Light"]),
+    mkMap(["id", "interceptor", "ar", "اعتراضية", "en", "Interceptor"]),
+    mkMap(["id", "heavy", "ar", "ثقيلة", "en", "Heavy"]),
+    mkMap(["id", "bomber", "ar", "قاذفة", "en", "Bomber"]),
+    mkMap(["id", "stealth", "ar", "شبحية", "en", "Stealth"]),
+    mkMap(["id", "cruiser", "ar", "طرادات", "en", "Cruiser"]),
+    mkMap(["id", "experimental", "ar", "تجريبية", "en", "Experimental"]),
+    mkMap(["id", "legendary", "ar", "أسطورية", "en", "Legendary"])
+  ]
+  var tabWidgets = []
+  for t0 in clsTabs:
+    tm = t0 as Map
+    tid = "{tm['id']}"
+    act = tid == flt
+    tabWidgets.add(
+      ui.box(
+        bg: if act: "#00F5FF" else: "#111E36",
+        borderColor: "#38BDF8",
+        borderWidth: 0.9,
+        radius: 10,
+        px: 9,
+        py: 5,
+        onTap: "set_ship_filter",
+        payload: mkMap(["cls", tid]),
+        child: ui.text(tr(st, "{tm['ar']}", "{tm['en']}"), size: 10.6, weight: "bold", color: if act: "#04101D" else: "#E2E8F0")
+      )
+    )
+
+  var cards = []
+  for s0 in SHIPS:
+    sm = s0 as Map
+    if flt != "all" and "{sm['cls']}" != flt:
+      continue
+    sid = "{sm['id']}"
+    isOwned = owned[sid] == true
+    isEq = curShip == sid
+    cost = (sm["cost"] as num).toInt()
+    cry = (sm["cry"] as num).toInt()
+    cards.add(
+      glassPanel(
+        ui.column(gap: 6, crossAlign: "stretch", children: [
+          ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+            ui.expanded(
+              child: ui.column(gap: 2, crossAlign: "start", children: [
+                ui.text(tr(st, "{sm['ar']}", "{sm['en']}"), size: 13.5, weight: "bold", color: "{sm['col']}", maxLines: 1, overflow: "ellipsis"),
+                ui.text(tr(st, "{sm['clsAr']} · قدرة: {sm['spAr']}", "{sm['clsEn']} · Special: {sm['spEn']}"), size: 10.4, color: "#94A3B8", maxLines: 1, overflow: "ellipsis")
+              ])
+            ),
+            if isEq:
+              ui.box(bg: "#10B981", radius: 9, px: 9, py: 5, child: ui.text(tr(st, "مجهّزة ✓", "Equipped ✓"), size: 10.5, weight: "bold", color: "#04101D"))
+            else if isOwned:
+              actionBtn(tr(st, "تجهيز", "Equip"), "equip_ship", "#00F5FF", "#04101D", "", "", mkMap(["id", sid]))
+            else:
+              actionBtn("{cost}₵ / {cry}◆", "buy_ship", "#F59E0B", "#04101D", "", "", mkMap(["id", sid, "cost", cost, "cry", cry]))
+          ]),
+          ui.row(mainSize: "max", gap: 5, children: [
+            ui.expanded(child: miniChip("HP {sm['hp']}", "#22C55E")),
+            ui.expanded(child: miniChip("SHD {sm['shd']}", "#38BDF8")),
+            ui.expanded(child: miniChip("ARM {sm['arm']}", "#F59E0B")),
+            ui.expanded(child: miniChip("DMG {sm['dmg']}%", "#EF4444"))
+          ]),
+          ui.text(
+            tr(st, "السرعة: {sm['spd']} · الحرجة: {sm['crit']}% · حد الترقية: Lv.{sm['cap']}", "Speed: {sm['spd']} · Crit: {sm['crit']}% · Upgrade Cap: Lv.{sm['cap']}"),
+            size: 10.0,
+            color: "#94A3B8",
+            maxLines: 1
+          )
+        ]),
+        10.0,
+        if isEq: "#00F5FF" else: "#2A38BDF8"
+      )
+    )
+
+  return ui.column(scroll: true, padding: 12, gap: 9, crossAlign: "stretch", children: [
+    screenHeader(st, "حظيرة المركبات (20)", "Spacecraft Hangar (20)"),
+    currencyStrip(st),
+    ui.scrollRow(gap: 6, children: tabWidgets),
+    ui.column(gap: 8, crossAlign: "stretch", children: cards),
+    ui.box(height: 12)
+  ])
+
+# =============================================================================
+# SCREEN 6: WEAPON INVENTORY (32 ORIGINAL WEAPONS ACROSS 15 ARCHETYPES)
+# =============================================================================
+buildWeaponsScreen(st: Map) -> Map:
+  pW = "{st['primaryWeapon']}"
+  sW = "{st['secondaryWeapon']}"
+  flt = "{st['weaponSlotFilter']}"
+  owned = if st["ownedWeapons"] is Map: st["ownedWeapons"] as Map else: mkMap([])
+
+  var cards = []
+  for w0 in WEAPONS:
+    wm = w0 as Map
+    slot = "{wm['slot']}"
+    if flt != "all" and slot != flt:
+      continue
+    wid = "{wm['id']}"
+    isOwned = owned[wid] == true
+    isEq = (wid == pW) or (wid == sW)
+    cost = (wm["cost"] as num).toInt()
+    slotLbl = if slot == "primary": tr(st, "أساسي", "Primary") else: tr(st, "ثانوي", "Secondary")
+    cards.add(
+      glassPanel(
+        ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text(tr(st, "{wm['ar']}", "{wm['en']}"), size: 12.8, weight: "bold", color: "{wm['col']}", maxLines: 1, overflow: "ellipsis"),
+              ui.text("{wm['type']} · DMG {wm['dmg']} · SPD {wm['spd']} · {slotLbl}", size: 10.2, color: "#94A3B8", maxLines: 1, overflow: "ellipsis")
+            ])
+          ),
+          if isEq:
+            ui.box(bg: "#10B981", radius: 9, px: 9, py: 5, child: ui.text(tr(st, "مجهّز ✓", "Active ✓"), size: 10.2, weight: "bold", color: "#04101D"))
+          else if isOwned:
+            actionBtn(tr(st, "تجهيز", "Equip"), "equip_weapon", "#00F5FF", "#04101D", "", "", mkMap(["id", wid, "slot", slot]))
+          else:
+            actionBtn("{cost}₵", "buy_weapon", "#F59E0B", "#04101D", "", "", mkMap(["id", wid, "cost", cost, "slot", slot]))
+        ]),
+        9.0,
+        if isEq: "#00F5FF" else: "#2A38BDF8"
+      )
+    )
+
+  return ui.column(scroll: true, padding: 12, gap: 9, crossAlign: "stretch", children: [
+    screenHeader(st, "ترسانة الأسلحة (32)", "Weapon Arsenal (32)"),
+    currencyStrip(st),
+    ui.row(mainSize: "max", gap: 6, children: [
+      ui.expanded(child: actionBtn(tr(st, "الكل", "All"), "set_weapon_filter", if flt == "all": "#00F5FF" else: "#111E36", if flt == "all": "#04101D" else: "#E2E8F0", "", "#38BDF8", mkMap(["slot", "all"]))),
+      ui.expanded(child: actionBtn(tr(st, "أساسية", "Primary"), "set_weapon_filter", if flt == "primary": "#00F5FF" else: "#111E36", if flt == "primary": "#04101D" else: "#E2E8F0", "", "#38BDF8", mkMap(["slot", "primary"]))),
+      ui.expanded(child: actionBtn(tr(st, "ثانوية", "Secondary"), "set_weapon_filter", if flt == "secondary": "#00F5FF" else: "#111E36", if flt == "secondary": "#04101D" else: "#E2E8F0", "", "#38BDF8", mkMap(["slot", "secondary"])))
+    ]),
+    ui.column(gap: 7, crossAlign: "stretch", children: cards),
+    ui.box(height: 12)
+  ])
+
+# =============================================================================
+# SCREEN 7: UPGRADE WORKSHOP (8 SHIP SUBSYSTEMS)
+# =============================================================================
+buildWorkshopScreen(st: Map) -> Map:
+  var items = []
+  for u0 in UPGRADE_SYSTEMS:
+    um = u0 as Map
+    uk = "{um['key']}"
+    lvl = (st[uk] as num? ?? 0).toInt()
+    maxL = (um["max"] as num).toInt()
+    cost = (um["base"] as num).toInt() + lvl * 95
+    items.add(
+      glassPanel(
+        ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text(tr(st, "{um['ar']}", "{um['en']}"), size: 12.6, weight: "bold", color: "{um['col']}", maxLines: 1, overflow: "ellipsis"),
+              ui.text("Lv.{lvl} / {maxL}", size: 10.6, color: "#94A3B8")
+            ])
+          ),
+          if lvl >= maxL:
+            ui.box(bg: "#10B981", radius: 9, px: 10, py: 5, child: ui.text("MAX", size: 10.5, weight: "bold", color: "#04101D"))
+          else:
+            actionBtn(tr(st, "ترقية {cost}₵", "Upgrade {cost}₵"), "buy_upgrade", "{um['col']}", "#04101D", "upgrade", "", mkMap(["key", uk, "cost", cost, "max", maxL]))
+        ]),
+        10.0,
+        "#2A38BDF8"
+      )
+    )
+
+  return ui.column(scroll: true, padding: 12, gap: 9, crossAlign: "stretch", children: [
+    screenHeader(st, "ورشة الترقية (8 أنظمة)", "Upgrade Workshop (8 Systems)"),
+    currencyStrip(st),
+    ui.column(gap: 8, crossAlign: "stretch", children: items),
+    ui.box(height: 12)
+  ])
+
+# =============================================================================
+# SCREEN 8: BRANCHING TECHNOLOGY TREE (4 STRATEGIC BRANCHES)
+# =============================================================================
+buildTechScreen(st: Map) -> Map:
+  var items = []
+  for b0 in TECH_BRANCHES:
+    bm = b0 as Map
+    bk = "{bm['key']}"
+    lvl = (st[bk] as num? ?? 0).toInt()
+    cryCost = 8 + lvl * 8
+    var pips = []
+    var p = 0
+    while p < 5:
+      pips.add(
+        ui.expanded(
+          child: ui.box(
+            bg: if p < lvl: "{bm['col']}" else: "#1E293B",
+            radius: 5,
+            height: 8
+          )
+        )
+      )
+      p = p + 1
+    items.add(
+      glassPanel(
+        ui.column(gap: 7, crossAlign: "stretch", children: [
+          ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+            ui.expanded(
+              child: ui.column(gap: 2, crossAlign: "start", children: [
+                ui.text(tr(st, "{bm['ar']} (عقدة {lvl}/5)", "{bm['en']} (Node {lvl}/5)"), size: 13.0, weight: "bold", color: "{bm['col']}", maxLines: 1, overflow: "ellipsis"),
+                ui.text(tr(st, "{bm['descAr']}", "{bm['descEn']}"), size: 10.4, color: "#CBD5E1", maxLines: 2)
+              ])
+            ),
+            if lvl >= 5:
+              ui.box(bg: "#10B981", radius: 9, px: 9, py: 5, child: ui.text("MAX", size: 10.5, weight: "bold", color: "#04101D"))
+            else:
+              actionBtn("◆ {cryCost}", "buy_tech", "{bm['col']}", "#04101D", "hub", "", mkMap(["key", bk, "cost", cryCost]))
+          ]),
+          ui.row(mainSize: "max", gap: 5, children: pips)
+        ]),
+        11.0,
+        "{bm['col']}"
+      )
+    )
+
+  return ui.column(scroll: true, padding: 12, gap: 9, crossAlign: "stretch", children: [
+    screenHeader(st, "شجرة التقنية (4 فروع)", "Technology Tree (4 Branches)"),
+    currencyStrip(st),
+    ui.column(gap: 9, crossAlign: "stretch", children: items),
+    ui.box(height: 12)
+  ])
+
+# =============================================================================
+# SCREEN 9: MISSION RESULTS DEBRIEFING
+# =============================================================================
+buildResultScreen(st: Map) -> Map:
+  win = st["resVictory"] == true
+  stars = (st["resStars"] as num? ?? 3).toInt()
+  starRow = if stars >= 3: "★ ★ ★" else if stars == 2: "★ ★ ☆" else: "★ ☆ ☆"
+  mId = (st["missionId"] as num? ?? 1).toInt()
+
+  return ui.column(scroll: true, padding: 16, gap: 12, crossAlign: "stretch", children: [
+    ui.box(height: 10),
+    glassPanel(
+      ui.column(gap: 10, crossAlign: "center", children: [
+        ui.icon(if win: "emoji_events" else: "replay", size: 46, color: if win: "#FACC15" else: "#EF4444"),
+        ui.text(if win: tr(st, "انتصار مجرّي باهر!", "MISSION ACCOMPLISHED!") else: tr(st, "فشلت المهمة", "MISSION FAILED"), size: 20, weight: "bold", color: "#F8FAFC"),
+        if win:
+          ui.text(starRow, size: 28, weight: "bold", color: "#FACC15"),
+        ui.row(mainSize: "max", gap: 8, children: [
+          ui.expanded(child: miniChip(tr(st, "النقاط: {st['curScore']}", "Score: {st['curScore']}"), "#38BDF8")),
+          ui.expanded(child: miniChip(tr(st, "الأعداء: {st['resKills']}", "Kills: {st['resKills']}"), "#10B981"))
+        ]),
+        ui.row(mainSize: "max", gap: 8, children: [
+          ui.expanded(child: miniChip("+₵ {st['resCredits']}", "#FACC15")),
+          ui.expanded(child: miniChip("+◆ {st['resCrystals']}", "#38BDF8")),
+          ui.expanded(child: miniChip("+{st['resXp']} XP", "#A855F7"))
+        ]),
+        ui.row(gap: 8, wrap: true, children: [
+          if win and "{st['mode']}" == "campaign" and mId < 150:
+            actionBtn(tr(st, "المهمة التالية", "Next Mission"), "launch_mode", "#00F5FF", "#04101D", "play_arrow", "", mkMap(["mode", "campaign", "missionId", mId + 1])),
+          actionBtn(tr(st, "إعادة اللعب", "Replay"), "launch_mode", "#13233E", "#F8FAFC", "refresh", "#38BDF8", mkMap(["mode", "{st['mode']}", "missionId", mId])),
+          actionBtn(tr(st, "ورشة الترقية", "Workshop"), "go_screen", "#10B981", "#04101D", "build", "", mkMap(["screen", "workshop"])),
+          actionBtn(tr(st, "القائمة", "Menu"), "go_screen", "#1E293B", "#F8FAFC", "home", "#475569", mkMap(["screen", "menu"]))
+        ])
+      ]),
+      18.0,
+      if win: "#88FACC15" else: "#88EF4444"
+    )
+  ])
+
+# =============================================================================
+# SCREEN 10: ACHIEVEMENTS & CHALLENGES
+# =============================================================================
+buildAchievementsScreen(st: Map) -> Map:
+  claimed = if st["claimedAch"] is Map: st["claimedAch"] as Map else: mkMap([])
+  var items = []
+  for a0 in ACHIEVEMENTS:
+    am = a0 as Map
+    aid = "{am['id']}"
+    metric = "{am['metric']}"
+    goal = (am["goal"] as num).toInt()
+    cur = if metric == "missionsCleared": countMapKeys(st["missionStars"]) else if metric == "shipsOwnedCount": countMapKeys(st["ownedShips"]) else if metric == "weaponsOwnedCount": countMapKeys(st["ownedWeapons"]) else: (st[metric] as num? ?? 0).toInt()
+    isDone = cur >= goal
+    isClaimed = claimed[aid] == true
+    items.add(
+      glassPanel(
+        ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text(tr(st, "{am['ar']}", "{am['en']}"), size: 12.6, weight: "bold", color: "#F8FAFC", maxLines: 1, overflow: "ellipsis"),
+              ui.text("{cur} / {goal}  ·  +{am['cr']}₵  ·  +{am['cry']}◆", size: 10.2, color: "#94A3B8")
+            ])
+          ),
+          if isClaimed:
+            ui.box(bg: "#10B981", radius: 9, px: 9, py: 5, child: ui.text(tr(st, "مستلَم ✓", "Claimed ✓"), size: 10.2, weight: "bold", color: "#04101D"))
+          else if isDone:
+            actionBtn(tr(st, "استلام", "Claim"), "claim_ach", "#FACC15", "#04101D", "", "", mkMap(["id", aid, "cr", am["cr"], "cry", am["cry"]]))
+          else:
+            ui.box(bg: "#1E293B", radius: 9, px: 9, py: 5, child: ui.text(tr(st, "جارٍ", "Active"), size: 10.2, color: "#64748B"))
+        ]),
+        9.0,
+        if isDone and not isClaimed: "#FACC15" else: "#2A38BDF8"
+      )
+    )
+
+  return ui.column(scroll: true, padding: 12, gap: 9, crossAlign: "stretch", children: [
+    screenHeader(st, "الإنجازات والتحديات", "Achievements & Rewards"),
+    currencyStrip(st),
+    ui.column(gap: 7, crossAlign: "stretch", children: items),
+    ui.box(height: 12)
+  ])
+
+# =============================================================================
+# SCREEN 11: PLAYER STATISTICS & REAL-DEVICE BENCHMARK
+# =============================================================================
+buildStatsScreen(st: Map) -> Map:
+  rk = pilotRank((st["xp"] as num? ?? 0).toInt())
+  lb = if st["lastBench"] is Map: st["lastBench"] as Map else: mkMap([])
+  hasBench = lb["avgPhysicsMs"] != null
+
+  return ui.column(scroll: true, padding: 12, gap: 9, crossAlign: "stretch", children: [
+    screenHeader(st, "إحصاءات الطيار والأداء", "Pilot Stats & Benchmark"),
+    glassPanel(
+      ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text(tr(st, "سجل الطيار القتالي", "CAREER RECORD"), size: 12.8, weight: "bold", color: "#00F5FF"),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: miniChip(tr(st, "الرتبة {rk}", "Rank {rk}"), "#FACC15")),
+          ui.expanded(child: miniChip("XP {st['xp']}", "#A855F7"))
+        ]),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: miniChip(tr(st, "أعلى نقاط: {st['highScore']}", "High: {st['highScore']}"), "#38BDF8")),
+          ui.expanded(child: miniChip(tr(st, "أعداء: {st['totalKills']}", "Kills: {st['totalKills']}"), "#10B981"))
+        ]),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: miniChip(tr(st, "زعماء: {st['totalBosses']}", "Bosses: {st['totalBosses']}"), "#EF4444")),
+          ui.expanded(child: miniChip(tr(st, "أفضل كومبو: ×{st['bestCombo']}", "Combo: x{st['bestCombo']}"), "#F97316"))
+        ]),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: miniChip(tr(st, "المركبات: {countMapKeys(st['ownedShips'])}/20", "Ships: {countMapKeys(st['ownedShips'])}/20"), "#38BDF8")),
+          ui.expanded(child: miniChip(tr(st, "الأسلحة: {countMapKeys(st['ownedWeapons'])}/32", "Weapons: {countMapKeys(st['ownedWeapons'])}/32"), "#F59E0B"))
+        ])
+      ]),
+      12.0
+    ),
+    glassPanel(
+      ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text(tr(st, "اختبار أداء محرك الفضاء (60/120 FPS)", "REAL-DEVICE 60/120 FPS BENCHMARK"), size: 12.6, weight: "bold", color: "#4ADE80"),
+        if hasBench:
+          ui.text(
+            "Physics: {lb['avgPhysicsMs']} ms/frame · Projected: {lb['projectedFps']} FPS · Peak Particles: {lb['peakParticles']}",
+            size: 11.2,
+            weight: "bold",
+            color: "#4ADE80"
+          )
+        else:
+          ui.text(tr(st, "اضغط لتشغيل اختبار ضغط قتالي فوري بـ 48 عدو وزعيم كامل.", "Tap to run a live 180-frame Boss + 48-Enemy spatial-grid benchmark."), size: 10.8, color: "#94A3B8"),
+        actionBtn(tr(st, "تشغيل اختبار الأداء الآن", "Run Stress Benchmark"), "launch_benchmark", "#10B981", "#04101D", "speed")
+      ]),
+      12.0,
+      "#4410B981"
+    ),
+    ui.box(height: 12)
+  ])
+
+# =============================================================================
+# SCREEN 12: SETTINGS (AR/EN LOCALIZATION, CONTROLS, GRAPHICS, AUDIO)
+# =============================================================================
+buildSettingsScreen(st: Map) -> Map:
+  q = "{st['graphicsQuality']}"
+  var qBtns = []
+  for qv in ["low", "medium", "high", "ultra"]:
+    act = qv == q
+    qBtns.add(
+      ui.expanded(
+        child: ui.box(
+          bg: if act: "#00F5FF" else: "#111E36",
+          borderColor: "#38BDF8",
+          borderWidth: 0.9,
+          radius: 9,
+          px: 6,
+          py: 6,
+          onTap: "set_quality",
+          payload: mkMap(["q", qv]),
+          child: ui.text(qv.toUpperCase(), size: 10.2, weight: "bold", color: if act: "#04101D" else: "#E2E8F0", align: "center", maxLines: 1)
+        )
+      )
+    )
+
+  return ui.column(scroll: true, padding: 12, gap: 9, crossAlign: "stretch", children: [
+    screenHeader(st, "الإعدادات", "Settings"),
+    glassPanel(
+      ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text(tr(st, "اللغة والاتجاه (AR / EN)", "LANGUAGE & DIRECTION"), size: 12.6, weight: "bold", color: "#00F5FF"),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: actionBtn("العربية (RTL)", "set_lang", if isAr(st): "#00F5FF" else: "#111E36", if isAr(st): "#04101D" else: "#E2E8F0", "", "#38BDF8", mkMap(["lang", "ar"]))),
+          ui.expanded(child: actionBtn("English (LTR)", "set_lang", if not isAr(st): "#00F5FF" else: "#111E36", if not isAr(st): "#04101D" else: "#E2E8F0", "", "#38BDF8", mkMap(["lang", "en"])))
+        ])
+      ]),
+      11.0
+    ),
+    glassPanel(
+      ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text(tr(st, "التحكم وجودة الرسوميات", "CONTROLS & GRAPHICS"), size: 12.6, weight: "bold", color: "#38BDF8"),
+        ui.row(mainSize: "max", gap: 5, children: qBtns),
+        spaceToggleRow(tr(st, "طيران حر ثنائي الأبعاد (2D)", "Unrestricted 2D Flight"), st["freeMovement"] != false, "toggle_freemove", st),
+        spaceToggleRow(tr(st, "إطلاق النار التلقائي", "Auto-Fire Weapons"), st["autoFire"] != false, "toggle_autofire", st),
+        spaceToggleRow(tr(st, "مؤشر الأداء الحي (FPS/ms)", "Live Performance Overlay"), st["showPerfOverlay"] == true, "toggle_perf", st),
+        spaceToggleRow(tr(st, "فتح جميع المهام الـ 150", "Unlock All 150 Missions"), st["unlockAll"] == true, "toggle_unlock_all", st)
+      ]),
+      11.0
+    ),
+    glassPanel(
+      ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text(tr(st, "الصوت والاهتزاز", "AUDIO & HAPTICS"), size: 12.6, weight: "bold", color: "#FACC15"),
+        spaceToggleRow(tr(st, "المؤثرات الصوتية (SFX)", "Sound Effects (SFX)"), st["sfx"] != false, "toggle_sfx", st),
+        spaceToggleRow(tr(st, "الموسيقى الفضائية (BGM)", "Space Music (BGM)"), st["music"] == true, "toggle_music", st),
+        spaceToggleRow(tr(st, "الاهتزاز التفاعلي (Vibration)", "Haptic Feedback"), st["haptics"] != false, "toggle_haptics", st)
+      ]),
+      11.0
+    ),
+    glassPanel(
+      ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+        ui.expanded(child: ui.text(tr(st, "إعادة ضبط التقدّم المحلي", "Reset Local Save Data"), size: 12.0, weight: "bold", color: "#F87171", maxLines: 2)),
+        actionBtn(tr(st, "تصفير", "Reset"), "reset_save", "#EF4444", "#FFFFFF", "delete")
+      ]),
+      11.0,
+      "#44EF4444"
+    ),
+    ui.box(height: 12)
+  ])
+
+# =============================================================================
+# ACTION DISPATCHER
+# =============================================================================
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  st = await hydrateState(state)
+  st["toast"] = ""
+
+  if action == "noop":
+    return st
+  if action == "go_screen":
+    st["screen"] = "{payload['screen'] ?? 'menu'}"
+    st["paused"] = false
+    return st
+  if action == "toggle_lang":
+    st["lang"] = if isAr(st): "en" else: "ar"
+    await saveProgress(st)
+    return st
+  if action == "set_lang":
+    st["lang"] = "{payload['lang'] ?? 'ar'}"
+    await saveProgress(st)
+    return st
+  if action == "select_region":
+    st["selectedRegion"] = (payload["region"] as num? ?? 0).toInt()
+    return st
+  if action == "select_region_missions":
+    st["selectedRegion"] = (payload["region"] as num? ?? 0).toInt()
+    st["screen"] = "missions"
+    return st
+  if action == "set_ship_filter":
+    st["shipClassFilter"] = "{payload['cls'] ?? 'all'}"
+    return st
+  if action == "set_weapon_filter":
+    st["weaponSlotFilter"] = "{payload['slot'] ?? 'all'}"
+    return st
+  if action == "set_quality":
+    st["graphicsQuality"] = "{payload['q'] ?? 'high'}"
+    await saveProgress(st)
+    return st
+
+  if action == "launch_mode":
+    st["mode"] = "{payload['mode'] ?? 'campaign'}"
+    st["missionId"] = (payload["missionId"] as num? ?? 1).toInt()
+    st["sessionNonce"] = (st["sessionNonce"] as num? ?? 1).toInt() + 1
+    st["paused"] = false
+    st["curScore"] = 0
+    st["curWave"] = 1
+    st["curCombo"] = 0
+    st["screen"] = "play"
+    st["sortiesPlayed"] = (st["sortiesPlayed"] as num? ?? 0).toInt() + 1
+    await saveProgress(st)
+    return st
+
+  if action == "launch_benchmark":
+    st["mode"] = "boss_rush"
+    st["missionId"] = 20
+    st["sessionNonce"] = (st["sessionNonce"] as num? ?? 1).toInt() + 1
+    st["benchmarkNonce"] = (st["benchmarkNonce"] as num? ?? 0).toInt() + 1
+    st["screen"] = "play"
+    st["showPerfOverlay"] = true
+    return st
+
+  if action == "toggle_pause":
+    st["paused"] = not (st["paused"] == true)
+    return st
+  if action == "restart_mission":
+    st["paused"] = false
+    st["restartNonce"] = (st["restartNonce"] as num? ?? 0).toInt() + 1
+    return st
+  if action == "exit_to_menu":
+    st["paused"] = false
+    st["screen"] = "menu"
+    return st
+  if action == "trigger_special":
+    st["specialNonce"] = (st["specialNonce"] as num? ?? 0).toInt() + 1
+    return st
+
+  if action == "cycle_primary_weapon":
+    owned = if st["ownedWeapons"] is Map: st["ownedWeapons"] as Map else: mkMap([])
+    var primaries = []
+    for w0 in WEAPONS:
+      wm = w0 as Map
+      wid = "{wm['id']}"
+      if "{wm['slot']}" == "primary" and owned[wid] == true:
+        primaries.add(wid)
+    if primaries.length > 1:
+      cur = "{st['primaryWeapon']}"
+      var nextIdx = 0
+      var i = 0
+      while i < primaries.length:
+        if "{primaries[i]}" == cur:
+          nextIdx = (i + 1) % primaries.length
+        i = i + 1
+      st["primaryWeapon"] = "{primaries[nextIdx]}"
+      await saveProgress(st)
+    return st
+
+  # Live Telemetry & Mission End Callbacks from ui.spaceCombat
+  if action == "space_event":
+    ev = "{payload['event'] ?? ''}"
+    if ev == "benchmark_done":
+      st["lastBench"] = payload
+      st["benchRuns"] = (st["benchRuns"] as num? ?? 0).toInt() + 1
+      st["screen"] = "stats"
+      await saveProgress(st)
+      return st
+
+    st["curScore"] = (payload["score"] as num? ?? st["curScore"]).toInt()
+    st["curWave"] = (payload["wave"] as num? ?? st["curWave"]).toInt()
+    st["curCombo"] = (payload["combo"] as num? ?? st["curCombo"]).toInt()
+    st["curHp"] = (payload["hp"] as num? ?? st["curHp"]).toInt()
+    st["curMaxHp"] = (payload["maxHp"] as num? ?? st["curMaxHp"]).toInt()
+    st["curShield"] = (payload["shield"] as num? ?? st["curShield"]).toInt()
+    st["curMaxShield"] = (payload["maxShield"] as num? ?? st["curMaxShield"]).toInt()
+    st["curEnergy"] = (payload["energy"] as num? ?? st["curEnergy"]).toInt()
+    st["curMaxEnergy"] = (payload["maxEnergy"] as num? ?? st["curMaxEnergy"]).toInt()
+    st["curBossActive"] = payload["bossActive"] == true
+    st["curBossPhase"] = (payload["bossPhase"] as num? ?? 1).toInt()
+
+    if ev == "mission_complete" or ev == "mission_failed":
+      win = ev == "mission_complete"
+      sc = (payload["score"] as num? ?? 0).toInt()
+      cr = (payload["credits"] as num? ?? 0).toInt()
+      cry = (payload["crystals"] as num? ?? 0).toInt()
+      rc = (payload["rareCores"] as num? ?? 0).toInt()
+      xp = (payload["xp"] as num? ?? 0).toInt()
+      kills = (payload["enemiesDefeated"] as num? ?? 0).toInt()
+      bosses = (payload["bossesDefeated"] as num? ?? 0).toInt()
+      mc = (payload["maxCombo"] as num? ?? 0).toInt()
+      stars = (payload["starRating"] as num? ?? (if win: 3 else: 0)).toInt()
+
+      st["credits"] = (st["credits"] as num? ?? 0).toInt() + cr
+      st["crystals"] = (st["crystals"] as num? ?? 0).toInt() + cry
+      st["rareCores"] = (st["rareCores"] as num? ?? 0).toInt() + rc
+      st["xp"] = (st["xp"] as num? ?? 0).toInt() + xp
+      st["totalKills"] = (st["totalKills"] as num? ?? 0).toInt() + kills
+      st["totalBosses"] = (st["totalBosses"] as num? ?? 0).toInt() + bosses
+      if sc > (st["highScore"] as num? ?? 0).toInt():
+        st["highScore"] = sc
+      if mc > (st["bestCombo"] as num? ?? 0).toInt():
+        st["bestCombo"] = mc
+
+      if win:
+        if bosses > 0:
+          st["crates"] = (st["crates"] as num? ?? 0).toInt() + 1
+          st["blueprints"] = (st["blueprints"] as num? ?? 0).toInt() + 1
+        mId = (st["missionId"] as num? ?? 1).toInt()
+        if "{st['mode']}" == "campaign":
+          var ms = mkMap([])
+          if st["missionStars"] is Map:
+            oldM = st["missionStars"] as Map
+            for k in oldM.keys:
+              ms["{k}"] = oldM[k]
+          prevS = (ms["{mId}"] as num? ?? 0).toInt()
+          if stars > prevS:
+            ms["{mId}"] = stars
+          st["missionStars"] = ms
+          if mId >= (st["highestMission"] as num? ?? 1).toInt() and mId < 150:
+            st["highestMission"] = mId + 1
+
+      st["resVictory"] = win
+      st["resStars"] = stars
+      st["resCredits"] = cr
+      st["resCrystals"] = cry
+      st["resRare"] = rc
+      st["resXp"] = xp
+      st["resKills"] = kills
+      st["resBosses"] = bosses
+      st["screen"] = "result"
+      await saveProgress(st)
+    return st
+
+  # Economy: Daily Reward, Treasure Crates, Ships, Weapons, Upgrades, Tech Tree
+  if action == "claim_daily":
+    if st["dailyClaimed"] != true:
+      st["dailyClaimed"] = true
+      st["credits"] = (st["credits"] as num? ?? 0).toInt() + 300
+      st["crystals"] = (st["crystals"] as num? ?? 0).toInt() + 12
+      st["crates"] = (st["crates"] as num? ?? 0).toInt() + 1
+      st["toast"] = tr(st, "تم استلام مكافأة اليوم (+300₵ +12◆ +1 صندوق)!", "Daily Reward Claimed (+300₵ +12◆ +1 Crate)!")
+      await saveProgress(st)
+    return st
+
+  if action == "open_crate":
+    c = (st["crates"] as num? ?? 0).toInt()
+    if c > 0:
+      st["crates"] = c - 1
+      st["credits"] = (st["credits"] as num? ?? 0).toInt() + 240
+      st["crystals"] = (st["crystals"] as num? ?? 0).toInt() + 10
+      st["rareCores"] = (st["rareCores"] as num? ?? 0).toInt() + 1
+      st["toast"] = tr(st, "صندوق الكنز: +240₵ · +10◆ · +1❖", "Treasure Crate: +240₵ · +10◆ · +1❖")
+      await saveProgress(st)
+    return st
+
+  if action == "buy_ship":
+    sid = "{payload['id'] ?? ''}"
+    cost = (payload["cost"] as num? ?? 99999).toInt()
+    cry = (payload["cry"] as num? ?? 0).toInt()
+    if (st["credits"] as num? ?? 0).toInt() >= cost and (st["crystals"] as num? ?? 0).toInt() >= cry:
+      st["credits"] = (st["credits"] as num).toInt() - cost
+      st["crystals"] = (st["crystals"] as num).toInt() - cry
+      var os = mkMap([])
+      if st["ownedShips"] is Map:
+        oldS = st["ownedShips"] as Map
+        for k in oldS.keys:
+          os["{k}"] = oldS[k]
+      os[sid] = true
+      st["ownedShips"] = os
+      st["equippedShip"] = sid
+      st["toast"] = tr(st, "تم فتح وتجهيز المركبة الجديدة!", "New Spacecraft Unlocked & Equipped!")
+      await saveProgress(st)
+    else:
+      st["toast"] = tr(st, "الموارد غير كافية!", "Insufficient Credits or Crystals!")
+    return st
+
+  if action == "equip_ship":
+    st["equippedShip"] = "{payload['id'] ?? 'vanguard_mk1'}"
+    await saveProgress(st)
+    return st
+
+  if action == "buy_weapon":
+    wid = "{payload['id'] ?? ''}"
+    slot = "{payload['slot'] ?? 'primary'}"
+    cost = (payload["cost"] as num? ?? 99999).toInt()
+    if (st["credits"] as num? ?? 0).toInt() >= cost:
+      st["credits"] = (st["credits"] as num).toInt() - cost
+      var ow = mkMap([])
+      if st["ownedWeapons"] is Map:
+        oldW = st["ownedWeapons"] as Map
+        for k in oldW.keys:
+          ow["{k}"] = oldW[k]
+      ow[wid] = true
+      st["ownedWeapons"] = ow
+      if slot == "secondary":
+        st["secondaryWeapon"] = wid
+      else:
+        st["primaryWeapon"] = wid
+      st["toast"] = tr(st, "تم شراء وتجهيز السلاح!", "Weapon Acquired & Equipped!")
+      await saveProgress(st)
+    else:
+      st["toast"] = tr(st, "الرصيد غير كافٍ!", "Insufficient Credits!")
+    return st
+
+  if action == "equip_weapon":
+    wid = "{payload['id'] ?? 'plasma_twin'}"
+    slot = "{payload['slot'] ?? 'primary'}"
+    if slot == "secondary":
+      st["secondaryWeapon"] = wid
+    else:
+      st["primaryWeapon"] = wid
+    await saveProgress(st)
+    return st
+
+  if action == "buy_upgrade":
+    uk = "{payload['key'] ?? ''}"
+    cost = (payload["cost"] as num? ?? 99999).toInt()
+    maxL = (payload["max"] as num? ?? 20).toInt()
+    cur = (st[uk] as num? ?? 0).toInt()
+    if cur < maxL and (st["credits"] as num? ?? 0).toInt() >= cost:
+      st["credits"] = (st["credits"] as num).toInt() - cost
+      st[uk] = cur + 1
+      st["toast"] = tr(st, "تمت الترقية إلى Lv.{cur + 1}!", "Upgraded to Lv.{cur + 1}!")
+      await saveProgress(st)
+    else:
+      st["toast"] = tr(st, "الرصيد غير كافٍ!", "Insufficient Credits!")
+    return st
+
+  if action == "buy_tech":
+    tk = "{payload['key'] ?? ''}"
+    cost = (payload["cost"] as num? ?? 999).toInt()
+    cur = (st[tk] as num? ?? 0).toInt()
+    if cur < 5 and (st["crystals"] as num? ?? 0).toInt() >= cost:
+      st["crystals"] = (st["crystals"] as num).toInt() - cost
+      st[tk] = cur + 1
+      st["toast"] = tr(st, "تم فتح العقدة التقنية {cur + 1}/5!", "Tech Node {cur + 1}/5 Researched!")
+      await saveProgress(st)
+    else:
+      st["toast"] = tr(st, "بلورات الطاقة غير كافية!", "Insufficient Energy Crystals!")
+    return st
+
+  if action == "claim_ach":
+    aid = "{payload['id'] ?? ''}"
+    cr = (payload["cr"] as num? ?? 0).toInt()
+    cry = (payload["cry"] as num? ?? 0).toInt()
+    var cm = mkMap([])
+    if st["claimedAch"] is Map:
+      oldC = st["claimedAch"] as Map
+      for k in oldC.keys:
+        cm["{k}"] = oldC[k]
+    if cm[aid] != true:
+      cm[aid] = true
+      st["claimedAch"] = cm
+      st["credits"] = (st["credits"] as num? ?? 0).toInt() + cr
+      st["crystals"] = (st["crystals"] as num? ?? 0).toInt() + cry
+      st["toast"] = "+{cr}₵ · +{cry}◆"
+      await saveProgress(st)
+    return st
+
+  # Settings Toggles
+  if action == "toggle_freemove":
+    st["freeMovement"] = not (st["freeMovement"] != false)
+    await saveProgress(st)
+    return st
+  if action == "toggle_autofire":
+    st["autoFire"] = not (st["autoFire"] != false)
+    await saveProgress(st)
+    return st
+  if action == "toggle_sfx":
+    st["sfx"] = not (st["sfx"] != false)
+    await saveProgress(st)
+    return st
+  if action == "toggle_music":
+    st["music"] = not (st["music"] == true)
+    await saveProgress(st)
+    return st
+  if action == "toggle_haptics":
+    st["haptics"] = not (st["haptics"] != false)
+    await saveProgress(st)
+    return st
+  if action == "toggle_perf":
+    st["showPerfOverlay"] = not (st["showPerfOverlay"] == true)
+    await saveProgress(st)
+    return st
+  if action == "toggle_unlock_all":
+    st["unlockAll"] = not (st["unlockAll"] == true)
+    await saveProgress(st)
+    return st
+  if action == "reset_save":
+    fresh = defaultState()
+    fresh["screen"] = "settings"
+    fresh["lang"] = "{st['lang']}"
+    await saveProgress(fresh)
+    return fresh
+
+  if action == "system_back":
+    scr = "{st['screen']}"
+    if scr == "play":
+      st["paused"] = not (st["paused"] == true)
+    else if scr == "missions":
+      st["screen"] = "galaxy"
+    else if scr != "menu":
+      st["screen"] = "menu"
+    return st
+
+  return st
+
+# =============================================================================
+# ROOT VIEW RENDERER
+# =============================================================================
+render(state: Map) async -> Future<Map>:
+  st = await hydrateState(state)
+  scr = "{st['screen']}"
+  toastTxt = "{st['toast']}"
+
+  body = if scr == "galaxy":
+    buildGalaxyScreen(st)
+  else if scr == "missions":
+    buildMissionsScreen(st)
+  else if scr == "play":
+    buildPlayScreen(st)
+  else if scr == "hangar":
+    buildHangarScreen(st)
+  else if scr == "weapons":
+    buildWeaponsScreen(st)
+  else if scr == "workshop":
+    buildWorkshopScreen(st)
+  else if scr == "tech":
+    buildTechScreen(st)
+  else if scr == "result":
+    buildResultScreen(st)
+  else if scr == "achievements":
+    buildAchievementsScreen(st)
+  else if scr == "stats":
+    buildStatsScreen(st)
+  else if scr == "settings":
+    buildSettingsScreen(st)
+  else:
+    buildMenuScreen(st)
+
+  var colKids = []
+  if toastTxt.isNotEmpty:
+    colKids.add(
+      ui.pad(
+        horizontal: 10,
+        vertical: 4,
+        child: ui.box(
+          glass: true,
+          bg: "#E609172B",
+          borderColor: "#00F5FF",
+          borderWidth: 1.0,
+          radius: 12,
+          px: 10,
+          py: 6,
+          child: ui.text(toastTxt, size: 11.4, weight: "bold", color: "#00F5FF", align: "center", maxLines: 2)
+        )
+      )
+    )
+  colKids.add(ui.expanded(child: body))
+
+  stage = ui.stack(fit: "expand", children: [
+    ui.box(gradient: ["#030712", "#07142A", "#050A18"], gradientDir: "vertical"),
+    ui.positioned(top: -60, right: -50, child: ui.box(width: 220, height: 220, circle: true, bg: "#1A00F5FF")),
+    ui.positioned(top: 260, left: -70, child: ui.box(width: 200, height: 200, circle: true, bg: "#1A6366F1")),
+    ui.positioned(bottom: -50, right: 20, child: ui.box(width: 230, height: 230, circle: true, bg: "#16A855F7")),
+    ui.column(mainSize: "max", gap: 0, crossAlign: "stretch", children: colKids)
+  ])
+
+  return ui.page(
+    bg: "#040814",
+    rtl: isAr(st),
+    scroll: false,
+    theme: "dark",
+    canPop: scr == "menu",
+    onBack: "system_back",
+    body: stage,
+    dialog: buildPauseDialog(st)
+  )

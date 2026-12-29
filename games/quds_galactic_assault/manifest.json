@@ -1,0 +1,43 @@
+{
+  "format": "qapp",
+  "id": "org.quds.galactic_assault",
+  "name": "Galactic Assault",
+  "nameAr": "هجوم المجرة — القتال الفضائي",
+  "version": "1.0.0",
+  "author": "Quds Runtime Studio",
+  "description": "Visually realistic 2.5D sci-fi space combat game with 20 playable spacecraft across 8 classes, 25+ weapons across 15 archetypes, 24 enemy types, 20 multi-phase destructible bosses, 12 parallax cosmic regions, 150 campaign missions, 10 game modes, 13 power-ups, 8 upgrade subsystems, 4-branch technology tree, Arabic & English RTL/LTR UI, and 60/120 FPS performance.",
+  "descriptionAr": "لعبة قتال فضائي ثلاثية الأبعاد (2.5D) بواقعية بصرية عالية: 20 مركبة فضائية في 8 فئات، أكثر من 25 سلاحاً بـ 15 نمطاً، 24 نوعاً من الأعداء، 20 زعيماً متعدد المراحل بأجزاء قابلة للتدمير، 12 بيئة كونية، 150 مهمة، 10 أوضاع لعب، 13 قوة خارقة، 8 أنظمة ترقية، شجرة تقنية بـ 4 فروع، ودعم كامل للعربية والإنجليزية.",
+  "category": "game",
+  "tags": [
+    "game",
+    "space",
+    "shooter",
+    "sci-fi",
+    "2.5d",
+    "boss-battle",
+    "offline",
+    "bilingual"
+  ],
+  "accentColor": "#00F5FF",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "ui",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "storage"
+  ],
+  "optionalCapabilities": [],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "web",
+    "linux",
+    "windows",
+    "macos"
+  ],
+  "compactControls": true
+}
