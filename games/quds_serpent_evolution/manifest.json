@@ -1,0 +1,44 @@
+{
+  "format": "qapp",
+  "id": "org.quds.serpent_evolution",
+  "name": "Serpent Evolution",
+  "nameAr": "تطوّر الأفعى — عالم البقاء",
+  "version": "1.0.0",
+  "author": "Quds Runtime Studio",
+  "description": "Visually realistic 2.5D snake survival & evolution game with 26 playable snake species (20 real-world + 6 prehistoric/legendary), continuous 360-degree spline body simulation up to 1,200 spine nodes, 15 ecosystems with dynamic weather & day-night cycles, 12 prey species, 8 wildlife predator & rival snake AI roles, optional survival system + Relaxed Mode, 10 special abilities, 12 evolution traits across 4 branches, 11 game modes, 200 varied missions, interactive World & Level Editor, full snake customization, and bilingual AR/EN RTL/LTR UI.",
+  "descriptionAr": "لعبة بقاء وتطوّر أفاعٍ بواقعية بصرية (2.5D): 26 نوعاً من الأفاعي (20 حقيقية + 6 أسطورية وما قبل التاريخ)، حركة حرة 360 درجة بجسم منحني متصل حتى 1200 عقدة، 15 بيئة طبيعية بدورة ليل ونهار وطقس متغير، 12 نوع فريسة، 8 مفترسين وأفاعٍ منافسة بذكاء اصطناعي، نظام بقاء اختياري ووضع مريح، 10 قدرات خاصة، شجرة تطوّر بـ 12 صفة في 4 فروع، 11 وضع لعب، 200 مهمة متنوعة، محرر عوالم ومستويات تفاعلي، تخصيص شامل، وواجهة عربية وإنجليزية كاملة.",
+  "category": "game",
+  "tags": [
+    "game",
+    "snake",
+    "survival",
+    "evolution",
+    "ecosystem",
+    "2.5d",
+    "world-editor",
+    "offline",
+    "bilingual"
+  ],
+  "accentColor": "#10B981",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "ui",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "storage"
+  ],
+  "optionalCapabilities": [],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "web",
+    "linux",
+    "windows",
+    "macos"
+  ],
+  "compactControls": true
+}

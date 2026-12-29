@@ -56,6 +56,7 @@
 |---|---|---|---|---|
 | [`quds_brick_breaker`](games/quds_brick_breaker/) | **مُحطّم القوالب برو 10K** | `v1.1.0` | `453.5 KB` | [`.qapp`](games/quds_brick_breaker/dist/quds_brick_breaker_v1.1.0.qapp) |
 | [`quds_galactic_assault`](games/quds_galactic_assault/) | **هجوم المجرة — القتال الفضائي 2.5D** | `v1.0.0` | `328.1 KB` | [`.qapp`](games/quds_galactic_assault/dist/quds_galactic_assault_v1.0.0.qapp) |
+| [`quds_serpent_evolution`](games/quds_serpent_evolution/) | **تطوّر الأفعى — عالم البقاء 2.5D** | `v1.0.0` | `379.4 KB` | [`.qapp`](games/quds_serpent_evolution/dist/quds_serpent_evolution_v1.0.0.qapp) |
 
 ---
 

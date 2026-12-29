@@ -1,0 +1,1727 @@
+use quds:ui as ui
+use quds:storage as storage
+
+SAVE_KEY = "serpent_evolution_save_v1"
+
+mkMap(pairs: List) -> Map:
+  m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    m["{pairs[i]}"] = pairs[i + 1]
+    i = i + 2
+  return m
+
+isAr(st: Map) -> bool:
+  return "{st['lang']}" != "en"
+
+tr(st: Map, ar: String, en: String) -> String:
+  if isAr(st):
+    return ar
+  return en
+
+# =============================================================================
+# DATA-DRIVEN CATALOGS: 26 SPECIES, 15 BIOMES, 11 MODES, 12 EVOLUTION TRAITS
+# =============================================================================
+
+SPECIES = [
+  mkMap(["id", "emerald_viper", "ar", "أفعى الغابة الزمردية", "en", "Emerald Forest Viper", "fam", "venomous", "col", "#10B981", "len", 320, "spd", 155, "hp", 110, "ven", 48, "cost", 0, "dna", 0, "ab", "venom_strike"]),
+  mkMap(["id", "king_cobra", "ar", "الكوبرا الملكية", "en", "King Cobra", "fam", "venomous", "col", "#D97706", "len", 480, "spd", 168, "hp", 145, "ven", 82, "cost", 350, "dna", 6, "ab", "intimidation"]),
+  mkMap(["id", "retic_python", "ar", "الأصلة الشبكية", "en", "Reticulated Python", "fam", "constrictor", "col", "#F59E0B", "len", 680, "spd", 138, "hp", 210, "ven", 0, "cost", 420, "dna", 8, "ab", "constriction"]),
+  mkMap(["id", "green_anaconda", "ar", "الأناكوندا الخضراء", "en", "Green Anaconda", "fam", "constrictor", "col", "#4ADE80", "len", 780, "spd", 132, "hp", 260, "ven", 0, "cost", 550, "dna", 10, "ab", "hydro_dive"]),
+  mkMap(["id", "gaboon_viper", "ar", "أفعى الغابون", "en", "Gaboon Viper", "fam", "venomous", "col", "#EA580C", "len", 360, "spd", 142, "hp", 155, "ven", 86, "cost", 400, "dna", 7, "ab", "camouflage"]),
+  mkMap(["id", "black_mamba", "ar", "المامبا السوداء", "en", "Black Mamba", "fam", "venomous", "col", "#A1A1AA", "len", 440, "spd", 220, "hp", 130, "ven", 92, "cost", 650, "dna", 12, "ab", "rapid_surge"]),
+  mkMap(["id", "diamondback_rattle", "ar", "الأفعى المجلجلة الماسية", "en", "Diamondback Rattlesnake", "fam", "desert", "col", "#FBBF24", "len", 380, "spd", 156, "hp", 140, "ven", 78, "cost", 380, "dna", 6, "ab", "thermal_vision"]),
+  mkMap(["id", "king_snake", "ar", "ثعبان الملك", "en", "California King Snake", "fam", "constrictor", "col", "#94A3B8", "len", 350, "spd", 162, "hp", 150, "ven", 12, "cost", 0, "dna", 0, "ab", "scale_armor"]),
+  mkMap(["id", "coral_snake", "ar", "الأفعى المرجانية", "en", "Eastern Coral Snake", "fam", "venomous", "col", "#EF4444", "len", 290, "spd", 165, "hp", 105, "ven", 90, "cost", 340, "dna", 5, "ab", "venom_strike"]),
+  mkMap(["id", "emerald_boa", "ar", "بواء الشجر الزمردية", "en", "Emerald Tree Boa", "fam", "arboreal", "col", "#34D399", "len", 420, "spd", 154, "hp", 148, "ven", 0, "cost", 460, "dna", 7, "ab", "thermal_vision"]),
+  mkMap(["id", "sea_krait", "ar", "أفعى البحر المخططة", "en", "Banded Sea Snake", "fam", "aquatic", "col", "#38BDF8", "len", 360, "spd", 174, "hp", 132, "ven", 88, "cost", 480, "dna", 8, "ab", "hydro_dive"]),
+  mkMap(["id", "horned_desert", "ar", "أفعى الصحراء ذات القرون", "en", "Desert Horned Viper", "fam", "desert", "col", "#F59E0B", "len", 310, "spd", 166, "hp", 124, "ven", 72, "cost", 410, "dna", 6, "ab", "camouflage"]),
+  mkMap(["id", "paradise_tree", "ar", "ثعبان الجنة الشجري", "en", "Paradise Flying Snake", "fam", "arboreal", "col", "#22C55E", "len", 340, "spd", 196, "hp", 118, "ven", 34, "cost", 500, "dna", 9, "ab", "rapid_surge"]),
+  mkMap(["id", "inland_taipan", "ar", "تايبان الصحراء القاتل", "en", "Inland Taipan", "fam", "venomous", "col", "#EAB308", "len", 390, "spd", 188, "hp", 140, "ven", 99, "cost", 720, "dna", 14, "ab", "venom_strike"]),
+  mkMap(["id", "boomslang", "ar", "بومسلانغ الشجري", "en", "Emerald Boomslang", "fam", "arboreal", "col", "#84CC16", "len", 360, "spd", 180, "hp", 126, "ven", 84, "cost", 520, "dna", 9, "ab", "predator_sense"]),
+  mkMap(["id", "bushmaster", "ar", "سيّد الأدغال السام", "en", "Jungle Bushmaster", "fam", "venomous", "col", "#FB923C", "len", 460, "spd", 160, "hp", 175, "ven", 88, "cost", 600, "dna", 11, "ab", "predator_sense"]),
+  mkMap(["id", "sidewinder", "ar", "أفعى الكثبان الجانبية", "en", "Dune Sidewinder", "fam", "desert", "col", "#D97706", "len", 300, "spd", 202, "hp", 118, "ven", 64, "cost", 540, "dna", 9, "ab", "rapid_surge"]),
+  mkMap(["id", "blood_python", "ar", "الأصلة القرمزية", "en", "Crimson Blood Python", "fam", "constrictor", "col", "#F43F5E", "len", 520, "spd", 144, "hp", 225, "ven", 0, "cost", 590, "dna", 10, "ab", "scale_armor"]),
+  mkMap(["id", "blue_malayan", "ar", "الأفعى الزرقاء النادرة", "en", "Blue Coral Viper", "fam", "venomous", "col", "#60A5FA", "len", 370, "spd", 178, "hp", 138, "ven", 94, "cost", 680, "dna", 13, "ab", "venom_strike"]),
+  mkMap(["id", "rainbow_boa", "ar", "بواء قوس قزح المتلألئة", "en", "Iridescent Rainbow Boa", "fam", "constrictor", "col", "#22D3EE", "len", 480, "spd", 158, "hp", 185, "ven", 0, "cost", 740, "dna", 14, "ab", "regeneration"]),
+  mkMap(["id", "titanoboa", "ar", "تايتانوبوا ما قبل التاريخ", "en", "Titanoboa Prehistoric", "fam", "prehistoric", "col", "#10B981", "len", 1050, "spd", 162, "hp", 360, "ven", 20, "cost", 1200, "dna", 22, "ab", "constriction"]),
+  mkMap(["id", "gigantophis", "ar", "جيغانتوفيس العملاقة", "en", "Gigantophis Prime", "fam", "prehistoric", "col", "#A8A29E", "len", 960, "spd", 168, "hp", 330, "ven", 35, "cost", 1150, "dna", 20, "ab", "scale_armor"]),
+  mkMap(["id", "frost_wyrm", "ar", "تنين الصقيع الأسطوري", "en", "Jörmungandr Frost-Wyrm", "fam", "legendary", "col", "#38BDF8", "len", 1100, "spd", 192, "hp", 390, "ven", 96, "cost", 1600, "dna", 30, "ab", "hydro_dive"]),
+  mkMap(["id", "magma_basilisk", "ar", "باسيليسك الحمم البركانية", "en", "Volcanic Magma Basilisk", "fam", "legendary", "col", "#F97316", "len", 980, "spd", 196, "hp", 375, "ven", 110, "cost", 1750, "dna", 32, "ab", "intimidation"]),
+  mkMap(["id", "quetzal_serpent", "ar", "أفعى الشمس المجنّحة", "en", "Quetzal Solar Serpent", "fam", "legendary", "col", "#FACC15", "len", 1020, "spd", 215, "hp", 365, "ven", 98, "cost", 1900, "dna", 36, "ab", "regeneration"]),
+  mkMap(["id", "celestial_leviathan", "ar", "لوياثان الكون الأسطوري", "en", "Celestial Apex Leviathan", "fam", "legendary", "col", "#C084FC", "len", 1200, "spd", 225, "hp", 440, "ven", 120, "cost", 2400, "dna", 45, "ab", "thermal_vision"])
+]
+
+ENVS = [
+  mkMap(["idx", 0, "id", "jungle", "ar", "الأدغال الاستوائية", "en", "Tropical Jungle", "col", "#10B981", "wAr", "مطر استوائي", "wEn", "Rain", "temp", "29°C", "m1", 1, "m2", 14]),
+  mkMap(["idx", 1, "id", "desert", "ar", "الصحراء الحارقة", "en", "Scorching Desert", "col", "#D97706", "wAr", "عاصفة رمل", "wEn", "Dust", "temp", "44°C", "m1", 15, "m2", 27]),
+  mkMap(["idx", 2, "id", "grassland", "ar", "السهول والمراعي", "en", "Savanna Grassland", "col", "#84CC16", "wAr", "صحو", "wEn", "Clear", "temp", "27°C", "m1", 28, "m2", 40]),
+  mkMap(["idx", 3, "id", "swamp", "ar", "المستنقع الضبابي", "en", "Misty Swamp", "col", "#14B8A6", "wAr", "ضباب كثيف", "wEn", "Fog", "temp", "25°C", "m1", 41, "m2", 54]),
+  mkMap(["idx", 4, "id", "river", "ar", "النهر الزمردي", "en", "Emerald River", "col", "#0284C7", "wAr", "صحو", "wEn", "Clear", "temp", "23°C", "m1", 55, "m2", 67]),
+  mkMap(["idx", 5, "id", "lake", "ar", "البحيرة الكريستالية", "en", "Crystal Lake", "col", "#0EA5E9", "wAr", "مطر خفيف", "wEn", "Rain", "temp", "21°C", "m1", 68, "m2", 80]),
+  mkMap(["idx", 6, "id", "mountain", "ar", "المرتفعات الجبلية", "en", "Highland Mountains", "col", "#64748B", "wAr", "ضباب جبلي", "wEn", "Fog", "temp", "11°C", "m1", 81, "m2", 94]),
+  mkMap(["idx", 7, "id", "caves", "ar", "الكهوف الصخرية", "en", "Rocky Caves", "col", "#78716C", "wAr", "رطوبة كهوف", "wEn", "Fog", "temp", "15°C", "m1", 95, "m2", 107]),
+  mkMap(["idx", 8, "id", "forest", "ar", "الغابة الكثيفة", "en", "Temperate Forest", "col", "#22C55E", "wAr", "مطر غابات", "wEn", "Rain", "temp", "20°C", "m1", 108, "m2", 120]),
+  mkMap(["idx", 9, "id", "farms", "ar", "المزارع المهجورة", "en", "Abandoned Farms", "col", "#CA8A04", "wAr", "صحو", "wEn", "Clear", "temp", "24°C", "m1", 121, "m2", 134]),
+  mkMap(["idx", 10, "id", "tunnels", "ar", "الأنفاق السفلية", "en", "Underground Tunnels", "col", "#6366F1", "wAr", "ضباب", "wEn", "Fog", "temp", "16°C", "m1", 135, "m2", 147]),
+  mkMap(["idx", 11, "id", "snow", "ar", "التندرا الثلجية", "en", "Frozen Tundra", "col", "#38BDF8", "wAr", "عاصفة ثلج", "wEn", "Snow", "temp", "-8°C", "m1", 148, "m2", 160]),
+  mkMap(["idx", 12, "id", "volcanic", "ar", "المنطقة البركانية", "en", "Volcanic Caldera", "col", "#EF4444", "wAr", "رماد بركاني", "wEn", "Ash", "temp", "52°C", "m1", 161, "m2", 174]),
+  mkMap(["idx", 13, "id", "ruins", "ar", "الآثار القديمة", "en", "Ancient Ruins", "col", "#EAB308", "wAr", "غبار أثري", "wEn", "Dust", "temp", "28°C", "m1", 175, "m2", 187]),
+  mkMap(["idx", 14, "id", "prehistoric", "ar", "براري ما قبل التاريخ", "en", "Prehistoric Wilderness", "col", "#059669", "wAr", "مطر قديم", "wEn", "Rain", "temp", "34°C", "m1", 188, "m2", 200])
+]
+
+GAME_MODES = [
+  mkMap(["id", "campaign", "ar", "القصة (200)", "en", "Story (200)", "col", "#10B981", "icon", "explore"]),
+  mkMap(["id", "survival", "ar", "البقاء المفتوح", "en", "Open Survival", "col", "#34D399", "icon", "forest"]),
+  mkMap(["id", "classic", "ar", "الكلاسيكي", "en", "Classic", "col", "#22C55E", "icon", "sports_esports"]),
+  mkMap(["id", "endless", "ar", "النمو اللانهائي", "en", "Endless Growth", "col", "#14B8A6", "icon", "all_inclusive"]),
+  mkMap(["id", "arena", "ar", "حلبة الأفاعي AI", "en", "AI Snake Arena", "col", "#F59E0B", "icon", "swords"]),
+  mkMap(["id", "time_attack", "ar", "سباق الزمن", "en", "Time Attack", "col", "#F97316", "icon", "timer"]),
+  mkMap(["id", "hunting", "ar", "تحدي الصيد", "en", "Hunting", "col", "#84CC16", "icon", "gps_fixed"]),
+  mkMap(["id", "predator_survival", "ar", "المفترسون", "en", "Predators", "col", "#EF4444", "icon", "warning"]),
+  mkMap(["id", "boss", "ar", "معارك الزعماء", "en", "Boss Battles", "col", "#DC2626", "icon", "local_fire_department"]),
+  mkMap(["id", "daily", "ar", "التحدي اليومي", "en", "Daily Challenge", "col", "#38BDF8", "icon", "today"]),
+  mkMap(["id", "procedural", "ar", "مغامرة توليدية", "en", "Procedural", "col", "#A855F7", "icon", "casino"])
+]
+
+EVO_TRAITS = [
+  mkMap(["key", "evoVenom", "branch", "predator", "ar", "قوة السم", "en", "Venom Potency", "col", "#22C55E"]),
+  mkMap(["key", "evoBite", "branch", "predator", "ar", "ضرر العضّة", "en", "Bite Strength", "col", "#EF4444"]),
+  mkMap(["key", "evoConstrict", "branch", "predator", "ar", "قوة العصر", "en", "Constriction", "col", "#F97316"]),
+  mkMap(["key", "evoLength", "branch", "anatomy", "ar", "أقصى طول", "en", "Max Body Length", "col", "#10B981"]),
+  mkMap(["key", "evoThickness", "branch", "anatomy", "ar", "سماكة الجسم", "en", "Body Thickness", "col", "#14B8A6"]),
+  mkMap(["key", "evoHealth", "branch", "anatomy", "ar", "الصحة والحيوية", "en", "Vitality Health", "col", "#EC4899"]),
+  mkMap(["key", "evoSpeed", "branch", "agility", "ar", "سرعة الانزلاق", "en", "Slither Speed", "col", "#F59E0B"]),
+  mkMap(["key", "evoSwim", "branch", "agility", "ar", "سرعة السباحة", "en", "Swimming Speed", "col", "#0EA5E9"]),
+  mkMap(["key", "evoCamo", "branch", "agility", "ar", "التمويه والتخفي", "en", "Camouflage", "col", "#84CC16"]),
+  mkMap(["key", "evoRegen", "branch", "survival", "ar", "التجدد والتعافي", "en", "Regeneration", "col", "#34D399"]),
+  mkMap(["key", "evoResist", "branch", "survival", "ar", "مقاومة البيئة", "en", "Env Resistance", "col", "#38BDF8"]),
+  mkMap(["key", "evoSense", "branch", "survival", "ar", "الحواس الفائقة", "en", "Sensory Perception", "col", "#A855F7"])
+]
+
+ACHIEVEMENTS = [
+  mkMap(["id", "first_hunt", "ar", "الصياد المبتدئ", "en", "First Blood Hunter", "dAr", "اصطد 10 فرائس", "dEn", "Consume 10 prey", "stat", "totalPrey", "target", 10, "gems", 10]),
+  mkMap(["id", "giant_serpent", "ar", "أفعى عملاقة", "en", "Colossal Growth", "dAr", "صل لطول 250 سم", "dEn", "Reach 250cm length", "stat", "bestLengthCm", "target", 250, "gems", 15]),
+  mkMap(["id", "stealth_master", "ar", "شبح الأدغال", "en", "Shadow Ambush", "dAr", "5 صيدات خفية", "dEn", "5 stealth kills", "stat", "totalStealth", "target", 5, "gems", 12]),
+  mkMap(["id", "rival_slayer", "ar", "قاهر الحلبة", "en", "Arena Champion", "dAr", "اهزم 5 أفاعٍ منافسة", "dEn", "Defeat 5 rival snakes", "stat", "totalRivals", "target", 5, "gems", 15]),
+  mkMap(["id", "boss_hunter", "ar", "صائد الزعماء", "en", "Apex Boss Slayer", "dAr", "اهزم زعيماً عملاقاً", "dEn", "Defeat 1 apex boss", "stat", "totalBosses", "target", 1, "gems", 25]),
+  mkMap(["id", "explorer", "ar", "مستكشف الآثار", "en", "Wilderness Explorer", "dAr", "اكتشف 5 معالم مخفية", "dEn", "Discover 5 shrines", "stat", "totalShrines", "target", 5, "gems", 12]),
+  mkMap(["id", "species_collector", "ar", "جامع السلالات", "en", "Species Collector", "dAr", "افتح 5 أنواع أفاعٍ", "dEn", "Unlock 5 species", "stat", "speciesCount", "target", 5, "gems", 20]),
+  mkMap(["id", "world_builder", "ar", "مهندس العوالم", "en", "World Architect", "dAr", "أنشئ عالماً مخصصاً", "dEn", "Build 1 custom world", "stat", "customWorldsBuilt", "target", 1, "gems", 15])
+]
+
+# =============================================================================
+# STATE & PERSISTENCE
+# =============================================================================
+
+defaultState() -> Map:
+  return mkMap([
+    "hydrated", true,
+    "lang", "ar",
+    "screen", "menu",
+    "mode", "campaign",
+    "missionId", 1,
+    "selectedEnv", 0,
+    "speciesFilter", "all",
+    "speciesId", "emerald_viper",
+    "ownedSpecies", mkMap(["emerald_viper", true, "king_snake", true]),
+    "coins", 600,
+    "evoPoints", 28,
+    "gems", 25,
+    "dna", 18,
+    "xp", 0,
+    "dailyClaimed", false,
+    "dailyStreak", 1,
+    "chestsOpened", 0,
+    "claimedAch", mkMap([]),
+    "completedMissions", mkMap([]),
+    "evoSpeed", 0,
+    "evoHealth", 0,
+    "evoLength", 0,
+    "evoThickness", 0,
+    "evoVenom", 0,
+    "evoBite", 0,
+    "evoConstrict", 0,
+    "evoCamo", 0,
+    "evoRegen", 0,
+    "evoSwim", 0,
+    "evoResist", 0,
+    "evoSense", 0,
+    "customSkinPrimary", "",
+    "customSkinSecondary", "",
+    "customPattern", "",
+    "customEyeColor", "",
+    "customAbility", "",
+    "customTrail", "none",
+    "totalScore", 0,
+    "bestLengthCm", 110,
+    "totalPrey", 0,
+    "totalStealth", 0,
+    "totalRivals", 0,
+    "totalBosses", 0,
+    "totalShrines", 0,
+    "customWorldsBuilt", 0,
+    "relaxedMode", false,
+    "graphicsQuality", "high",
+    "showPerfOverlay", false,
+    "showTouchControls", true,
+    "mouseSteer", false,
+    "sfx", true,
+    "music", false,
+    "haptics", true,
+    "paused", false,
+    "sessionNonce", 1,
+    "restartNonce", 0,
+    "abilityNonce", 0,
+    "benchmarkNonce", 0,
+    "playEnvOverride", "",
+    "customWorldJson", "",
+    "savedEditorJson", "",
+    "editorBiome", "jungle",
+    "editorTool", "water",
+    "editorRadius", 48,
+    "editorUndoNonce", 0,
+    "editorRedoNonce", 0,
+    "editorClearNonce", 0,
+    "editorRandomNonce", 0,
+    "editorExportNonce", 0,
+    "editorTestNonce", 0,
+    "editorImportNonce", 0,
+    "editorItemCount", 27,
+    "editorValid", true,
+    "hudScore", 0,
+    "hudLen", 110,
+    "hudHp", 110,
+    "hudMaxHp", 110,
+    "hudHunger", 100,
+    "hudHydration", 100,
+    "hudEnergy", 75,
+    "hudTemp", 28,
+    "hudProgress", 0,
+    "hudTarget", 160,
+    "hudFps", 60.0,
+    "hudPhysMs", 0.05,
+    "benchNodes", 0,
+    "benchMs", 0.0,
+    "benchFps", 0.0,
+    "resultModal", "",
+    "lastRewardCoins", 0,
+    "lastRewardEvo", 0,
+    "lastRewardGems", 0,
+    "lastRewardDna", 0,
+    "lastStars", 0,
+    "toast", ""
+  ])
+
+hydrateState(raw: Map) async -> Future<Map>:
+  if raw["hydrated"] == true:
+    return raw
+  st = defaultState()
+  saved = storage.get(SAVE_KEY)
+  if saved != null and (saved is Map):
+    sm = saved as Map
+    for k in sm.keys:
+      st["{k}"] = sm[k]
+  st["hydrated"] = true
+  return st
+
+saveProgress(st: Map) async -> Future<void>:
+  data = mkMap([
+    "lang", st["lang"],
+    "speciesId", st["speciesId"],
+    "ownedSpecies", st["ownedSpecies"],
+    "coins", st["coins"],
+    "evoPoints", st["evoPoints"],
+    "gems", st["gems"],
+    "dna", st["dna"],
+    "xp", st["xp"],
+    "dailyClaimed", st["dailyClaimed"],
+    "dailyStreak", st["dailyStreak"],
+    "chestsOpened", st["chestsOpened"],
+    "claimedAch", st["claimedAch"],
+    "completedMissions", st["completedMissions"],
+    "evoSpeed", st["evoSpeed"],
+    "evoHealth", st["evoHealth"],
+    "evoLength", st["evoLength"],
+    "evoThickness", st["evoThickness"],
+    "evoVenom", st["evoVenom"],
+    "evoBite", st["evoBite"],
+    "evoConstrict", st["evoConstrict"],
+    "evoCamo", st["evoCamo"],
+    "evoRegen", st["evoRegen"],
+    "evoSwim", st["evoSwim"],
+    "evoResist", st["evoResist"],
+    "evoSense", st["evoSense"],
+    "customSkinPrimary", st["customSkinPrimary"],
+    "customSkinSecondary", st["customSkinSecondary"],
+    "customPattern", st["customPattern"],
+    "customEyeColor", st["customEyeColor"],
+    "customAbility", st["customAbility"],
+    "customTrail", st["customTrail"],
+    "totalScore", st["totalScore"],
+    "bestLengthCm", st["bestLengthCm"],
+    "totalPrey", st["totalPrey"],
+    "totalStealth", st["totalStealth"],
+    "totalRivals", st["totalRivals"],
+    "totalBosses", st["totalBosses"],
+    "totalShrines", st["totalShrines"],
+    "customWorldsBuilt", st["customWorldsBuilt"],
+    "savedEditorJson", st["savedEditorJson"],
+    "relaxedMode", st["relaxedMode"],
+    "graphicsQuality", st["graphicsQuality"],
+    "showPerfOverlay", st["showPerfOverlay"],
+    "showTouchControls", st["showTouchControls"],
+    "mouseSteer", st["mouseSteer"],
+    "sfx", st["sfx"],
+    "music", st["music"],
+    "haptics", st["haptics"]
+  ])
+  storage.set(SAVE_KEY, data)
+
+asInt(v: dynamic, defVal: int = 0) -> int:
+  if v is num:
+    return (v as num).toInt()
+  return defVal
+
+countMapKeys(obj: dynamic) -> int:
+  if obj != null and (obj is Map):
+    return (obj as Map).length
+  return 0
+
+findSpecies(id: String) -> Map:
+  for s0 in SPECIES:
+    sm = s0 as Map
+    if "{sm['id']}" == id:
+      return sm
+  return SPECIES[0] as Map
+
+abilityLabel(st: Map, ab: String) -> String:
+  if ab == "venom_strike":
+    return tr(st, "لدغة السم", "Venom Strike")
+  if ab == "rapid_surge":
+    return tr(st, "اندفاع فائق", "Rapid Surge")
+  if ab == "camouflage":
+    return tr(st, "تمويه خفي", "Camouflage")
+  if ab == "thermal_vision":
+    return tr(st, "رؤية حرارية", "Thermal Vision")
+  if ab == "constriction":
+    return tr(st, "عصر ساحق", "Constriction")
+  if ab == "scale_armor":
+    return tr(st, "درع الحراشف", "Scale Armor")
+  if ab == "regeneration":
+    return tr(st, "تجدد ذاتي", "Regeneration")
+  if ab == "predator_sense":
+    return tr(st, "استشعار الخطر", "Predator Sense")
+  if ab == "hydro_dive":
+    return tr(st, "غوص مائي", "Hydro Dive")
+  if ab == "intimidation":
+    return tr(st, "ترويع المفترس", "Intimidation")
+  return ab
+
+missionObjLabel(st: Map, mId: int) -> String:
+  if mId % 15 == 0:
+    return tr(st, "هزيمة زعيم المفترسين", "Defeat Apex Guardian Boss")
+  k = (mId - 1) % 11
+  if k == 0:
+    return tr(st, "بلوغ الطول المستهدف", "Reach Target Length")
+  if k == 1:
+    return tr(st, "اصطياد فرائس برية", "Hunt Wild Prey")
+  if k == 2:
+    return tr(st, "البقاء للوقت المطلوب", "Survive Target Duration")
+  if k == 3:
+    return tr(st, "الإفلات من المفترسين", "Escape Predator Pursuits")
+  if k == 4:
+    return tr(st, "اكتشاف معالم مخفية", "Discover Hidden Shrines")
+  if k == 5:
+    return tr(st, "جمع بلورات DNA نادرة", "Collect Rare DNA Crystals")
+  if k == 6:
+    return tr(st, "هزيمة أفاعٍ منافسة", "Defeat Rival Snakes")
+  if k == 7:
+    return tr(st, "عبور مناطق خطرة", "Cross Hazard Zones")
+  if k == 8:
+    return tr(st, "حماية عش البيض", "Protect Nest Eggs")
+  if k == 9:
+    return tr(st, "صيد بالكمين الخفي", "Stealth Ambush Hunt")
+  return tr(st, "تجاوز مسار العوائق", "Obstacle Course Weave")
+
+rankTitle(st: Map) -> String:
+  xp = asInt(st["xp"], 0)
+  if xp >= 4000:
+    return tr(st, "لوياثان أسطوري", "Apex Leviathan")
+  if xp >= 2000:
+    return tr(st, "ملك الأدغال", "Jungle Sovereign")
+  if xp >= 900:
+    return tr(st, "صياد متمرس", "Alpha Stalker")
+  if xp >= 300:
+    return tr(st, "متتبع بري", "Wild Tracker")
+  return tr(st, "أفعى ناشئة", "Hatchling")
+
+# =============================================================================
+# SHARED ORGANIC GLASSMORPHIC UI PRIMITIVES (ZERO OVERFLOW ON 360x640!)
+# =============================================================================
+
+glassPanel(child: Map, pad: double = 11.0, borderCol: String = "#2A10B981", tap: String = "", pay: Map? = null) -> Map:
+  return ui.box(
+    glass: true,
+    bg: "#CC091812",
+    borderColor: borderCol,
+    borderWidth: 1.0,
+    radius: 15,
+    padding: pad,
+    onTap: if tap.isNotEmpty: tap else: null,
+    payload: pay,
+    child: child
+  )
+
+actionBtn(txt: String, action: String, bg: String, fg: String, iconName: String = "", border: String = "", pay: Map? = null) -> Map:
+  var kids = []
+  if iconName.isNotEmpty:
+    kids.add(ui.icon(iconName, size: 14, color: fg))
+  kids.add(ui.flexible(child: ui.text(txt, size: 11.4, weight: "bold", color: fg, maxLines: 1, overflow: "ellipsis")))
+  return ui.box(
+    bg: bg,
+    borderColor: if border.isNotEmpty: border else: bg,
+    borderWidth: if border.isNotEmpty: 1.0 else: 0.0,
+    radius: 11,
+    px: 9,
+    py: 7,
+    onTap: action,
+    payload: pay,
+    child: ui.row(mainSize: "min", gap: 5, crossAlign: "center", children: kids)
+  )
+
+miniChip(txt: String, col: String) -> Map:
+  return ui.box(
+    bg: "#0E2018",
+    borderColor: "#2A10B981",
+    borderWidth: 0.9,
+    radius: 10,
+    px: 7,
+    py: 5,
+    child: ui.text(txt, size: 11.0, weight: "bold", color: col, align: "center", maxLines: 1, overflow: "ellipsis")
+  )
+
+headerBar(st: Map, arTitle: String, enTitle: String, backScreen: String = "menu") -> Map:
+  return ui.box(
+    bg: "#081510",
+    borderColor: "#2A10B981",
+    borderWidth: 0.9,
+    radius: 14,
+    px: 10,
+    py: 8,
+    child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+      actionBtn(tr(st, "رجوع", "Back"), "go_screen", "#132A20", "#A7F3D0", "arrow_back", "#2A10B981", mkMap(["screen", backScreen])),
+      ui.expanded(child: ui.text(tr(st, arTitle, enTitle), size: 15.0, weight: "bold", color: "#ECFDF5", maxLines: 1, overflow: "ellipsis")),
+      ui.box(
+        bg: "#132A20",
+        borderColor: "#10B981",
+        borderWidth: 0.9,
+        radius: 9,
+        px: 8,
+        py: 4,
+        onTap: "toggle_lang",
+        child: ui.text(if isAr(st): "EN" else: "عربي", size: 10.4, weight: "bold", color: "#34D399")
+      )
+    ])
+  )
+
+toggleRow(st: Map, arLabel: String, enLabel: String, val: bool, keyName: String) -> Map:
+  return ui.box(
+    bg: "#0E1F18",
+    borderColor: "#2410B981",
+    borderWidth: 0.9,
+    radius: 12,
+    px: 11,
+    py: 9,
+    onTap: "toggle_setting",
+    payload: mkMap(["key", keyName]),
+    child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+      ui.expanded(child: ui.text(tr(st, arLabel, enLabel), size: 11.8, weight: "bold", color: "#ECFDF5", maxLines: 2, overflow: "ellipsis")),
+      ui.box(
+        bg: if val: "#10B981" else: "#1E293B",
+        borderColor: if val: "#34D399" else: "#475569",
+        borderWidth: 1.0,
+        radius: 10,
+        px: 10,
+        py: 4,
+        child: ui.text(if val: tr(st, "مفعّل", "ON") else: tr(st, "متوقف", "OFF"), size: 10.2, weight: "bold", color: if val: "#022C22" else: "#94A3B8")
+      )
+    ])
+  )
+
+economyStrip(st: Map) -> Map:
+  return ui.row(mainSize: "max", gap: 5, children: [
+    ui.expanded(child: miniChip("₵ {st['coins']}", "#FACC15")),
+    ui.expanded(child: miniChip("⚡ {st['evoPoints']}", "#34D399")),
+    ui.expanded(child: miniChip("💎 {st['gems']}", "#38BDF8")),
+    ui.expanded(child: miniChip("🧬 {st['dna']}", "#C084FC"))
+  ])
+
+# =============================================================================
+# SCREEN 1: MAIN MENU
+# =============================================================================
+
+buildMenuScreen(st: Map) -> Map:
+  sp = findSpecies("{st['speciesId']}")
+  spName = tr(st, "{sp['ar']}", "{sp['en']}")
+  curM = asInt(st["missionId"], 1)
+  isRel = st["relaxedMode"] == true
+
+  var modeBtns = []
+  for m0 in GAME_MODES:
+    mm = m0 as Map
+    mid = "{mm['id']}"
+    modeBtns.add(
+      actionBtn(
+        tr(st, "{mm['ar']}", "{mm['en']}"),
+        "launch_mode",
+        "#0F2119",
+        "#ECFDF5",
+        "{mm['icon']}",
+        "{mm['col']}",
+        mkMap(["mode", mid, "missionId", if mid == "campaign": curM else: 1])
+      )
+    )
+
+  return ui.column(scroll: true, padding: 11, gap: 10, crossAlign: "stretch", children: [
+    # Hero Banner Card
+    ui.box(
+      radius: 18,
+      borderColor: "#4410B981",
+      borderWidth: 1.1,
+      bg: "#07140F",
+      child: ui.column(crossAlign: "stretch", children: [
+        ui.image(asset: "assets/banner.jpg", height: 146, fit: "cover", radius: 17),
+        ui.box(
+          padding: 11,
+          child: ui.column(gap: 6, crossAlign: "stretch", children: [
+            ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+              ui.expanded(child: ui.text(tr(st, "تطوّر الأفعى · عالم البقاء", "SERPENT EVOLUTION"), size: 17.0, weight: "bold", color: "#34D399", maxLines: 1, overflow: "ellipsis")),
+              ui.box(
+                bg: "#122B20",
+                borderColor: "#10B981",
+                borderWidth: 0.9,
+                radius: 9,
+                px: 8,
+                py: 3,
+                onTap: "toggle_lang",
+                child: ui.text(if isAr(st): "EN" else: "عربي", size: 10.5, weight: "bold", color: "#34D399")
+              )
+            ]),
+            ui.text(
+              "{rankTitle(st)} · {spName} · {st['bestLengthCm']}cm",
+              size: 11.4,
+              color: "#94A3B8",
+              maxLines: 1,
+              overflow: "ellipsis"
+            ),
+            economyStrip(st)
+          ])
+        )
+      ])
+    ),
+
+    # Primary Launch & Mode Controls
+    glassPanel(
+      ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.row(mainSize: "max", gap: 8, children: [
+          ui.expanded(
+            child: actionBtn(
+              tr(st, "ابدأ المهمة #{curM}", "PLAY MISSION #{curM}"),
+              "launch_mode",
+              "#10B981",
+              "#022C22",
+              "play_arrow",
+              "#34D399",
+              mkMap(["mode", "campaign", "missionId", curM])
+            )
+          ),
+          actionBtn(
+            tr(st, "خريطة العالم", "World Map"),
+            "go_screen",
+            "#122B20",
+            "#6EE7B7",
+            "public",
+            "#10B981",
+            mkMap(["screen", "world_map"])
+          )
+        ]),
+        ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+          ui.expanded(child: ui.text(if isRel: tr(st, "الوضع المريح مفعّل (بلا جوع/عطش)", "Relaxed Mode Active (No Hunger)") else: tr(st, "نظام البقاء الواقعي مفعّل", "Full Survival Physics Active"), size: 11.0, color: if isRel: "#38BDF8" else: "#A7F3D0", maxLines: 1, overflow: "ellipsis")),
+          actionBtn(if isRel: tr(st, "مريح ✓", "Relaxed ✓") else: tr(st, "بقاء", "Survival"), "toggle_setting", "#10241C", if isRel: "#38BDF8" else: "#FACC15", "", "#2A10B981", mkMap(["key", "relaxedMode"]))
+        ])
+      ]),
+      10.0
+    ),
+
+    # 11 Game Modes Grid
+    glassPanel(
+      ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text(tr(st, "أوضاع اللعب (11 وضعاً)", "GAME MODES (11 MODES)"), size: 12.4, weight: "bold", color: "#6EE7B7"),
+        ui.row(gap: 6, wrap: true, children: modeBtns)
+      ]),
+      10.0
+    ),
+
+    # Command Hub to all 12+ Screens
+    glassPanel(
+      ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text(tr(st, "مراكز التطوير والاستكشاف", "EVOLUTION & WORLD HUB"), size: 12.4, weight: "bold", color: "#A7F3D0"),
+        ui.row(gap: 6, wrap: true, children: [
+          actionBtn(tr(st, "المهام (200)", "Missions (200)"), "go_screen", "#11241C", "#34D399", "flag", "#10B981", mkMap(["screen", "missions"])),
+          actionBtn(tr(st, "السلالات (26)", "Species (26)"), "go_screen", "#11241C", "#FACC15", "pets", "#D97706", mkMap(["screen", "species"])),
+          actionBtn(tr(st, "شجرة التطور", "Evolution Tree"), "go_screen", "#11241C", "#38BDF8", "account_tree", "#0284C7", mkMap(["screen", "evolution"])),
+          actionBtn(tr(st, "التخصيص", "Customize"), "go_screen", "#11241C", "#F472B6", "palette", "#DB2777", mkMap(["screen", "customize"])),
+          actionBtn(tr(st, "محرر العوالم", "World Editor"), "go_screen", "#11241C", "#FB923C", "edit_location", "#EA580C", mkMap(["screen", "editor"])),
+          actionBtn(tr(st, "المكافآت", "Rewards"), "go_screen", "#11241C", "#FDE047", "card_giftcard", "#CA8A04", mkMap(["screen", "rewards"])),
+          actionBtn(tr(st, "الإنجازات", "Achievements"), "go_screen", "#11241C", "#C084FC", "emoji_events", "#9333EA", mkMap(["screen", "achievements"])),
+          actionBtn(tr(st, "الإحصائيات", "Stats & Bench"), "go_screen", "#11241C", "#67E8F9", "bar_chart", "#0891B2", mkMap(["screen", "stats"])),
+          actionBtn(tr(st, "الإعدادات", "Settings"), "go_screen", "#11241C", "#CBD5E1", "settings", "#64748B", mkMap(["screen", "settings"]))
+        ])
+      ]),
+      10.0
+    ),
+    ui.box(height: 10)
+  ])
+
+# =============================================================================
+# SCREEN 2: WORLD MAP (15 ORIGINAL ECOSYSTEMS)
+# =============================================================================
+
+buildWorldMapScreen(st: Map) -> Map:
+  var cards = []
+  for e0 in ENVS:
+    em = e0 as Map
+    eIdx = asInt(em["idx"], 0)
+    cards.add(
+      glassPanel(
+        ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+          ui.expanded(
+            child: ui.column(gap: 3, crossAlign: "start", children: [
+              ui.text("{eIdx + 1}. {tr(st, '{em['ar']}', '{em['en']}')}", size: 13.5, weight: "bold", color: "{em['col']}", maxLines: 1, overflow: "ellipsis"),
+              ui.text(
+                "{tr(st, '{em['wAr']}', '{em['wEn']}')} · {em['temp']} · {tr(st, 'المهام', 'Missions')} {em['m1']}-{em['m2']}",
+                size: 10.8,
+                color: "#94A3B8",
+                maxLines: 1,
+                overflow: "ellipsis"
+              )
+            ])
+          ),
+          actionBtn(tr(st, "استكشف", "Explore"), "launch_mode", "{em['col']}", "#FFFFFF", "", "", mkMap(["mode", "survival", "missionId", em["m1"], "envId", em["id"]])),
+          actionBtn(tr(st, "المهام", "Missions"), "open_env_missions", "#122A20", "#A7F3D0", "", "#2A10B981", mkMap(["idx", eIdx]))
+        ]),
+        10.0,
+        "{em['col']}"
+      )
+    )
+
+  return ui.column(scroll: true, padding: 11, gap: 8, crossAlign: "stretch", children: [
+    headerBar(st, "خريطة العالم (15 بيئة)", "World Map (15 Biomes)"),
+    ui.column(gap: 7, crossAlign: "stretch", children: cards),
+    ui.box(height: 10)
+  ])
+
+# =============================================================================
+# SCREEN 3: 200 ORIGINAL MISSIONS ACROSS ALL 15 BIOMES
+# =============================================================================
+
+buildMissionsScreen(st: Map) -> Map:
+  selIdx = asInt(st["selectedEnv"], 0)
+  env = ENVS[selIdx] as Map
+  doneMap = if st["completedMissions"] is Map: st["completedMissions"] as Map else: mkMap([])
+
+  var envTabs = []
+  for e0 in ENVS:
+    em = e0 as Map
+    idx = asInt(em["idx"], 0)
+    act = idx == selIdx
+    envTabs.add(
+      ui.box(
+        bg: if act: "{em['col']}" else: "#0F2119",
+        borderColor: "{em['col']}",
+        borderWidth: 0.9,
+        radius: 10,
+        px: 9,
+        py: 5,
+        onTap: "select_env",
+        payload: mkMap(["idx", idx]),
+        child: ui.text("{idx + 1}. {tr(st, '{em['ar']}', '{em['en']}')}", size: 10.6, weight: "bold", color: if act: "#FFFFFF" else: "#CBD5E1")
+      )
+    )
+
+  var rows = []
+  var m = asInt(env["m1"], 1)
+  mEnd = asInt(env["m2"], 14)
+  while m <= mEnd:
+    cleared = doneMap["{m}"] == true
+    isBoss = (m % 15 == 0)
+    bTxt = if cleared: tr(st, "مكتملة ✓", "Cleared ✓") else: (if isBoss: tr(st, "زعيم عملاق!", "APEX BOSS") else: "#{m}")
+    bCol = if cleared: "#34D399" else: (if isBoss: "#EF4444" else: "#94A3B8")
+    rows.add(
+      glassPanel(
+        ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text("{tr(st, 'مهمة', 'Mission')} #{m} · {missionObjLabel(st, m)}", size: 12.6, weight: "bold", color: "#ECFDF5", maxLines: 1, overflow: "ellipsis"),
+              ui.text(bTxt, size: 10.6, weight: "bold", color: bCol, maxLines: 1, overflow: "ellipsis")
+            ])
+          ),
+          actionBtn(tr(st, "العب", "Play"), "launch_mode", if isBoss: "#DC2626" else: "#10B981", "#FFFFFF", "play_arrow", "", mkMap(["mode", "campaign", "missionId", m]))
+        ]),
+        9.0,
+        if isBoss: "#DC2626" else: "#2A10B981"
+      )
+    )
+    m = m + 1
+
+  return ui.column(scroll: true, padding: 11, gap: 8, crossAlign: "stretch", children: [
+    headerBar(st, "المهام (200 مهمة)", "Missions (200 Missions)"),
+    ui.scrollRow(gap: 6, children: envTabs),
+    ui.column(gap: 7, crossAlign: "stretch", children: rows),
+    ui.box(height: 10)
+  ])
+
+# =============================================================================
+# SCREEN 4: GAMEPLAY HUD + 60/120 FPS ORGANIC 2.5D SERPENT WORLD
+# =============================================================================
+
+buildPlayScreen(st: Map) -> Map:
+  sp = findSpecies("{st['speciesId']}")
+  cAb = "{st['customAbility']}"
+  abId = if cAb.isNotEmpty: cAb else: "{sp['ab']}"
+  isRel = st["relaxedMode"] == true
+
+  survRow = if isRel:
+    ui.text(tr(st, "الوضع المريح · بلا جوع أو عطش", "Relaxed Mode · No Hunger/Hydration"), size: 10.5, color: "#38BDF8", maxLines: 1, overflow: "ellipsis")
+  else:
+    ui.row(mainSize: "max", gap: 6, children: [
+      ui.flexible(child: ui.text("HP {st['hudHp']}/{st['hudMaxHp']}", size: 10.6, weight: "bold", color: "#4ADE80", maxLines: 1, overflow: "ellipsis")),
+      ui.flexible(child: ui.text("{tr(st, 'جوع', 'Food')} {st['hudHunger']}%", size: 10.6, color: "#FACC15", maxLines: 1, overflow: "ellipsis")),
+      ui.flexible(child: ui.text("{tr(st, 'ماء', 'H2O')} {st['hudHydration']}%", size: 10.6, color: "#38BDF8", maxLines: 1, overflow: "ellipsis")),
+      ui.flexible(child: ui.text("{st['hudTemp']}°C", size: 10.6, color: "#FB923C", maxLines: 1, overflow: "ellipsis"))
+    ])
+
+  topHud = ui.box(
+    bg: "#07130E",
+    borderColor: "#2A10B981",
+    borderWidth: 0.9,
+    px: 8,
+    py: 6,
+    child: ui.column(gap: 4, crossAlign: "stretch", children: [
+      ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 5, children: [
+        actionBtn("II", "toggle_pause", "#122A20", "#A7F3D0", "", "#2A10B981"),
+        ui.flexible(child: ui.text("#{st['missionId']} · {st['hudProgress']}/{st['hudTarget']}", size: 11.4, weight: "bold", color: "#34D399", maxLines: 1, overflow: "ellipsis")),
+        ui.flexible(child: ui.text("{st['hudLen']}cm", size: 11.4, weight: "bold", color: "#FACC15", maxLines: 1, overflow: "ellipsis")),
+        ui.flexible(child: ui.text("{st['hudScore']}", size: 11.4, weight: "bold", color: "#ECFDF5", maxLines: 1, overflow: "ellipsis")),
+        actionBtn(abilityLabel(st, abId), "trigger_ability", "#059669", "#FFFFFF", "bolt")
+      ]),
+      survRow
+    ])
+  )
+
+  return ui.column(mainSize: "max", gap: 0, crossAlign: "stretch", children: [
+    topHud,
+    ui.expanded(
+      child: ui.serpentWorld(
+        key: "serpent_world_canvas",
+        mode: "{st['mode']}",
+        missionId: asInt(st["missionId"], 1),
+        envId: "{st['playEnvOverride']}",
+        sessionNonce: asInt(st["sessionNonce"], 1),
+        paused: st["paused"] == true or "{st['resultModal']}".isNotEmpty,
+        speciesId: "{st['speciesId']}",
+        relaxedMode: isRel,
+        customSkinPrimary: "{st['customSkinPrimary']}",
+        customSkinSecondary: "{st['customSkinSecondary']}",
+        customPattern: "{st['customPattern']}",
+        customEyeColor: "{st['customEyeColor']}",
+        customAbility: "{st['customAbility']}",
+        customTrail: "{st['customTrail']}",
+        customWorldJson: "{st['customWorldJson']}",
+        evoSpeed: asInt(st["evoSpeed"], 0),
+        evoHealth: asInt(st["evoHealth"], 0),
+        evoLength: asInt(st["evoLength"], 0),
+        evoThickness: asInt(st["evoThickness"], 0),
+        evoVenom: asInt(st["evoVenom"], 0),
+        evoBite: asInt(st["evoBite"], 0),
+        evoConstrict: asInt(st["evoConstrict"], 0),
+        evoCamo: asInt(st["evoCamo"], 0),
+        evoRegen: asInt(st["evoRegen"], 0),
+        evoSwim: asInt(st["evoSwim"], 0),
+        evoResist: asInt(st["evoResist"], 0),
+        evoSense: asInt(st["evoSense"], 0),
+        graphicsQuality: "{st['graphicsQuality']}",
+        showPerfOverlay: st["showPerfOverlay"] == true,
+        showTouchControls: st["showTouchControls"] != false,
+        mouseSteer: st["mouseSteer"] == true,
+        sfx: st["sfx"] != false,
+        music: st["music"] == true,
+        haptics: st["haptics"] != false,
+        abilityNonce: asInt(st["abilityNonce"], 0),
+        restartNonce: asInt(st["restartNonce"], 0),
+        benchmarkNonce: asInt(st["benchmarkNonce"], 0),
+        onEvent: "serpent_event"
+      )
+    )
+  ])
+
+# =============================================================================
+# SCREEN 5: SPECIES SELECTION (26 PLAYABLE SPECIES)
+# =============================================================================
+
+buildSpeciesScreen(st: Map) -> Map:
+  flt = "{st['speciesFilter']}"
+  curId = "{st['speciesId']}"
+  owned = if st["ownedSpecies"] is Map: st["ownedSpecies"] as Map else: mkMap([])
+
+  fams = [
+    mkMap(["id", "all", "ar", "الكل (26)", "en", "All (26)"]),
+    mkMap(["id", "venomous", "ar", "سامة", "en", "Venomous"]),
+    mkMap(["id", "constrictor", "ar", "عاصرة", "en", "Constrictor"]),
+    mkMap(["id", "desert", "ar", "صحراوية", "en", "Desert"]),
+    mkMap(["id", "arboreal", "ar", "شجرية", "en", "Arboreal"]),
+    mkMap(["id", "aquatic", "ar", "مائية", "en", "Aquatic"]),
+    mkMap(["id", "prehistoric", "ar", "ما قبل التاريخ", "en", "Prehistoric"]),
+    mkMap(["id", "legendary", "ar", "أسطورية", "en", "Legendary"])
+  ]
+
+  var famTabs = []
+  for f0 in fams:
+    fm = f0 as Map
+    fid = "{fm['id']}"
+    act = fid == flt
+    famTabs.add(
+      ui.box(
+        bg: if act: "#10B981" else: "#0F2119",
+        borderColor: "#10B981",
+        borderWidth: 0.9,
+        radius: 10,
+        px: 9,
+        py: 5,
+        onTap: "set_species_filter",
+        payload: mkMap(["fam", fid]),
+        child: ui.text(tr(st, "{fm['ar']}", "{fm['en']}"), size: 10.6, weight: "bold", color: if act: "#022C22" else: "#CBD5E1")
+      )
+    )
+
+  var cards = []
+  for s0 in SPECIES:
+    sm = s0 as Map
+    if flt != "all" and "{sm['fam']}" != flt:
+      continue
+    sid = "{sm['id']}"
+    isOwned = owned[sid] == true
+    isEq = sid == curId
+    cost = asInt(sm["cost"], 0)
+    dnaC = asInt(sm["dna"], 0)
+    btnNode = if isEq:
+      ui.box(bg: "#10B981", radius: 9, px: 9, py: 5, child: ui.text(tr(st, "مجهّزة ✓", "Equipped ✓"), size: 10.4, weight: "bold", color: "#022C22"))
+    else if isOwned:
+      actionBtn(tr(st, "اختر", "Equip"), "pick_species", "#0EA5E9", "#FFFFFF", "", "", mkMap(["id", sid]))
+    else:
+      actionBtn("{cost}₵ / {dnaC}🧬", "pick_species", "#D97706", "#FFFFFF", "", "", mkMap(["id", sid]))
+
+    cards.add(
+      glassPanel(
+        ui.column(gap: 5, crossAlign: "stretch", children: [
+          ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+            ui.expanded(
+              child: ui.column(gap: 2, crossAlign: "start", children: [
+                ui.text(tr(st, "{sm['ar']}", "{sm['en']}"), size: 13.5, weight: "bold", color: "{sm['col']}", maxLines: 1, overflow: "ellipsis"),
+                ui.text("{tr(st, 'القدرة', 'Skill')}: {abilityLabel(st, '{sm['ab']}')}", size: 10.6, color: "#6EE7B7", maxLines: 1, overflow: "ellipsis")
+              ])
+            ),
+            btnNode
+          ]),
+          ui.row(mainSize: "max", gap: 5, children: [
+            ui.expanded(child: miniChip("{tr(st, 'طول', 'Len')} {sm['len']}", "#34D399")),
+            ui.expanded(child: miniChip("{tr(st, 'سرعة', 'Spd')} {sm['spd']}", "#FACC15")),
+            ui.expanded(child: miniChip("HP {sm['hp']}", "#38BDF8")),
+            ui.expanded(child: miniChip("{tr(st, 'سم', 'Ven')} {sm['ven']}", "#F97316"))
+          ])
+        ]),
+        9.0,
+        if isEq: "#34D399" else: "{sm['col']}"
+      )
+    )
+
+  return ui.column(scroll: true, padding: 11, gap: 8, crossAlign: "stretch", children: [
+    headerBar(st, "السلالات (26 نوعاً)", "Snake Species (26)"),
+    economyStrip(st),
+    ui.scrollRow(gap: 6, children: famTabs),
+    ui.column(gap: 7, crossAlign: "stretch", children: cards),
+    ui.box(height: 10)
+  ])
+
+# =============================================================================
+# SCREEN 6: BRANCHING EVOLUTION TREE (12 TRAITS ACROSS 4 BRANCHES)
+# =============================================================================
+
+buildEvolutionScreen(st: Map) -> Map:
+  branches = [
+    mkMap(["id", "predator", "ar", "فرع الافتراس والسم", "en", "Predator & Venom Branch"]),
+    mkMap(["id", "anatomy", "ar", "فرع البنية والضخامة", "en", "Anatomy & Titan Branch"]),
+    mkMap(["id", "agility", "ar", "فرع السرعة والتخفي", "en", "Agility & Stealth Branch"]),
+    mkMap(["id", "survival", "ar", "فرع البقاء والحواس", "en", "Survival & Senses Branch"])
+  ]
+
+  var sections = []
+  for b0 in branches:
+    bm = b0 as Map
+    bid = "{bm['id']}"
+    var items = []
+    for t0 in EVO_TRAITS:
+      tm = t0 as Map
+      if "{tm['branch']}" != bid:
+        continue
+      k = "{tm['key']}"
+      lv = asInt(st[k], 0)
+      evoCost = 4 + lv * 3
+      coinCost = 80 + lv * 65
+      btn = if lv >= 10:
+        ui.box(bg: "#10B981", radius: 9, px: 10, py: 5, child: ui.text("MAX", size: 10.4, weight: "bold", color: "#022C22"))
+      else:
+        actionBtn("{evoCost}⚡ · {coinCost}₵", "upgrade_evo", "#059669", "#FFFFFF", "", "", mkMap(["key", k]))
+      items.add(
+        ui.box(
+          bg: "#0D1E17",
+          borderColor: "{tm['col']}",
+          borderWidth: 0.9,
+          radius: 12,
+          px: 10,
+          py: 8,
+          child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+            ui.expanded(
+              child: ui.column(gap: 2, crossAlign: "start", children: [
+                ui.text(tr(st, "{tm['ar']}", "{tm['en']}"), size: 12.6, weight: "bold", color: "#ECFDF5", maxLines: 1, overflow: "ellipsis"),
+                ui.text("{tr(st, 'المستوى', 'Lv.')} {lv} / 10", size: 10.6, color: "{tm['col']}")
+              ])
+            ),
+            btn
+          ])
+        )
+      )
+    sections.add(
+      glassPanel(
+        ui.column(gap: 7, crossAlign: "stretch", children: [
+          ui.text(tr(st, "{bm['ar']}", "{bm['en']}"), size: 13.4, weight: "bold", color: "#6EE7B7"),
+          ui.column(gap: 6, crossAlign: "stretch", children: items)
+        ]),
+        10.0
+      )
+    )
+
+  return ui.column(scroll: true, padding: 11, gap: 8, crossAlign: "stretch", children: [
+    headerBar(st, "شجرة التطور (4 فروع)", "Evolution Tree (4 Branches)"),
+    economyStrip(st),
+    ui.column(gap: 9, crossAlign: "stretch", children: sections),
+    ui.box(height: 10)
+  ])
+
+# =============================================================================
+# SCREEN 7: CUSTOMIZATION STUDIO
+# =============================================================================
+
+buildCustomizeScreen(st: Map) -> Map:
+  colors = ["#15803D", "#0EA5E9", "#D97706", "#DC2626", "#9333EA", "#18181B", "#EAB308", "#0F766E"]
+  patterns = [
+    mkMap(["id", "scales", "ar", "حراشف طبيعية", "en", "Scales"]),
+    mkMap(["id", "diamond", "ar", "معيّنات ماسية", "en", "Diamond"]),
+    mkMap(["id", "banded", "ar", "حلقات مخططة", "en", "Banded"]),
+    mkMap(["id", "spotted", "ar", "بقع جلدية", "en", "Spotted"]),
+    mkMap(["id", "striped", "ar", "خطوط طولية", "en", "Striped"]),
+    mkMap(["id", "iridescent", "ar", "متلألئ أسطوري", "en", "Iridescent"])
+  ]
+  abilities = [
+    "venom_strike", "rapid_surge", "camouflage", "thermal_vision", "constriction",
+    "scale_armor", "regeneration", "predator_sense", "hydro_dive", "intimidation"
+  ]
+  trails = [
+    mkMap(["id", "none", "ar", "بدون أثر", "en", "None"]),
+    mkMap(["id", "emerald_mist", "ar", "ضباب زمردي", "en", "Emerald Mist"]),
+    mkMap(["id", "solar_ember", "ar", "شرر شمسي", "en", "Solar Ember"]),
+    mkMap(["id", "frost_aura", "ar", "هالة صقيع", "en", "Frost Aura"])
+  ]
+
+  var priBtns = []
+  var secBtns = []
+  var eyeBtns = []
+  for c0 in colors:
+    c = "{c0}"
+    priBtns.add(actionBtn(if "{st['customSkinPrimary']}" == c: "✓" else: "●", "set_custom", c, "#FFFFFF", "", "#FFFFFF", mkMap(["field", "customSkinPrimary", "value", c])))
+    secBtns.add(actionBtn(if "{st['customSkinSecondary']}" == c: "✓" else: "●", "set_custom", c, "#FFFFFF", "", "#FFFFFF", mkMap(["field", "customSkinSecondary", "value", c])))
+    eyeBtns.add(actionBtn(if "{st['customEyeColor']}" == c: "✓" else: "◉", "set_custom", c, "#FFFFFF", "", "#FFFFFF", mkMap(["field", "customEyeColor", "value", c])))
+
+  var patBtns = []
+  for p0 in patterns:
+    pm = p0 as Map
+    pid = "{pm['id']}"
+    act = "{st['customPattern']}" == pid
+    patBtns.add(actionBtn(tr(st, "{pm['ar']}", "{pm['en']}"), "set_custom", if act: "#10B981" else: "#11221B", if act: "#022C22" else: "#CBD5E1", "", "#2A10B981", mkMap(["field", "customPattern", "value", pid])))
+
+  var abBtns = []
+  for a0 in abilities:
+    a = "{a0}"
+    act = "{st['customAbility']}" == a
+    abBtns.add(actionBtn(abilityLabel(st, a), "set_custom", if act: "#0EA5E9" else: "#11221B", "#FFFFFF", "", "#38BDF8", mkMap(["field", "customAbility", "value", a])))
+
+  var trBtns = []
+  for t0 in trails:
+    tm = t0 as Map
+    tid = "{tm['id']}"
+    act = "{st['customTrail']}" == tid
+    trBtns.add(actionBtn(tr(st, "{tm['ar']}", "{tm['en']}"), "set_custom", if act: "#A855F7" else: "#11221B", "#FFFFFF", "", "#C084FC", mkMap(["field", "customTrail", "value", tid])))
+
+  return ui.column(scroll: true, padding: 11, gap: 8, crossAlign: "stretch", children: [
+    headerBar(st, "استوديو التخصيص", "Customization Studio"),
+    glassPanel(ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.text(tr(st, "اللون الأساسي للجلد", "Primary Skin Color"), size: 12.6, weight: "bold", color: "#A7F3D0"),
+      ui.row(gap: 6, wrap: true, children: priBtns)
+    ]), 10.0),
+    glassPanel(ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.text(tr(st, "اللون الثانوي والنقوش", "Secondary Marking Color"), size: 12.6, weight: "bold", color: "#A7F3D0"),
+      ui.row(gap: 6, wrap: true, children: secBtns)
+    ]), 10.0),
+    glassPanel(ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.text(tr(st, "نمط الحراشف", "Scale Pattern Texture"), size: 12.6, weight: "bold", color: "#A7F3D0"),
+      ui.row(gap: 6, wrap: true, children: patBtns)
+    ]), 10.0),
+    glassPanel(ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.text(tr(st, "لون العيون", "Eye Color"), size: 12.6, weight: "bold", color: "#A7F3D0"),
+      ui.row(gap: 6, wrap: true, children: eyeBtns)
+    ]), 10.0),
+    glassPanel(ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.text(tr(st, "تجهيز القدرة الخاصة (10 قدرات)", "Special Ability Loadout (10)"), size: 12.6, weight: "bold", color: "#38BDF8"),
+      ui.row(gap: 6, wrap: true, children: abBtns)
+    ]), 10.0),
+    glassPanel(ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.text(tr(st, "الأثر البصري الأسطوري", "Visual Trail Effects"), size: 12.6, weight: "bold", color: "#C084FC"),
+      ui.row(gap: 6, wrap: true, children: trBtns)
+    ]), 10.0),
+    actionBtn(tr(st, "استعادة المظهر الأصلي للسلالة", "Restore Species Default"), "reset_custom", "#334155", "#FFFFFF", "restore"),
+    ui.box(height: 10)
+  ])
+
+# =============================================================================
+# SCREEN 8: INTERACTIVE WORLD & LEVEL EDITOR (`ui.serpentEditor`)
+# =============================================================================
+
+buildEditorScreen(st: Map) -> Map:
+  tools = [
+    mkMap(["id", "water", "ar", "ماء", "en", "Water", "col", "#0EA5E9"]),
+    mkMap(["id", "bush", "ar", "نباتات", "en", "Foliage", "col", "#22C55E"]),
+    mkMap(["id", "rock", "ar", "صخور", "en", "Rocks", "col", "#78716C"]),
+    mkMap(["id", "hazard", "ar", "خطر", "en", "Hazard", "col", "#EF4444"]),
+    mkMap(["id", "shrine", "ar", "مَعلم", "en", "Shrine", "col", "#38BDF8"]),
+    mkMap(["id", "rare", "ar", "DNA نادر", "en", "Rare DNA", "col", "#A855F7"]),
+    mkMap(["id", "prey", "ar", "فريسة", "en", "Prey", "col", "#FACC15"]),
+    mkMap(["id", "predator", "ar", "مفترس", "en", "Predator", "col", "#F97316"]),
+    mkMap(["id", "eraser", "ar", "ممحاة", "en", "Eraser", "col", "#64748B"])
+  ]
+
+  var biomeBtns = []
+  for e0 in ENVS:
+    em = e0 as Map
+    eid = "{em['id']}"
+    act = "{st['editorBiome']}" == eid
+    biomeBtns.add(
+      ui.box(
+        bg: if act: "{em['col']}" else: "#0F2119",
+        borderColor: "{em['col']}",
+        borderWidth: 0.9,
+        radius: 9,
+        px: 8,
+        py: 4,
+        onTap: "editor_biome",
+        payload: mkMap(["biome", eid]),
+        child: ui.text(tr(st, "{em['ar']}", "{em['en']}"), size: 10.2, weight: "bold", color: if act: "#FFFFFF" else: "#CBD5E1")
+      )
+    )
+
+  var toolBtns = []
+  for t0 in tools:
+    tm = t0 as Map
+    tid = "{tm['id']}"
+    act = "{st['editorTool']}" == tid
+    toolBtns.add(
+      ui.box(
+        bg: if act: "{tm['col']}" else: "#0F2119",
+        borderColor: "{tm['col']}",
+        borderWidth: 0.9,
+        radius: 9,
+        px: 8,
+        py: 4,
+        onTap: "editor_tool",
+        payload: mkMap(["tool", tid]),
+        child: ui.text(tr(st, "{tm['ar']}", "{tm['en']}"), size: 10.2, weight: "bold", color: if act: "#FFFFFF" else: "{tm['col']}")
+      )
+    )
+
+  isValid = st["editorValid"] != false
+  vTxt = if isValid: tr(st, "خريطة صالحة ✓", "Valid Map ✓") else: tr(st, "أخلِ نقطة البداية!", "Clear Spawn!")
+  vCol = if isValid: "#34D399" else: "#EF4444"
+
+  return ui.column(mainSize: "max", gap: 6, crossAlign: "stretch", children: [
+    ui.pad(horizontal: 10, vertical: 6, child: headerBar(st, "محرر العوالم والمستويات", "World & Level Editor")),
+    ui.pad(horizontal: 10, vertical: 0, child: ui.scrollRow(gap: 5, children: biomeBtns)),
+    ui.pad(horizontal: 10, vertical: 0, child: ui.scrollRow(gap: 5, children: toolBtns)),
+    ui.expanded(
+      child: ui.pad(
+        horizontal: 10,
+        vertical: 4,
+        child: ui.serpentEditor(
+          key: "serpent_world_editor",
+          biomeId: "{st['editorBiome']}",
+          tool: "{st['editorTool']}",
+          brushRadius: asInt(st["editorRadius"], 48),
+          initialJson: "{st['savedEditorJson']}",
+          undoNonce: asInt(st["editorUndoNonce"], 0),
+          redoNonce: asInt(st["editorRedoNonce"], 0),
+          clearNonce: asInt(st["editorClearNonce"], 0),
+          randomNonce: asInt(st["editorRandomNonce"], 0),
+          exportNonce: asInt(st["editorExportNonce"], 0),
+          testNonce: asInt(st["editorTestNonce"], 0),
+          importNonce: asInt(st["editorImportNonce"], 0),
+          onEvent: "editor_event"
+        )
+      )
+    ),
+    ui.box(
+      bg: "#081510",
+      borderColor: "#2A10B981",
+      borderWidth: 0.9,
+      px: 10,
+      py: 8,
+      child: ui.column(gap: 6, crossAlign: "stretch", children: [
+        ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+          ui.expanded(child: ui.text("{vTxt} · {st['editorItemCount']} {tr(st, 'عنصر', 'items')}", size: 11.4, weight: "bold", color: vCol, maxLines: 1, overflow: "ellipsis")),
+          actionBtn(tr(st, "تراجع", "Undo"), "editor_cmd", "#1E293B", "#E2E8F0", "", "", mkMap(["cmd", "undo"])),
+          actionBtn(tr(st, "إعادة", "Redo"), "editor_cmd", "#1E293B", "#E2E8F0", "", "", mkMap(["cmd", "redo"]))
+        ]),
+        ui.row(gap: 6, wrap: true, children: [
+          actionBtn(tr(st, "عشوائي", "Randomize"), "editor_cmd", "#0F766E", "#FFFFFF", "casino", "", mkMap(["cmd", "random"])),
+          actionBtn(tr(st, "مسح", "Clear"), "editor_cmd", "#7F1D1D", "#FFFFFF", "delete", "", mkMap(["cmd", "clear"])),
+          actionBtn(tr(st, "حفظ JSON", "Save JSON"), "editor_cmd", "#1D4ED8", "#FFFFFF", "save", "", mkMap(["cmd", "export"])),
+          actionBtn(tr(st, "اختبر العالم ▶", "Playtest ▶"), "editor_cmd", "#10B981", "#022C22", "play_arrow", "", mkMap(["cmd", "test"]))
+        ])
+      ])
+    )
+  ])
+
+# =============================================================================
+# SCREEN 9: INVENTORY & REWARDS
+# =============================================================================
+
+buildRewardsScreen(st: Map) -> Map:
+  claimed = st["dailyClaimed"] == true
+  return ui.column(scroll: true, padding: 11, gap: 9, crossAlign: "stretch", children: [
+    headerBar(st, "المخزن والمكافآت", "Inventory & Rewards"),
+    economyStrip(st),
+    glassPanel(
+      ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text(tr(st, "المكافأة اليومية (اليوم {st['dailyStreak']})", "Daily Login Reward (Day {st['dailyStreak']})"), size: 13.8, weight: "bold", color: "#ECFDF5"),
+        ui.text(tr(st, "+250 عملة · +12 نقطة تطور · +8 جواهر · +6 DNA", "+250 Coins · +12 Evo Points · +8 Gems · +6 DNA"), size: 11.4, color: "#94A3B8"),
+        actionBtn(if claimed: tr(st, "تم الاستلام اليوم ✓", "Claimed Today ✓") else: tr(st, "استلم مكافأة اليوم", "Claim Daily Reward"), "claim_daily", if claimed: "#334155" else: "#10B981", if claimed: "#94A3B8" else: "#022C22", "card_giftcard")
+      ]),
+      12.0,
+      "#10B981"
+    ),
+    glassPanel(
+      ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text(tr(st, "صندوق الكنز البري (مفتوح: {st['chestsOpened']})", "Wild Treasure Chest (Opened: {st['chestsOpened']})"), size: 13.8, weight: "bold", color: "#FDE047"),
+        ui.text(tr(st, "يمنح 420 عملة + 18 نقطة تطور + 10 DNA", "Grants 420 Coins + 18 Evo Points + 10 Species DNA"), size: 11.4, color: "#94A3B8"),
+        actionBtn(tr(st, "افتح الصندوق (10 جواهر)", "Open Chest (10 Gems)"), "open_chest", "#D97706", "#FFFFFF", "diamond")
+      ]),
+      12.0,
+      "#F59E0B"
+    ),
+    ui.box(height: 10)
+  ])
+
+# =============================================================================
+# SCREEN 10: ACHIEVEMENTS
+# =============================================================================
+
+buildAchievementsScreen(st: Map) -> Map:
+  claimedMap = if st["claimedAch"] is Map: st["claimedAch"] as Map else: mkMap([])
+  var rows = []
+  for a0 in ACHIEVEMENTS:
+    am = a0 as Map
+    aid = "{am['id']}"
+    statKey = "{am['stat']}"
+    curVal = if statKey == "speciesCount": countMapKeys(st["ownedSpecies"]) else: asInt(st[statKey], 0)
+    tgt = asInt(am["target"], 1)
+    gemsR = asInt(am["gems"], 10)
+    done = curVal >= tgt
+    clm = claimedMap[aid] == true
+    btn = if clm:
+      ui.box(bg: "#334155", radius: 9, px: 9, py: 5, child: ui.text(tr(st, "مكتمل ✓", "Claimed ✓"), size: 10.4, weight: "bold", color: "#CBD5E1"))
+    else if done:
+      actionBtn(tr(st, "استلم +{gemsR}💎", "Claim +{gemsR}💎"), "claim_ach", "#10B981", "#022C22", "", "", mkMap(["id", aid, "gems", gemsR]))
+    else:
+      ui.box(bg: "#13241C", radius: 9, px: 9, py: 5, child: ui.text("{curVal}/{tgt}", size: 10.4, weight: "bold", color: "#94A3B8"))
+
+    rows.add(
+      glassPanel(
+        ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+          ui.expanded(
+            child: ui.column(gap: 2, crossAlign: "start", children: [
+              ui.text(tr(st, "{am['ar']}", "{am['en']}"), size: 13.0, weight: "bold", color: "#ECFDF5", maxLines: 1, overflow: "ellipsis"),
+              ui.text(tr(st, "{am['dAr']}", "{am['dEn']}"), size: 10.8, color: "#94A3B8", maxLines: 1, overflow: "ellipsis")
+            ])
+          ),
+          btn
+        ]),
+        10.0,
+        if done: "#10B981" else: "#2410B981"
+      )
+    )
+
+  return ui.column(scroll: true, padding: 11, gap: 8, crossAlign: "stretch", children: [
+    headerBar(st, "الإنجازات", "Achievements"),
+    ui.column(gap: 7, crossAlign: "stretch", children: rows),
+    ui.box(height: 10)
+  ])
+
+# =============================================================================
+# SCREEN 11: STATISTICS & 1,000-NODE STRESS BENCHMARK
+# =============================================================================
+
+buildStatsScreen(st: Map) -> Map:
+  bNodes = asInt(st["benchNodes"], 0)
+  bTxt = if bNodes > 0:
+    "{bNodes} nodes · {st['benchMs']} ms/frame · {st['benchFps']} FPS"
+  else:
+    tr(st, "افتح شاشة اللعب ثم قائمة الإيقاف لتشغيل اختبار 1000 عقدة على جهازك", "Open Gameplay → Pause to run the live 1,000-node stress benchmark")
+
+  return ui.column(scroll: true, padding: 11, gap: 8, crossAlign: "stretch", children: [
+    headerBar(st, "الإحصائيات والأداء", "Statistics & Benchmark"),
+    glassPanel(
+      ui.column(gap: 6, crossAlign: "stretch", children: [
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: miniChip("{tr(st, 'الرتبة', 'Rank')}: {rankTitle(st)}", "#34D399")),
+          ui.expanded(child: miniChip("{tr(st, 'أطول طول', 'Best')}: {st['bestLengthCm']}cm", "#FB923C"))
+        ]),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: miniChip("{tr(st, 'النقاط', 'Score')}: {st['totalScore']}", "#FACC15")),
+          ui.expanded(child: miniChip("{tr(st, 'المهام', 'Missions')}: {countMapKeys(st['completedMissions'])}/200", "#38BDF8"))
+        ]),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: miniChip("{tr(st, 'الفرائس', 'Prey')}: {st['totalPrey']}", "#4ADE80")),
+          ui.expanded(child: miniChip("{tr(st, 'تخفّي', 'Stealth')}: {st['totalStealth']}", "#84CC16"))
+        ]),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: miniChip("{tr(st, 'منافسون', 'Rivals')}: {st['totalRivals']}", "#F59E0B")),
+          ui.expanded(child: miniChip("{tr(st, 'زعماء', 'Bosses')}: {st['totalBosses']}", "#EF4444"))
+        ]),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: miniChip("{tr(st, 'معالم', 'Shrines')}: {st['totalShrines']}", "#C084FC")),
+          ui.expanded(child: miniChip("{tr(st, 'السلالات', 'Species')}: {countMapKeys(st['ownedSpecies'])}/26", "#10B981"))
+        ])
+      ]),
+      10.0
+    ),
+    glassPanel(
+      ui.column(gap: 6, crossAlign: "stretch", children: [
+        ui.text(tr(st, "اختبار أداء المحرك (1000 عقدة)", "Engine 1,000-Node Stress Benchmark"), size: 13.4, weight: "bold", color: "#38BDF8"),
+        ui.text(bTxt, size: 11.4, color: "#CBD5E1"),
+        ui.text("{tr(st, 'قراءة اللعب الحية', 'Last Live Telemetry')}: {st['hudFps']} FPS · {st['hudPhysMs']} ms", size: 10.8, color: "#94A3B8")
+      ]),
+      11.0,
+      "#38BDF8"
+    ),
+    ui.box(height: 10)
+  ])
+
+# =============================================================================
+# SCREEN 12: SETTINGS
+# =============================================================================
+
+buildSettingsScreen(st: Map) -> Map:
+  quals = ["low", "medium", "high", "ultra"]
+  var qBtns = []
+  for q0 in quals:
+    q = "{q0}"
+    act = "{st['graphicsQuality']}" == q
+    qBtns.add(actionBtn(q, "set_quality", if act: "#10B981" else: "#11221B", if act: "#022C22" else: "#CBD5E1", "", "#2A10B981", mkMap(["q", q])))
+
+  return ui.column(scroll: true, padding: 11, gap: 8, crossAlign: "stretch", children: [
+    headerBar(st, "الإعدادات", "Settings"),
+    glassPanel(
+      ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+        ui.expanded(child: ui.text(tr(st, "اللغة (العربية / English)", "Language (AR / EN)"), size: 12.2, weight: "bold", color: "#ECFDF5", maxLines: 1, overflow: "ellipsis")),
+        actionBtn(if isAr(st): "العربية → EN" else: "English → عربي", "toggle_lang", "#10B981", "#022C22")
+      ]),
+      10.0
+    ),
+    toggleRow(st, "الوضع المريح (تعطيل الجوع والعطش)", "Relaxed Mode (Disable Hunger/Hydration)", st["relaxedMode"] == true, "relaxedMode"),
+    toggleRow(st, "المؤثرات الصوتية (SFX)", "Sound Effects (SFX)", st["sfx"] != false, "sfx"),
+    toggleRow(st, "أصوات الطبيعة والأجواء", "Nature Ambience Audio", st["music"] == true, "music"),
+    toggleRow(st, "الاهتزاز الحسي (Haptics)", "Haptic Feedback", st["haptics"] != false, "haptics"),
+    toggleRow(st, "أزرار التحكم على الشاشة", "On-Canvas Action Controls", st["showTouchControls"] != false, "showTouchControls"),
+    toggleRow(st, "التوجيه بالماوس (سطح المكتب)", "Mouse Hover Steering (Desktop)", st["mouseSteer"] == true, "mouseSteer"),
+    toggleRow(st, "مؤشر الأداء (FPS / Physics ms)", "Performance Overlay (FPS/ms)", st["showPerfOverlay"] == true, "showPerfOverlay"),
+    glassPanel(
+      ui.column(gap: 6, crossAlign: "stretch", children: [
+        ui.text(tr(st, "جودة الرسوميات التكيفية", "Adaptive Graphics Quality"), size: 12.4, weight: "bold", color: "#A7F3D0"),
+        ui.row(gap: 6, wrap: true, children: qBtns)
+      ]),
+      10.0
+    ),
+    glassPanel(
+      ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+        ui.expanded(child: ui.text(tr(st, "إعادة ضبط التقدّم المحلي", "Reset Local Save Data"), size: 12.0, weight: "bold", color: "#F87171", maxLines: 2)),
+        actionBtn(tr(st, "تصفير", "Reset"), "reset_save", "#EF4444", "#FFFFFF", "delete")
+      ]),
+      10.0,
+      "#44EF4444"
+    ),
+    ui.box(height: 10)
+  ])
+
+# =============================================================================
+# DIALOGS (PAUSE & MISSION COMPLETE / DEFEAT DEBRIEF)
+# =============================================================================
+
+buildDialog(st: Map) -> Map?:
+  if "{st['screen']}" != "play":
+    return null
+
+  res = "{st['resultModal']}"
+  if res.isNotEmpty:
+    won = res == "victory"
+    return ui.dialog(
+      key: "serpent_result_dlg",
+      title: if won: tr(st, "انتصار بري رائع! ★", "WILD VICTORY! ★") else: tr(st, "انتهت الجولة", "RUN ENDED"),
+      subtitle: tr(st, "المهمة #{st['missionId']} · ★ {st['lastStars']}/3", "Mission #{st['missionId']} · ★ {st['lastStars']}/3"),
+      open: true,
+      radius: 18,
+      onDismiss: "go_menu",
+      content: ui.column(gap: 6, crossAlign: "stretch", children: [
+        ui.text("{tr(st, 'العملات', 'Coins')}: +{st['lastRewardCoins']}₵ · {tr(st, 'تطور', 'Evo')}: +{st['lastRewardEvo']}⚡", size: 12.4, weight: "bold", color: "#FACC15"),
+        ui.text("{tr(st, 'جواهر', 'Gems')}: +{st['lastRewardGems']}💎 · DNA: +{st['lastRewardDna']}🧬", size: 12.4, weight: "bold", color: "#38BDF8")
+      ]),
+      actions: [
+        actionBtn(tr(st, "القائمة", "Menu"), "go_menu", "#334155", "#FFFFFF", "home"),
+        actionBtn(tr(st, "إعادة", "Retry"), "restart_run", "#D97706", "#FFFFFF", "refresh"),
+        actionBtn(tr(st, "التالية", "Next"), "next_mission", "#10B981", "#022C22", "play_arrow")
+      ]
+    )
+
+  if st["paused"] == true:
+    return ui.dialog(
+      key: "serpent_pause_dlg",
+      title: tr(st, "إيقاف مؤقت", "Paused"),
+      subtitle: "{tr(st, 'الطول', 'Length')}: {st['hudLen']}cm · {tr(st, 'النقاط', 'Score')}: {st['hudScore']}",
+      open: true,
+      radius: 18,
+      onDismiss: "toggle_pause",
+      content: ui.column(gap: 7, crossAlign: "stretch", children: [
+        toggleRow(st, "الوضع المريح (بلا جوع/عطش)", "Relaxed Mode (No Hunger)", st["relaxedMode"] == true, "relaxedMode"),
+        toggleRow(st, "مؤشر الأداء (FPS / ms)", "Performance Overlay", st["showPerfOverlay"] == true, "showPerfOverlay"),
+        actionBtn(tr(st, "اختبار 1000 عقدة الآن", "Run 1,000-Node Benchmark"), "run_benchmark", "#122B20", "#38BDF8", "speed", "#38BDF8")
+      ]),
+      actions: [
+        actionBtn(tr(st, "استئناف", "Resume"), "toggle_pause", "#10B981", "#022C22", "play_arrow"),
+        actionBtn(tr(st, "إعادة", "Restart"), "restart_run", "#D97706", "#FFFFFF", "refresh"),
+        actionBtn(tr(st, "القائمة", "Menu"), "go_menu", "#EF4444", "#FFFFFF", "home")
+      ]
+    )
+
+  return null
+
+# =============================================================================
+# ACTION DISPATCHER
+# =============================================================================
+
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  st = await hydrateState(state)
+  st["toast"] = ""
+
+  if action == "go_menu":
+    st["screen"] = "menu"
+    st["paused"] = false
+    st["resultModal"] = ""
+    return st
+
+  if action == "go_screen":
+    st["screen"] = "{payload['screen'] ?? 'menu'}"
+    st["paused"] = false
+    st["resultModal"] = ""
+    return st
+
+  if action == "toggle_lang":
+    st["lang"] = if isAr(st): "en" else: "ar"
+    await saveProgress(st)
+    return st
+
+  if action == "toggle_setting":
+    k = "{payload['key'] ?? ''}"
+    if k.isNotEmpty:
+      st[k] = not (st[k] == true)
+      await saveProgress(st)
+    return st
+
+  if action == "set_quality":
+    st["graphicsQuality"] = "{payload['q'] ?? 'high'}"
+    await saveProgress(st)
+    return st
+
+  if action == "launch_mode":
+    st["mode"] = "{payload['mode'] ?? 'campaign'}"
+    if payload["missionId"] != null:
+      st["missionId"] = asInt(payload["missionId"], 1)
+    st["playEnvOverride"] = "{payload['envId'] ?? ''}"
+    st["customWorldJson"] = ""
+    st["sessionNonce"] = asInt(st["sessionNonce"], 1) + 1
+    st["paused"] = false
+    st["resultModal"] = ""
+    st["screen"] = "play"
+    return st
+
+  if action == "select_env":
+    st["selectedEnv"] = asInt(payload["idx"], 0)
+    return st
+
+  if action == "open_env_missions":
+    st["selectedEnv"] = asInt(payload["idx"], 0)
+    st["screen"] = "missions"
+    return st
+
+  if action == "toggle_pause":
+    st["paused"] = not (st["paused"] == true)
+    return st
+
+  if action == "restart_run":
+    st["restartNonce"] = asInt(st["restartNonce"], 0) + 1
+    st["paused"] = false
+    st["resultModal"] = ""
+    return st
+
+  if action == "next_mission":
+    var nextId = asInt(st["missionId"], 1) + 1
+    if nextId > 200:
+      nextId = 1
+    st["missionId"] = nextId
+    st["mode"] = "campaign"
+    st["playEnvOverride"] = ""
+    st["customWorldJson"] = ""
+    st["sessionNonce"] = asInt(st["sessionNonce"], 1) + 1
+    st["paused"] = false
+    st["resultModal"] = ""
+    st["screen"] = "play"
+    return st
+
+  if action == "trigger_ability":
+    st["abilityNonce"] = asInt(st["abilityNonce"], 0) + 1
+    return st
+
+  if action == "run_benchmark":
+    st["benchmarkNonce"] = asInt(st["benchmarkNonce"], 0) + 1
+    st["toast"] = tr(st, "جارٍ تشغيل اختبار 1000 عقدة...", "Running 1,000-node stress benchmark...")
+    return st
+
+  if action == "serpent_event":
+    ev = "{payload['event'] ?? ''}"
+    if ev == "hud_sync":
+      st["hudScore"] = asInt(payload["score"], 0)
+      st["hudLen"] = asInt(payload["lengthCm"], 110)
+      st["hudHp"] = asInt(payload["hp"], 100)
+      st["hudMaxHp"] = asInt(payload["maxHp"], 100)
+      st["hudHunger"] = asInt(payload["hunger"], 100)
+      st["hudHydration"] = asInt(payload["hydration"], 100)
+      st["hudEnergy"] = asInt(payload["energy"], 75)
+      st["hudTemp"] = asInt(payload["tempC"], 28)
+      st["hudProgress"] = asInt(payload["progress"], 0)
+      st["hudTarget"] = asInt(payload["target"], 160)
+      st["hudFps"] = payload["fps"] ?? 60.0
+      st["hudPhysMs"] = payload["physicsMs"] ?? 0.05
+      if asInt(payload["lengthCm"], 0) > asInt(st["bestLengthCm"], 110):
+        st["bestLengthCm"] = asInt(payload["lengthCm"], 110)
+      return st
+
+    if ev == "mission_complete" or ev == "mission_failed":
+      c = asInt(payload["coins"], 0)
+      e = asInt(payload["evoPoints"], 0)
+      g = asInt(payload["gems"], 0)
+      d = asInt(payload["dna"], 0)
+      x = asInt(payload["xp"], 0)
+      st["coins"] = asInt(st["coins"], 0) + c
+      st["evoPoints"] = asInt(st["evoPoints"], 0) + e
+      st["gems"] = asInt(st["gems"], 0) + g
+      st["dna"] = asInt(st["dna"], 0) + d
+      st["xp"] = asInt(st["xp"], 0) + x
+      st["totalScore"] = asInt(st["totalScore"], 0) + asInt(payload["score"], 0)
+      st["totalPrey"] = asInt(st["totalPrey"], 0) + asInt(payload["preyEaten"], 0)
+      st["totalStealth"] = asInt(st["totalStealth"], 0) + asInt(payload["stealthKills"], 0)
+      st["totalRivals"] = asInt(st["totalRivals"], 0) + asInt(payload["rivalsDefeated"], 0)
+      st["totalBosses"] = asInt(st["totalBosses"], 0) + asInt(payload["bossesDefeated"], 0)
+      st["totalShrines"] = asInt(st["totalShrines"], 0) + asInt(payload["shrinesFound"], 0)
+      if asInt(payload["lengthCm"], 0) > asInt(st["bestLengthCm"], 110):
+        st["bestLengthCm"] = asInt(payload["lengthCm"], 110)
+      st["lastRewardCoins"] = c
+      st["lastRewardEvo"] = e
+      st["lastRewardGems"] = g
+      st["lastRewardDna"] = d
+      st["lastStars"] = asInt(payload["starRating"], 0)
+      if ev == "mission_complete":
+        st["resultModal"] = "victory"
+        cm = if st["completedMissions"] is Map: st["completedMissions"] as Map else: mkMap([])
+        cm["{st['missionId']}"] = true
+        st["completedMissions"] = cm
+      else:
+        st["resultModal"] = "defeat"
+      await saveProgress(st)
+      return st
+
+    if ev == "benchmark_done":
+      st["benchNodes"] = asInt(payload["spineNodes"], 1000)
+      st["benchMs"] = payload["avgPhysicsMs"] ?? 0.05
+      st["benchFps"] = payload["projectedFps"] ?? 999.0
+      st["toast"] = "{st['benchNodes']} nodes · {st['benchMs']}ms · {st['benchFps']} FPS ✓"
+      return st
+    return st
+
+  if action == "set_species_filter":
+    st["speciesFilter"] = "{payload['fam'] ?? 'all'}"
+    return st
+
+  if action == "pick_species":
+    sid = "{payload['id'] ?? 'emerald_viper'}"
+    sp = findSpecies(sid)
+    owned = if st["ownedSpecies"] is Map: st["ownedSpecies"] as Map else: mkMap([])
+    if owned[sid] == true:
+      st["speciesId"] = sid
+      st["toast"] = tr(st, "تم تجهيز السلالة!", "Species equipped!")
+      await saveProgress(st)
+    else:
+      cost = asInt(sp["cost"], 0)
+      dnaC = asInt(sp["dna"], 0)
+      if asInt(st["coins"], 0) >= cost and asInt(st["dna"], 0) >= dnaC:
+        st["coins"] = asInt(st["coins"], 0) - cost
+        st["dna"] = asInt(st["dna"], 0) - dnaC
+        owned[sid] = true
+        st["ownedSpecies"] = owned
+        st["speciesId"] = sid
+        st["toast"] = tr(st, "تم فتح سلالة جديدة!", "New species unlocked!")
+        await saveProgress(st)
+      else:
+        st["toast"] = tr(st, "العملات أو الحمض النووي DNA غير كافٍ", "Not enough Coins or Species DNA")
+    return st
+
+  if action == "upgrade_evo":
+    k = "{payload['key'] ?? ''}"
+    cur = asInt(st[k], 0)
+    if cur >= 10:
+      st["toast"] = tr(st, "وصلت للحد الأقصى!", "Already max level!")
+      return st
+    evoC = 4 + cur * 3
+    coinC = 80 + cur * 65
+    if asInt(st["evoPoints"], 0) >= evoC and asInt(st["coins"], 0) >= coinC:
+      st["evoPoints"] = asInt(st["evoPoints"], 0) - evoC
+      st["coins"] = asInt(st["coins"], 0) - coinC
+      st[k] = cur + 1
+      st["toast"] = tr(st, "تم تطوير الصفة بنجاح!", "Evolution trait upgraded!")
+      await saveProgress(st)
+    else:
+      st["toast"] = tr(st, "نقاط التطور أو العملات غير كافية", "Need more Evo Points or Coins")
+    return st
+
+  if action == "set_custom":
+    fld = "{payload['field'] ?? ''}"
+    if fld.isNotEmpty:
+      st[fld] = "{payload['value'] ?? ''}"
+      await saveProgress(st)
+    return st
+
+  if action == "reset_custom":
+    st["customSkinPrimary"] = ""
+    st["customSkinSecondary"] = ""
+    st["customPattern"] = ""
+    st["customEyeColor"] = ""
+    st["customAbility"] = ""
+    st["customTrail"] = "none"
+    st["toast"] = tr(st, "تمت استعادة المظهر الأصلي", "Restored default species appearance")
+    await saveProgress(st)
+    return st
+
+  if action == "claim_daily":
+    if st["dailyClaimed"] != true:
+      st["dailyClaimed"] = true
+      st["coins"] = asInt(st["coins"], 0) + 250
+      st["evoPoints"] = asInt(st["evoPoints"], 0) + 12
+      st["gems"] = asInt(st["gems"], 0) + 8
+      st["dna"] = asInt(st["dna"], 0) + 6
+      st["dailyStreak"] = asInt(st["dailyStreak"], 1) + 1
+      st["toast"] = tr(st, "تم استلام المكافأة اليومية!", "Daily reward claimed!")
+      await saveProgress(st)
+    return st
+
+  if action == "open_chest":
+    if asInt(st["gems"], 0) >= 10:
+      st["gems"] = asInt(st["gems"], 0) - 10
+      st["chestsOpened"] = asInt(st["chestsOpened"], 0) + 1
+      st["coins"] = asInt(st["coins"], 0) + 420
+      st["evoPoints"] = asInt(st["evoPoints"], 0) + 18
+      st["dna"] = asInt(st["dna"], 0) + 10
+      st["toast"] = tr(st, "تم فتح صندوق الكنز البري!", "Wild treasure chest opened!")
+      await saveProgress(st)
+    else:
+      st["toast"] = tr(st, "تحتاج 10 جواهر", "Requires 10 Gems")
+    return st
+
+  if action == "claim_ach":
+    aid = "{payload['id'] ?? ''}"
+    clm = if st["claimedAch"] is Map: st["claimedAch"] as Map else: mkMap([])
+    if aid.isNotEmpty and clm[aid] != true:
+      clm[aid] = true
+      st["claimedAch"] = clm
+      st["gems"] = asInt(st["gems"], 0) + asInt(payload["gems"], 10)
+      st["coins"] = asInt(st["coins"], 0) + 200
+      st["toast"] = tr(st, "تم استلام جائزة الإنجاز!", "Achievement reward claimed!")
+      await saveProgress(st)
+    return st
+
+  if action == "editor_biome":
+    st["editorBiome"] = "{payload['biome'] ?? 'jungle'}"
+    return st
+
+  if action == "editor_tool":
+    st["editorTool"] = "{payload['tool'] ?? 'water'}"
+    return st
+
+  if action == "editor_cmd":
+    cmd = "{payload['cmd'] ?? ''}"
+    if cmd == "undo":
+      st["editorUndoNonce"] = asInt(st["editorUndoNonce"], 0) + 1
+    if cmd == "redo":
+      st["editorRedoNonce"] = asInt(st["editorRedoNonce"], 0) + 1
+    if cmd == "clear":
+      st["editorClearNonce"] = asInt(st["editorClearNonce"], 0) + 1
+    if cmd == "random":
+      st["editorRandomNonce"] = asInt(st["editorRandomNonce"], 0) + 1
+    if cmd == "export":
+      st["editorExportNonce"] = asInt(st["editorExportNonce"], 0) + 1
+    if cmd == "test":
+      st["editorTestNonce"] = asInt(st["editorTestNonce"], 0) + 1
+    return st
+
+  if action == "editor_event":
+    ev = "{payload['event'] ?? ''}"
+    st["editorItemCount"] = asInt(payload["itemCount"], 0)
+    st["editorValid"] = payload["valid"] != false
+    st["savedEditorJson"] = "{payload['json'] ?? ''}"
+    if ev == "exported":
+      st["customWorldsBuilt"] = asInt(st["customWorldsBuilt"], 0) + 1
+      st["toast"] = tr(st, "تم حفظ العالم المخصص بصيغة JSON!", "Custom world saved as JSON!")
+      await saveProgress(st)
+    if ev == "playtest":
+      st["customWorldsBuilt"] = asInt(st["customWorldsBuilt"], 0) + 1
+      st["customWorldJson"] = "{payload['json'] ?? ''}"
+      st["mode"] = "survival"
+      st["playEnvOverride"] = "{st['editorBiome']}"
+      st["sessionNonce"] = asInt(st["sessionNonce"], 1) + 1
+      st["paused"] = false
+      st["resultModal"] = ""
+      st["screen"] = "play"
+      await saveProgress(st)
+    return st
+
+  if action == "reset_save":
+    fresh = defaultState()
+    fresh["screen"] = "settings"
+    fresh["lang"] = "{st['lang']}"
+    await saveProgress(fresh)
+    return fresh
+
+  if action == "system_back":
+    scr = "{st['screen']}"
+    if scr == "play":
+      if "{st['resultModal']}".isNotEmpty:
+        st["resultModal"] = ""
+        st["screen"] = "menu"
+      else:
+        st["paused"] = not (st["paused"] == true)
+    else if scr == "missions":
+      st["screen"] = "world_map"
+    else if scr != "menu":
+      st["screen"] = "menu"
+    return st
+
+  return st
+
+# =============================================================================
+# ROOT VIEW RENDERER
+# =============================================================================
+
+render(state: Map) async -> Future<Map>:
+  st = await hydrateState(state)
+  scr = "{st['screen']}"
+  toastTxt = "{st['toast']}"
+
+  body = if scr == "world_map":
+    buildWorldMapScreen(st)
+  else if scr == "missions":
+    buildMissionsScreen(st)
+  else if scr == "play":
+    buildPlayScreen(st)
+  else if scr == "species":
+    buildSpeciesScreen(st)
+  else if scr == "evolution":
+    buildEvolutionScreen(st)
+  else if scr == "customize":
+    buildCustomizeScreen(st)
+  else if scr == "editor":
+    buildEditorScreen(st)
+  else if scr == "rewards":
+    buildRewardsScreen(st)
+  else if scr == "achievements":
+    buildAchievementsScreen(st)
+  else if scr == "stats":
+    buildStatsScreen(st)
+  else if scr == "settings":
+    buildSettingsScreen(st)
+  else:
+    buildMenuScreen(st)
+
+  var colKids = []
+  if toastTxt.isNotEmpty:
+    colKids.add(
+      ui.pad(
+        horizontal: 10,
+        vertical: 4,
+        child: ui.box(
+          glass: true,
+          bg: "#E6082419",
+          borderColor: "#10B981",
+          borderWidth: 1.0,
+          radius: 12,
+          px: 10,
+          py: 6,
+          child: ui.text(toastTxt, size: 11.4, weight: "bold", color: "#34D399", align: "center", maxLines: 2)
+        )
+      )
+    )
+  colKids.add(ui.expanded(child: body))
+
+  stage = ui.stack(fit: "expand", children: [
+    ui.box(gradient: ["#030B07", "#071E14", "#040E09"], gradientDir: "vertical"),
+    ui.positioned(top: -60, right: -50, child: ui.box(width: 210, height: 210, circle: true, bg: "#1810B981")),
+    ui.positioned(top: 260, left: -70, child: ui.box(width: 190, height: 190, circle: true, bg: "#16F59E0B")),
+    ui.positioned(bottom: -50, right: 20, child: ui.box(width: 220, height: 220, circle: true, bg: "#160EA5E9")),
+    ui.column(mainSize: "max", gap: 0, crossAlign: "stretch", children: colKids)
+  ])
+
+  return ui.page(
+    bg: "#030B07",
+    rtl: isAr(st),
+    scroll: false,
+    theme: "dark",
+    canPop: scr == "menu",
+    onBack: "system_back",
+    body: stage,
+    dialog: buildDialog(st)
+  )
