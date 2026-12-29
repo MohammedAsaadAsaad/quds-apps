@@ -8,13 +8,13 @@ import 'package:quds_codepush_flutter/quds_codepush_flutter.dart';
 
 void main() {
   testWidgets(
-    'Quds Spider Solitaire (Win7 Edition) v2.0.0 renders ALL screens (Menu, Win7 Baize Canvas Board, Active Flight, Live Drag Stack, Theme Sheet, Victory Fireworks, Stats, Rules, Settings) with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR RTL & EN LTR)',
+    'Quds Spider Solitaire (Win7 Edition) v2.1.0 renders ALL screens (Menu, Full-Height Win7 Baize Board, Simultaneous Collect Wave, Live Drag Stack, Theme Sheet, Victory Fireworks, Stats, Rules, Settings) with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR RTL & EN LTR)',
     (tester) async {
       const qappPath =
-          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_spider_solitaire/dist/quds_spider_solitaire_v2.0.0.qapp';
+          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_spider_solitaire/dist/quds_spider_solitaire_v2.1.0.qapp';
       final raw = File(qappPath).readAsBytesSync();
       final decoded = QappCodec.decode(raw);
-      final tmpWork = Directory.systemTemp.createTempSync('spider_v2_ui_');
+      final tmpWork = Directory.systemTemp.createTempSync('spider_v21_ui_');
 
       final flutterErrors = <String>[];
       var curStep = 'init';

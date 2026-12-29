@@ -208,14 +208,14 @@ nextDropY(colCards: List) -> double:
   return cardBottomY(colCards, colCards.length)
 
 foundationSlotX(slotIdx: int) -> double:
-  return 2.2 + slotIdx * 5.4
+  return 2.8 + slotIdx * 4.9
 
-FOUNDATION_Y = 3.2
-STOCK_Y = 3.2
+FOUNDATION_Y = 2.8
+STOCK_Y = 2.8
 
 stockPileX(dealsLeft: int) -> double:
   idx = if dealsLeft > 0: (dealsLeft - 1) else: 0
-  return 79.0 + idx * 2.4
+  return 78.6 + idx * 2.4
 
 colAtWorldX(wx: double) -> int:
   c = ((wx - COL_LEFT0 + 0.35) / COL_STEP).toInt()
@@ -500,66 +500,63 @@ findCompletedRunSuit(st: Map, colIdx: int) -> int:
     k = k + 1
   return s0
 
-# Begins the authentic Windows 7 13-card sequential collection flight into bottom-left Foundation!
+# Begins a silky simultaneous 13-card ribbon-cascade flight into the bottom-left Foundation!
 startCompletedRunCollection(st: Map, colIdx: int) -> bool:
   s0 = findCompletedRunSuit(st, colIdx)
   if s0 < 0:
     return false
-  cols = asList(st["columns"])
-  col = copyIntList(asList(cols[colIdx]))
+  var cols = asList(st["columns"])
+  var col = copyIntList(asList(cols[colIdx]))
   n = col.length
   start = n - 13
 
-  # Queue the 13 cards from Ace (bottom/front) up to King so they fly one-by-one into the Foundation!
-  var q = []
+  # Capture all 13 cards (Ace first -> King last) + their exact starting Y positions!
+  var waveCards = []
+  var startYs = []
   var k = n - 1
   while k >= start:
-    q.add(asInt(col[k], 0))
+    waveCards.add(asInt(col[k], 0))
+    startYs.add(cardBottomY(col, k))
     k = k - 1
-  st["collectQueue"] = q
+
+  # Pop the completed 13-card run from the column & immediately reveal any face-down card beneath
+  var keepCol = []
+  var i = 0
+  while i < start:
+    keepCol.add(asInt(col[i], 0))
+    i = i + 1
+  if keepCol.length > 0:
+    topEnc = asInt(keepCol[keepCol.length - 1], 0)
+    if not isFaceUp(topEnc):
+      keepCol[keepCol.length - 1] = encodeCard(cardRaw(topEnc), true)
+  cols[colIdx] = keepCol
+  st["columns"] = cols
+
+  st["collectQueue"] = []
   st["collectSuit"] = s0
   st["collectSrcCol"] = colIdx
   sym = suitSymbol(s0)
-  st["celebrateTicks"] = 24
-  st["celebrateText"] = tr(st, "✨ تجميع السلسلة المكتملة K→A ({sym}) إلى منطقة الجاهزة! +100 ✨", "✨ Collecting K→A Run ({sym}) to Foundation! +100 ✨")
-  launchNextCollectCard(st)
-  return true
-
-# Launches the next single card from collectQueue (popping it from source column and flying it to bottom-left Foundation!)
-launchNextCollectCard(st: Map) -> void:
-  var q = copyIntList(asList(st["collectQueue"]))
-  if q.length == 0:
-    return
-  srcCol = asInt(st["collectSrcCol"], 0)
-  var cols = asList(st["columns"])
-  var col = copyIntList(asList(cols[srcCol]))
-  cardEnc = asInt(q[0], 0)
-  q.removeAt(0)
-  st["collectQueue"] = q
-
-  sy = if col.length > 0: cardBottomY(col, col.length - 1) else: TOP_CARD_Y
-  if col.length > 0:
-    col.removeAt(col.length - 1)
-  # Flip newly exposed face-down card beneath once all 13 cards leave the column!
-  if q.length == 0 and col.length > 0:
-    topEnc = asInt(col[col.length - 1], 0)
-    if not isFaceUp(topEnc):
-      col[col.length - 1] = encodeCard(cardRaw(topEnc), true)
-  cols[srcCol] = col
-  st["columns"] = cols
+  st["celebrateTicks"] = 22
+  st["celebrateText"] = tr(st, "✨ تجميع سلسلة مكتملة K→A ({sym}) +100 ✨", "✨ Completed K→A Run ({sym}) +100 ✨")
 
   compLen = asList(st["completedSuits"]).length
   st["flight"] = map:
-    "kind": "collect"
-    "cards": [cardEnc]
-    "sx": colLeftX(srcCol)
-    "sy": sy
+    "kind": "collect_wave"
+    "cards": waveCards
+    "startYs": startYs
+    "sx": colLeftX(colIdx)
+    "sy": asDouble(startYs[0], TOP_CARD_Y)
     "dx": foundationSlotX(compLen)
     "dy": FOUNDATION_Y
     "step": 0
-    "steps": 5
+    "steps": 14
     "dstCol": -1
-    "isLast": q.length == 0
+    "isLast": true
+  return true
+
+# Compatibility helper for any legacy collectQueue entries
+launchNextCollectCard(st: Map) -> void:
+  st["collectQueue"] = []
 
 # Immediate helper used by unit tests & completion finishing
 finishCollectedSuit(st: Map) -> void:
@@ -733,17 +730,17 @@ cardBackColors(backId: String) -> Map:
 
 # Draws an authentic glossy Windows 7 playing card (face-up or ornate classic blue back)
 drawWin7Card(shapes: List, x: double, y: double, enc: int, suitMode: int, backPal: Map, isFront: bool, isMovable: bool, isSel: bool, isHint: bool, elevated: bool) -> void:
-  shOffX = if elevated: 1.1 else: 0.38
-  shOffY = if elevated: -1.2 else: -0.42
-  shCol = if elevated: "#66000000" else: "#3D000000"
+  shOffX = if elevated: 1.05 else: 0.35
+  shOffY = if elevated: -1.15 else: -0.38
+  shCol = if elevated: "#5C000000" else: "#33000000"
   # Realistic drop shadow
   shapes.add(ui.drawRect(x: x + shOffX, y: y + shOffY, width: CARD_W, height: CARD_H, fill: shCol, color: shCol, strokeWidth: 0.0, radius: 4.5))
 
   if not isFaceUp(enc):
     # Classic ornate Windows 7 blue card back!
-    shapes.add(ui.drawRect(x: x, y: y, width: CARD_W, height: CARD_H, fill: "{backPal['outer']}", color: "#64748B", strokeWidth: 0.8, radius: 4.5))
-    shapes.add(ui.drawRect(x: x + 0.65, y: y + 0.75, width: CARD_W - 1.3, height: CARD_H - 1.5, fill: "{backPal['fill']}", color: "{backPal['pattern']}", strokeWidth: 0.7, radius: 3.0))
-    shapes.add(ui.drawRect(x: x + 1.5, y: y + 1.8, width: CARD_W - 3.0, height: CARD_H - 3.6, fill: "{backPal['inner']}", color: "{backPal['pattern']}", strokeWidth: 0.5, radius: 2.0))
+    shapes.add(ui.drawRect(x: x, y: y, width: CARD_W, height: CARD_H, fill: "{backPal['outer']}", color: "#64748B", strokeWidth: 0.75, radius: 4.5))
+    shapes.add(ui.drawRect(x: x + 0.65, y: y + 0.75, width: CARD_W - 1.3, height: CARD_H - 1.5, fill: "{backPal['fill']}", color: "{backPal['pattern']}", strokeWidth: 0.65, radius: 3.0))
+    shapes.add(ui.drawRect(x: x + 1.5, y: y + 1.8, width: CARD_W - 3.0, height: CARD_H - 3.6, fill: "{backPal['inner']}", color: "{backPal['pattern']}", strokeWidth: 0.45, radius: 2.0))
     if isFront:
       shapes.add(ui.drawText("❖", x: x + CARD_W * 0.5, y: y + CARD_H * 0.5, color: "{backPal['pattern']}", size: 12.0, align: "center", bold: true))
     return
@@ -753,18 +750,20 @@ drawWin7Card(shapes: List, x: double, y: double, enc: int, suitMode: int, backPa
   lbl = rankLabel(r)
   sym = suitSymbol(s)
   ink = if isRedSuit(s): "#DC2626" else: "#0F172A"
-  faceBg = if isSel: "#FEF9C3" else: (if isHint: "#E0F2FE" else: (if isMovable: "#FFFFFF" else: "#DCE2EA"))
+  faceBg = if isSel: "#FEF9C3" else: (if isHint: "#E0F2FE" else: (if isMovable: "#FFFFFF" else: "#E2E8F0"))
   bCol = if isSel: "#FACC15" else: (if isHint: "#38BDF8" else: "#94A3B8")
-  bW = if (isSel or isHint or elevated): 1.9 else: 0.85
+  bW = if (isSel or isHint or elevated): 1.75 else: 0.75
 
   # Crisp glossy white Windows 7 card body
   shapes.add(ui.drawRect(x: x, y: y, width: CARD_W, height: CARD_H, fill: faceBg, color: bCol, strokeWidth: bW, radius: 4.5))
   # Subtle Win7 top sheen highlight
   if isMovable and (not isSel):
-    shapes.add(ui.drawRect(x: x + 0.6, y: y + CARD_H - 4.2, width: CARD_W - 1.2, height: 3.6, fill: "#F8FAFC", color: "#F8FAFC", strokeWidth: 0.0, radius: 2.5))
+    shapes.add(ui.drawRect(x: x + 0.55, y: y + CARD_H - 4.1, width: CARD_W - 1.1, height: 3.5, fill: "#F8FAFC", color: "#00000000", strokeWidth: 0.0, radius: 2.5))
 
-  # Crisp top-row rank & suit index (ALWAYS visible even when cards overlap!)
-  shapes.add(ui.drawText("{lbl}{sym}", x: x + CARD_W * 0.5, y: y + CARD_H - 2.6, color: ink, size: 10.6, align: "center", bold: true))
+  # Crisp Win7 split header: rank neatly on left, suit neatly on right (zero crowding even for 10♠!)
+  rSize = if r == 10: 8.6 else: 9.8
+  shapes.add(ui.drawText(lbl, x: x + 1.05, y: y + CARD_H - 2.55, color: ink, size: rSize, align: "left", bold: true))
+  shapes.add(ui.drawText(sym, x: x + CARD_W - 1.05, y: y + CARD_H - 2.55, color: ink, size: 9.4, align: "right", bold: true))
 
   # Classic Windows 7 big center emblem on front / flying cards!
   if isFront:
@@ -772,10 +771,10 @@ drawWin7Card(shapes: List, x: double, y: double, enc: int, suitMode: int, backPa
       # Framed court card artwork panel (J / Q / K)
       courtBg = if isRedSuit(s): "#FEF2F2" else: "#EFF6FF"
       courtBdr = if isRedSuit(s): "#FCA5A5" else: "#93C5FD"
-      shapes.add(ui.drawRect(x: x + 1.2, y: y + 1.4, width: CARD_W - 2.4, height: CARD_H - 6.8, fill: courtBg, color: courtBdr, strokeWidth: 0.7, radius: 2.5))
-      shapes.add(ui.drawText(sym, x: x + CARD_W * 0.5, y: y + 5.6, color: ink, size: 15.5, align: "center", bold: true))
+      shapes.add(ui.drawRect(x: x + 1.2, y: y + 1.4, width: CARD_W - 2.4, height: CARD_H - 6.8, fill: courtBg, color: courtBdr, strokeWidth: 0.65, radius: 2.5))
+      shapes.add(ui.drawText(sym, x: x + CARD_W * 0.5, y: y + 5.5, color: ink, size: 15.0, align: "center", bold: true))
     else:
-      shapes.add(ui.drawText(sym, x: x + CARD_W * 0.5, y: y + 5.6, color: ink, size: 17.0, align: "center", bold: true))
+      shapes.add(ui.drawText(sym, x: x + CARD_W * 0.5, y: y + 5.5, color: ink, size: 16.8, align: "center", bold: true))
 
 buildWin7BoardCanvas(st: Map) -> Map:
   pal = feltPalette("{st['feltTheme']}")
@@ -798,8 +797,9 @@ buildWin7BoardCanvas(st: Map) -> Map:
 
   var shapes = []
 
-  # Subtle Win7 baize vignette frame
-  shapes.add(ui.drawRect(x: 0.6, y: 0.6, width: 98.8, height: 143.8, color: "#28FFFFFF", strokeWidth: 1.0, radius: 8.0))
+  # Subtle Win7 baize vignette frame & neat bottom dock shelf
+  shapes.add(ui.drawRect(x: 0.6, y: 0.6, width: 98.8, height: 143.8, color: "#22FFFFFF", strokeWidth: 0.9, radius: 10.0))
+  shapes.add(ui.drawRect(x: 1.6, y: 1.6, width: 96.8, height: 22.8, fill: "#18000000", color: "#1CFFFFFF", strokeWidth: 0.7, radius: 7.5))
 
   # Determine hovered drop column during live drag!
   var hoverDstCol = -1
@@ -837,9 +837,9 @@ buildWin7BoardCanvas(st: Map) -> Map:
     isHintDst = hDstCol == c
     isSelTarget = selMovingCard >= 0 and c != selCol and canPlaceOnColumn(colCards, selMovingCard)
 
-    # Classic Windows 7 translucent white empty slot outline (just like Solitaire_7.png!)
-    slotBorder = if isHover: "#FACC15" else: (if isHintDst: "#38BDF8" else: (if isSelTarget: "#6EE7B7" else: "#58FFFFFF"))
-    slotW = if (isHover or isHintDst or isSelTarget): 1.6 else: 1.0
+    # Classic Windows 7 translucent white empty slot outline
+    slotBorder = if isHover: "#FACC15" else: (if isHintDst: "#38BDF8" else: (if isSelTarget: "#6EE7B7" else: "#44FFFFFF"))
+    slotW = if (isHover or isHintDst or isSelTarget): 1.5 else: 0.85
     shapes.add(ui.drawRect(x: cx, y: TOP_CARD_Y, width: CARD_W, height: CARD_H, fill: "#14000000", color: slotBorder, strokeWidth: slotW, radius: 4.5))
 
     if colCards.length > 0:
@@ -862,56 +862,76 @@ buildWin7BoardCanvas(st: Map) -> Map:
       # Subtle target glow ring around the front card of a valid hovered/hinted column
       if isHover or isHintDst:
         frontY = cardBottomY(colCards, colCards.length - 1)
-        shapes.add(ui.drawRect(x: cx - 0.35, y: frontY - 0.35, width: CARD_W + 0.7, height: CARD_H + 0.7, color: if isHover: "#FACC15" else: "#38BDF8", strokeWidth: 2.0, radius: 5.0))
+        shapes.add(ui.drawRect(x: cx - 0.35, y: frontY - 0.35, width: CARD_W + 0.7, height: CARD_H + 0.7, color: if isHover: "#FACC15" else: "#38BDF8", strokeWidth: 1.9, radius: 5.0))
     c = c + 1
 
-  # 2. Bottom-Left: 8 Completed Foundation Slots (منطقة تجميع الكروت الجاهزة!)
-  shapes.add(ui.drawText(tr(st, "الكروت الجاهزة ({completed.length}/8)", "Completed ({completed.length}/8)"), x: 2.2, y: FOUNDATION_Y + CARD_H + 2.4, color: "#CCFFFFFF", size: 9.2, align: "left", bold: true))
+  # 2. Bottom-Left: Clean Recessed Foundation Tray (8 Completed Suits, ZERO label overlap!)
+  shapes.add(ui.drawText(tr(st, "المكتملة  {completed.length}/8", "Done  {completed.length}/8"), x: 2.8, y: FOUNDATION_Y + CARD_H + 4.3, color: "#D9FFFFFF", size: 9.2, align: "left", bold: true))
+  # Single tidy recessed tray instead of 8 cluttered intersecting boxes
+  shapes.add(ui.drawRect(x: 2.4, y: FOUNDATION_Y - 0.3, width: 44.2, height: CARD_H + 0.6, fill: "#1A000000", color: "#32FFFFFF", strokeWidth: 0.8, radius: 5.5))
   var fi = 0
-  while fi < 8:
+  while fi < completed.length and fi < 8:
     fx = foundationSlotX(fi)
-    if fi < completed.length:
-      cs = asInt(completed[fi], 0)
-      kEnc = encodeCard(cs * 13 + 12, true)
-      drawWin7Card(shapes, fx, FOUNDATION_Y, kEnc, 4, backPal, true, true, false, false, false)
-    else:
-      shapes.add(ui.drawRect(x: fx, y: FOUNDATION_Y, width: CARD_W * 0.78, height: CARD_H, fill: "#14000000", color: "#44FFFFFF", strokeWidth: 0.9, radius: 4.0))
+    cs = asInt(completed[fi], 0)
+    kEnc = encodeCard(cs * 13 + 12, true)
+    drawWin7Card(shapes, fx, FOUNDATION_Y, kEnc, 4, backPal, true, true, false, false, false)
     fi = fi + 1
+  if completed.length < 8:
+    nextFx = foundationSlotX(completed.length)
+    shapes.add(ui.drawRect(x: nextFx, y: FOUNDATION_Y, width: CARD_W, height: CARD_H, fill: "#0EFFFFFF", color: "#3AFFFFFF", strokeWidth: 0.75, radius: 4.5))
 
   # 3. Bottom-Right: Classic Windows 7 Stacked Blue Stock Deal Piles (5 -> 0 deals!)
   dealsLeft = idiv(stock.length, 10)
-  shapes.add(ui.drawText(if dealsLeft > 0: tr(st, "توزيع +10 ({dealsLeft})", "Deal +10 ({dealsLeft})") else: tr(st, "انتهى السحب", "Empty"), x: 97.5, y: STOCK_Y + CARD_H + 2.4, color: if dealsLeft > 0: "#FEF08A" else: "#88FFFFFF", size: 9.2, align: "right", bold: true))
+  shapes.add(ui.drawText(if dealsLeft > 0: tr(st, "توزيع +10 ({dealsLeft})", "Deal +10 ({dealsLeft})") else: tr(st, "انتهى السحب", "Empty"), x: 97.2, y: STOCK_Y + CARD_H + 4.3, color: if dealsLeft > 0: "#FDE68A" else: "#88FFFFFF", size: 9.2, align: "right", bold: true))
   if dealsLeft == 0:
-    shapes.add(ui.drawRect(x: 88.5, y: STOCK_Y, width: CARD_W, height: CARD_H, fill: "#14000000", color: "#44FFFFFF", strokeWidth: 1.0, radius: 4.5))
+    shapes.add(ui.drawRect(x: 88.2, y: STOCK_Y, width: CARD_W, height: CARD_H, fill: "#14000000", color: "#38FFFFFF", strokeWidth: 0.9, radius: 4.5))
   else:
     var di = 0
     while di < dealsLeft:
-      dx = 79.0 + di * 2.4
+      dx = 78.6 + di * 2.4
       drawWin7Card(shapes, dx, STOCK_Y, 0, suitMode, backPal, di == dealsLeft - 1, false, false, false, false)
       di = di + 1
 
-  # 4. Active Smooth Card Flight Animation (Move, Snap-Back, Stock Deal, OR K->A Collection!)
+  # 4. Active Smooth Card Flight Animation (Move, Snap-Back, Stock Deal, OR Simultaneous 13-Card Ribbon Wave!)
   if hasFlight(st):
     fl = st["flight"] as Map
+    kind = "{fl['kind']}"
     fStep = asDouble(fl["step"], 0.0)
     fSteps = asDouble(fl["steps"], 7.0)
     t = clampD(fStep / (if fSteps > 0.0: fSteps else: 1.0), 0.0, 1.0)
-    # Smooth ease-out cubic: 1 - (1 - t)^3
-    inv = 1.0 - t
-    ease = 1.0 - inv * inv * inv
     sx = asDouble(fl["sx"], 50.0)
     sy = asDouble(fl["sy"], 50.0)
     dx = asDouble(fl["dx"], 50.0)
     dy = asDouble(fl["dy"], 50.0)
-    arc = 5.0 * 4.0 * t * (1.0 - t)
-    fx = sx + (dx - sx) * ease
-    fy = sy + (dy - sy) * ease + arc
     fCards = asList(fl["cards"])
-    var fi2 = 0
-    while fi2 < fCards.length:
-      enc = asInt(fCards[fi2], 0)
-      drawWin7Card(shapes, fx, fy - fi2 * 4.4, enc, suitMode, backPal, fi2 == fCards.length - 1, true, false, false, true)
-      fi2 = fi2 + 1
+    if kind == "collect_wave":
+      startYs = asList(fl["startYs"])
+      stagger = 0.028
+      span = 1.0 - 12.0 * stagger
+      var ci = 0
+      while ci < fCards.length:
+        enc = asInt(fCards[ci], 0)
+        ct = clampD((t - ci * stagger) / span, 0.0, 1.0)
+        inv = 1.0 - ct
+        ease = 1.0 - inv * inv * inv
+        syCard = if ci < startYs.length: asDouble(startYs[ci], sy) else: sy
+        arc = 7.5 * 4.0 * ct * (1.0 - ct)
+        fx = sx + (dx - sx) * ease
+        fy = syCard + (dy - syCard) * ease + arc
+        drawWin7Card(shapes, fx, fy, enc, suitMode, backPal, true, true, false, false, true)
+        ci = ci + 1
+    else:
+      # Smooth ease-out cubic: 1 - (1 - t)^3
+      inv = 1.0 - t
+      ease = 1.0 - inv * inv * inv
+      arc = 5.0 * 4.0 * t * (1.0 - t)
+      fx = sx + (dx - sx) * ease
+      fy = sy + (dy - sy) * ease + arc
+      var fi2 = 0
+      while fi2 < fCards.length:
+        enc = asInt(fCards[fi2], 0)
+        drawWin7Card(shapes, fx, fy - fi2 * 4.4, enc, suitMode, backPal, fi2 == fCards.length - 1, true, false, false, true)
+        fi2 = fi2 + 1
 
   # 5. Live Finger-Dragged Card Stack (Floats Smoothly 1:1 Under Finger Above Everything!)
   if dragAct and dragCol >= 0 and dragCol < 10:
@@ -939,9 +959,11 @@ buildWin7BoardCanvas(st: Map) -> Map:
     shapes.add(ui.drawCircle(x: 38.0, y: 66.0, radius: 1.8 + p2 * 0.8, color: "#FB7185", fill: "#28FB7185", strokeWidth: 1.8, glow: true))
     shapes.add(ui.drawCircle(x: 64.0, y: 68.0, radius: 1.8 + p1 * 0.8, color: "#F59E0B", fill: "#28F59E0B", strokeWidth: 1.8, glow: true))
 
+  boardH = clampD(asDouble(st["_height"], 700.0) - 108.0, 480.0, 780.0)
+
   return ui.canvas(
     key: "win7_spider_board",
-    height: 490,
+    height: boardH,
     bg: "{pal['felt']}",
     xMin: 0.0,
     xMax: 100.0,
@@ -1073,7 +1095,7 @@ buildGameScreen(st: Map) -> Map:
   suitMode = asInt(st["suitMode"], 1)
   won = st["won"] == true
   hasAnim = (hasFlight(st)) or asList(st["dealQueue"]).length > 0 or asList(st["collectQueue"]).length > 0 or asInt(st["celebrateTicks"], 0) > 0 or won
-  tickMs = if hasAnim: 32 else: 1000
+  tickMs = if hasAnim: 22 else: 1000
 
   return ui.ticker(
     key: "win7_spider_ticker",
@@ -1082,33 +1104,33 @@ buildGameScreen(st: Map) -> Map:
     onTick: "game_tick",
     child: ui.box(
       bg: "{pal['barBg']}",
-      child: ui.column(padding: 5, gap: 4, crossAlign: "stretch", children: [
-        # 1. Classic Windows 7 Aero Top Menu Bar
+      child: ui.column(padding: 6, gap: 5, crossAlign: "stretch", children: [
+        # 1. Sleek Frosted Emerald Top Toolbar (no redundant back arrow!)
         ui.box(
-          bg: "#EE092B16",
-          borderColor: "{pal['border']}",
-          borderWidth: 0.9,
-          radius: 10,
-          px: 5,
-          py: 4,
-          child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 4, children: [
-            aeroBtn("", "go_screen", "#113624", "#FEF3C7", "arrow_back", "#44EAB308", mkMap(["screen", "menu"])),
-            ui.expanded(child: ui.row(mainSize: "max", gap: 4, children: [
-              ui.expanded(child: aeroBtn(tr(st, "تراجع", "Undo"), "undo_move", "#113624", "#FEF3C7", "undo", "#44FFFFFF")),
-              ui.expanded(child: aeroBtn(tr(st, "تلميح", "Hint"), "smart_hint", "#12304D", "#BAE6FD", "lightbulb", "#5538BDF8")),
-              ui.expanded(child: aeroBtn(tr(st, "جديد", "New"), "start_new_game", "#2B220B", "#FDE68A", "replay", "#55EAB308", mkMap(["suits", suitMode])))
+          bg: "#D9062213",
+          borderColor: "#26FFFFFF",
+          borderWidth: 0.85,
+          radius: 13,
+          px: 6,
+          py: 5,
+          child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 5, children: [
+            aeroBtn("", "go_screen", "#103221", "#CBD5E1", "home", "#22FFFFFF", mkMap(["screen", "menu"])),
+            ui.expanded(child: ui.row(mainSize: "max", gap: 5, children: [
+              ui.expanded(child: aeroBtn(tr(st, "تراجع", "Undo"), "undo_move", "#103221", "#F1F5F9", "undo", "#28FFFFFF")),
+              ui.expanded(child: aeroBtn(tr(st, "تلميح", "Hint"), "smart_hint", "#122E45", "#BAE6FD", "lightbulb", "#3338BDF8")),
+              ui.expanded(child: aeroBtn(tr(st, "جديد", "New"), "start_new_game", "#2A210D", "#FDE68A", "replay", "#38EAB308", mkMap(["suits", suitMode])))
             ])),
-            aeroBtn("", "toggle_themes", "#113624", "#A7F3D0", "palette", "#4434D399")
+            aeroBtn("", "toggle_themes", "#103221", "#A7F3D0", "palette", "#2634D399")
           ])
         ),
 
         # Optional Quick Theme Picker Strip
         if st["showThemeSheet"] == true:
           ui.box(
-            bg: "#EE062215",
-            borderColor: "#66EAB308",
-            borderWidth: 1.0,
-            radius: 10,
+            bg: "#E6062215",
+            borderColor: "#38EAB308",
+            borderWidth: 0.9,
+            radius: 11,
             padding: 6,
             child: ui.row(gap: 5, wrap: true, children: [
               pillBtn(tr(st, "زمردي", "Emerald"), "{st['feltTheme']}" == "win7_emerald", "set_str", mkMap(["key", "feltTheme", "val", "win7_emerald"]), "#10B981", "#022C22"),
@@ -1125,8 +1147,8 @@ buildGameScreen(st: Map) -> Map:
           ui.box(
             bg: "#EE062918",
             borderColor: "#FACC15",
-            borderWidth: 1.5,
-            radius: 11,
+            borderWidth: 1.4,
+            radius: 12,
             padding: 8,
             child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
               ui.expanded(child: ui.text("🏆 " + tr(st, "مبروك! فزت بالنقاط: {st['score']}", "YOU WON! Score: {st['score']}"), size: 12.0, weight: "bold", color: "#FACC15", maxLines: 1, overflow: "ellipsis")),
@@ -1134,29 +1156,25 @@ buildGameScreen(st: Map) -> Map:
             ])
           )
         else if asInt(st["celebrateTicks"], 0) > 0 and "{st['celebrateText']}".isNotEmpty:
-          ui.box(bg: "#DD92400E", borderColor: "#FACC15", borderWidth: 1.0, radius: 9, px: 8, py: 4, child: ui.text("{st['celebrateText']}", size: 10.6, weight: "bold", color: "#FEF9C3", align: "center", maxLines: 1, overflow: "ellipsis"))
+          ui.box(bg: "#DD7C3AED", borderColor: "#66FDE68A", borderWidth: 0.9, radius: 10, px: 8, py: 4, child: ui.text("{st['celebrateText']}", size: 10.6, weight: "bold", color: "#FEF9C3", align: "center", maxLines: 1, overflow: "ellipsis"))
         else if "{st['toast']}".isNotEmpty:
-          ui.box(bg: "#CC041B10", borderColor: "#55FACC15", borderWidth: 0.8, radius: 9, px: 8, py: 3, child: ui.text("{st['toast']}", size: 10.2, weight: "bold", color: "#FEF3C7", align: "center", maxLines: 1, overflow: "ellipsis")),
+          ui.box(bg: "#CC041B10", borderColor: "#38FACC15", borderWidth: 0.8, radius: 10, px: 8, py: 4, child: ui.text("{st['toast']}", size: 10.2, weight: "bold", color: "#FEF3C7", align: "center", maxLines: 1, overflow: "ellipsis")),
 
-        # 2. FULL WINDOWS 7 EMERALD BAIZE INTERACTIVE BOARD (DRAG & DROP + FLYING CARDS!)
-        ui.expanded(
-          child: ui.column(scroll: true, crossAlign: "stretch", children: [
-            buildWin7BoardCanvas(st)
-          ])
-        ),
+        # 2. FULL-HEIGHT WINDOWS 7 EMERALD BAIZE BOARD (ZERO DEAD GAP AT BOTTOM!)
+        ui.expanded(child: buildWin7BoardCanvas(st)),
 
-        # 3. Classic Windows 7 Bottom Status Bar (Score | Moves | Time — like Solitaire_7.png!)
+        # 3. Harmonious Frosted Emerald-Glass Status Bar (Score | Moves | Time)
         ui.box(
-          bg: "#F0ECEFF4",
-          borderColor: "#94A3B8",
-          borderWidth: 0.9,
-          radius: 8,
-          px: 10,
-          py: 5,
+          bg: "#D9062213",
+          borderColor: "#26FFFFFF",
+          borderWidth: 0.85,
+          radius: 12,
+          px: 12,
+          py: 6,
           child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
-            ui.expanded(child: ui.text("{tr(st, 'الوقت:', 'Time:')} {formatClock(asInt(st['elapsedSec'], 0))}", size: 11.0, weight: "bold", color: "#1E293B", maxLines: 1, overflow: "ellipsis")),
-            ui.expanded(child: ui.text("{tr(st, 'الحركات:', 'Moves:')} {st['moves']}", size: 11.0, weight: "bold", color: "#334155", align: "center", maxLines: 1, overflow: "ellipsis")),
-            ui.expanded(child: ui.text("{tr(st, 'النقاط:', 'Score:')} {st['score']}", size: 11.2, weight: "bold", color: "#0F766E", align: "right", maxLines: 1, overflow: "ellipsis"))
+            ui.expanded(child: ui.text("{tr(st, 'الوقت:', 'Time:')} {formatClock(asInt(st['elapsedSec'], 0))}", size: 11.2, weight: "bold", color: "#CBD5E1", maxLines: 1, overflow: "ellipsis")),
+            ui.expanded(child: ui.text("{tr(st, 'الحركات:', 'Moves:')} {st['moves']}", size: 11.2, weight: "bold", color: "#E2E8F0", align: "center", maxLines: 1, overflow: "ellipsis")),
+            ui.expanded(child: ui.text("{tr(st, 'النقاط:', 'Score:')} {st['score']}", size: 11.4, weight: "bold", color: "#FDE68A", align: "right", maxLines: 1, overflow: "ellipsis"))
           ])
         )
       ])
@@ -1429,7 +1447,7 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
             "dx": colLeftX(nextC)
             "dy": nextDropY(asList(cols[nextC]))
             "step": 0
-            "steps": 5
+            "steps": 4
             "dstCol": nextC
             "isLast": dq.length == 0
         else:
@@ -1443,12 +1461,16 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
           await saveProgress(st)
         return st
 
-      if kind == "collect":
-        if fl["isLast"] == true:
-          finishCollectedSuit(st)
-          await saveProgress(st)
-        else:
-          launchNextCollectCard(st)
+      if kind == "collect_wave" or kind == "collect":
+        finishCollectedSuit(st)
+        # Check if another column also has a completed K->A run (e.g. after a deal)
+        var chk2 = 0
+        var moreCol = false
+        while chk2 < 10 and (not moreCol):
+          if startCompletedRunCollection(st, chk2):
+            moreCol = true
+          chk2 = chk2 + 1
+        await saveProgress(st)
         return st
 
       return st

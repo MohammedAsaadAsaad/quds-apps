@@ -40,11 +40,11 @@ Future<void> main() async {
     id: 'org.quds.spider_solitaire',
     name: 'Quds Spider Solitaire (Win7 Edition)',
     nameAr: 'سوليتير العنكبوت · رونق ويندوز 7',
-    version: '2.0.0',
+    version: '2.1.0',
     description:
-        'Authentic Windows 7 Spider Solitaire crafted 100% in pure Quds! Features crisp glossy Win7 cards on emerald baize felt, true finger drag-and-drop and 100% manual card placement (zero unwanted auto-move), smooth curved card-flight animations between columns, flying 10-card Stock Deck cascade, sequential 13-card K-to-A run collection flying into the Foundation Area (+100 pts) + Win7 Fireworks victory, glowing hints, unlimited Undo, 3 felt themes, 3 card backs, auto-resume, and full AR RTL / EN LTR UI.',
+        'Authentic Windows 7 Spider Solitaire crafted 100% in pure Quds! Features crisp split-header Win7 cards, full-height emerald baize canvas with recessed Foundation tray, true finger drag-and-drop and 100% manual placement, simultaneous 13-card K-to-A ribbon-cascade collection flying together into the Foundation (+100 pts), Win7 Fireworks victory, frosted emerald toolbar & status bar, unlimited Undo, 3 felt themes, 3 card backs, and full AR RTL / EN LTR UI.',
     descriptionAr:
-        'سوليتير العنكبوت برونق وحركات ويندوز 7 الأصلية (100% بلغة قدس الخالصة)! سحب وإفلات حقيقي للأوراق باليد عبر طاولة الزمرد، تحكم يدوي كامل 100% بدون أي نقل تلقائي مفاجئ، حركة طيران سلسة وانسيابية للأوراق بين الأعمدة وعند سحب 10 أوراق من الكومة، وتجميع متسلسل لـ13 ورقة (K→A) تطير واحدة تلو الأخرى لمنطقة الكروت الجاهزة (+100 نقطة) مع ألعاب ويندوز 7 النارية عند الفوز، تراجع غير محدود، 3 طاولات و3 ظهور كلاسيكية، وحفظ تلقائي.',
+        'سوليتير العنكبوت برونق وحركات ويندوز 7 الأصلية (100% بلغة قدس الخالصة)! طاولة زمردية ممتدة لملء الشاشة بدون فراغات، ترتيب أنيق لشريط الأدوات والحالة الزجاجي، كروت واضحة بدون تداخل أرقام، حوض منظم للكروت الجاهزة، تحكم يدوي كامل باللمس والسحب، وتجميع فوري متزامن للـ13 ورقة (K→A) تنطلق معاً كموجة واحدة سلسة لمنطقة الجاهزة (+100 نقطة) مع ألعاب ويندوز 7 النارية عند الفوز.',
     author: 'Quds Runtime Studio',
     category: 'game',
     accentColor: '#10B981',
@@ -70,7 +70,7 @@ Future<void> main() async {
   );
 
   stdout.writeln(
-    'Packing org.quds.spider_solitaire v2.0.0 (100% pure Quds Win7 Spider Solitaire with true drag & flights)...',
+    'Packing org.quds.spider_solitaire v2.1.0 (full-height polished layout + simultaneous 13-card ribbon collection)...',
   );
   final pkg = QappPackage.build(
     manifest: manifest,
@@ -79,7 +79,7 @@ Future<void> main() async {
     iconPng: iconPng,
   );
   final rawQapp = QappCodec.encode(pkg, signingSeed: seed);
-  final outPath = '$projectRoot/dist/quds_spider_solitaire_v2.0.0.qapp';
+  final outPath = '$projectRoot/dist/quds_spider_solitaire_v2.1.0.qapp';
   File(outPath).writeAsBytesSync(rawQapp, flush: true);
   final kb = (rawQapp.length / 1024.0).toStringAsFixed(1);
   stdout.writeln('Built $outPath (${rawQapp.length} bytes / $kb KB)');
@@ -156,16 +156,14 @@ stTest["completedSuits"] = [0, 0, 1, 1, 2, 2, 3]
 stTest["score"] = 500
 
 started = startCompletedRunCollection(stTest, 0)
-firstFlightKind = (stTest["flight"] as Map)["kind"]
-var _fCount = 1
-while asList(stTest["collectQueue"]).length > 0:
-  launchNextCollectCard(stTest)
-  _fCount = _fCount + 1
+flNow = stTest["flight"] as Map
+firstFlightKind = flNow["kind"]
+waveCount = asList(flNow["cards"]).length
 finishCollectedSuit(stTest)
 c0After = asList(asList(stTest["columns"])[0])
 flippedBeneath = c0After.length == 1 and isFaceUp(asInt(c0After[0], 0))
 
-[okSame, okMixedFull, okMixedTop, canOnK, canOnEmpty, cantOnJ, started, firstFlightKind, _fCount, stTest["score"], asList(stTest["completedSuits"]).length, stTest["won"], flippedBeneath]
+[okSame, okMixedFull, okMixedTop, canOnK, canOnEmpty, cantOnJ, started, firstFlightKind, waveCount, stTest["score"], asList(stTest["completedSuits"]).length, stTest["won"], flippedBeneath]
 ''');
     if (!rulesRes.succeeded) {
       throw StateError('Spider rules test execution failed: ${rulesRes.error}');
@@ -178,7 +176,7 @@ flippedBeneath = c0After.length == 1 and isFaceUp(asInt(c0After[0], 0))
       true,
       false,
       true,
-      'collect',
+      'collect_wave',
       13,
       600,
       8,
@@ -191,7 +189,7 @@ flippedBeneath = c0After.length == 1 and isFaceUp(asInt(c0After[0], 0))
       );
     }
     stdout.writeln(
-      '  2/10 Pure-Quds 104-Card Rules + Sequential 13-Card K→A Foundation Flight (+100 & Victory) PASSED!',
+      '  2/10 Pure-Quds 104-Card Rules + Simultaneous 13-Card K→A Ribbon Wave (+100 & Victory) PASSED!',
     );
   } finally {
     await rulesSession.dispose();
