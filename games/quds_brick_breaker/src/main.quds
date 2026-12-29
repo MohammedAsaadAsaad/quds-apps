@@ -1,0 +1,1901 @@
+# =============================================================================
+# Quds Brick Breaker Pro v1.0.0 — مُحطّم القوالب برو 10K
+# Package ID: org.quds.brick_breaker
+# High-Performance 60/120 FPS 2D Brick Breaker (10,000+ Bricks · 500+ Balls)
+# =============================================================================
+use quds:ui as ui
+use quds:storage as storage
+use quds:runtime as rt
+use quds:json as json
+
+mkMap(pairs: List) -> Map:
+  m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    m[pairs[i]] = pairs[i + 1]
+    i += 2
+  return m
+
+SAVE_PATH = "brick_breaker_save_v1.json"
+
+WORLDS = [
+  mkMap(["id", 0, "cat", "narrow_entrance", "name", "مداخل الخزائن الضيقة", "en", "Narrow Funnels", "col", "#38BDF8"]),
+  mkMap(["id", 1, "cat", "spiral", "name", "الدوامات والحلزونات", "en", "Spiral Vortices", "col", "#A855F7"]),
+  mkMap(["id", 2, "cat", "nested_rectangles", "name", "المستطيلات المتداخلة", "en", "Nested Vaults", "col", "#10B981"]),
+  mkMap(["id", 3, "cat", "geometric", "name", "الأنماط الهندسية", "en", "Geometric Mandalas", "col", "#F59E0B"]),
+  mkMap(["id", 4, "cat", "pixel_art", "name", "فن البكسل الدقيق", "en", "Pixel Art Vaults", "col", "#EC4899"]),
+  mkMap(["id", 5, "cat", "symmetrical", "name", "القلاع المتماثلة", "en", "Symmetrical Citadels", "col", "#22D3EE"]),
+  mkMap(["id", 6, "cat", "maze", "name", "المتاهات الدقيقة", "en", "Micro-Brick Mazes", "col", "#FB923C"]),
+  mkMap(["id", 7, "cat", "multi_chamber", "name", "الغرف والبوابات", "en", "Portal Chambers", "col", "#C084FC"]),
+  mkMap(["id", 8, "cat", "labyrinth", "name", "الدهاليز الفولاذية", "en", "Steel Labyrinths", "col", "#F43F5E"]),
+  mkMap(["id", 9, "cat", "mega_10k", "name", "التشكيلات العملاقة 10K", "en", "Mega 10K Formations", "col", "#FACC15"])
+]
+
+POWER_SPECS = [
+  mkMap(["id", "x3_balls", "tag", "×3", "name", "مضاعفة ×3", "desc", "يضاعف جميع الكرات الحالية ٣ أضعاف", "cost", 18, "col", "#38BDF8"]),
+  mkMap(["id", "plus3_balls", "tag", "+3", "name", "+3 كرات", "desc", "يطلق ٣ كرات إضافية من المضرب", "cost", 10, "col", "#60A5FA"]),
+  mkMap(["id", "giant_ball", "tag", "عملاق", "name", "الكرة العملاقة", "desc", "يكبّر حجم الكرات ويضاعف الضرر ١٢ ثانية", "cost", 14, "col", "#F59E0B"]),
+  mkMap(["id", "fireball", "tag", "نارية", "name", "الكرة النارية", "desc", "تخترق الطوب القابل للتدمير بلا ارتداد ٩ ث", "cost", 22, "col", "#EF4444"]),
+  mkMap(["id", "laser_paddle", "tag", "ليزر", "name", "مضرب الليزر", "desc", "مدافع ليزر مزدوجة تطلق تلقائياً ١٠ ث", "cost", 16, "col", "#EC4899"]),
+  mkMap(["id", "explosion", "tag", "انفجار", "name", "انفجار تكتيكي", "desc", "يدمّر دائرة واسعة من الطوب فوراً", "cost", 20, "col", "#F97316"]),
+  mkMap(["id", "wide_paddle", "tag", "عريض", "name", "توسيع المضرب", "desc", "يوسّع عرض المضرب ٦٥٪ لمدة ١٥ ثانية", "cost", 12, "col", "#10B981"]),
+  mkMap(["id", "slow_motion", "tag", "بطيء", "name", "الحركة البطيئة", "desc", "يبطئ سرعة الكرات للتحكم الدقيق ١٠ ث", "cost", 12, "col", "#06B6D4"]),
+  mkMap(["id", "magnetic_paddle", "tag", "مغناطيس", "name", "المضرب المغناطيسي", "desc", "يلتقط الكرات ويعيد توجيهها ١٤ ث", "cost", 14, "col", "#A855F7"]),
+  mkMap(["id", "safety_floor", "tag", "درع", "name", "الأرضية الآمنة", "desc", "حاجز طاقة سفلي يمنع سقوط الكرات ١٦ ث", "cost", 15, "col", "#22C55E"]),
+  mkMap(["id", "homing_ball", "tag", "توجيه", "name", "الكرة الموجّهة", "desc", "تتجه الكرات ذكياً نحو الطوب المتبقي ١١ ث", "cost", 18, "col", "#EAB308"]),
+  mkMap(["id", "freeze", "tag", "تجميد", "name", "تجميد العوائق", "desc", "يوقف الطوب المتحرك والمتجدد ١٢ ث", "cost", 14, "col", "#7DD3FC"]),
+  mkMap(["id", "black_hole", "tag", "ثقب", "name", "الثقب الأسود", "desc", "دوامة جاذبية تجذب الكرات لقلب التشكيل ٨.٥ ث", "cost", 24, "col", "#8B5CF6"])
+]
+
+BRICK_SPECS = [
+  mkMap(["id", 1, "name", "عادي", "col", "#38BDF8"]),
+  mkMap(["id", 2, "name", "مقوّى", "col", "#60A5FA"]),
+  mkMap(["id", 3, "name", "فولاذ", "col", "#64748B"]),
+  mkMap(["id", 4, "name", "متفجّر", "col", "#EF4444"]),
+  mkMap(["id", 5, "name", "متجدّد", "col", "#10B981"]),
+  mkMap(["id", 6, "name", "مكافأة", "col", "#FBBF24"]),
+  mkMap(["id", 7, "name", "مضاعف", "col", "#0EA5E9"]),
+  mkMap(["id", 8, "name", "بوابة", "col", "#C084FC"]),
+  mkMap(["id", 10, "name", "سلسلة", "col", "#FDE047"]),
+  mkMap(["id", 0, "name", "ممحاة", "col", "#475569"])
+]
+
+EDITOR_TOOLS = [
+  mkMap(["id", "brush", "name", "فرشاة"]),
+  mkMap(["id", "line", "name", "خط"]),
+  mkMap(["id", "rect", "name", "مستطيل"]),
+  mkMap(["id", "circle", "name", "دائرة"]),
+  mkMap(["id", "polygon", "name", "مضلع"]),
+  mkMap(["id", "fill", "name", "تعبئة"]),
+  mkMap(["id", "entrance", "name", "مدخل"]),
+  mkMap(["id", "eraser", "name", "ممحاة"])
+]
+
+THEMES_META = [
+  mkMap(["id", "dark", "name", "داكن أركيد", "cost", 0, "accent", "#38BDF8"]),
+  mkMap(["id", "neon", "name", "نيون سايبر", "cost", 0, "accent", "#FF2A85"]),
+  mkMap(["id", "light", "name", "نهاري ناصع", "cost", 20, "accent", "#2563EB"]),
+  mkMap(["id", "retro", "name", "ريترو كلاسيك", "cost", 30, "accent", "#FFB703"]),
+  mkMap(["id", "amoled", "name", "أموليد أسود", "cost", 40, "accent", "#06D6A0"])
+]
+
+PADDLE_SKINS = [
+  mkMap(["id", "neon", "name", "شفرة النيون", "cost", 0, "col", "#38BDF8"]),
+  mkMap(["id", "gold", "name", "الذهبي الملكي", "cost", 25, "col", "#F5C451"]),
+  mkMap(["id", "quantum", "name", "كمّي بنفسجي", "cost", 35, "col", "#A855F7"]),
+  mkMap(["id", "retro", "name", "ريترو ناري", "cost", 30, "col", "#FF6B35"]),
+  mkMap(["id", "obsidian", "name", "أوبسيديان زمردي", "cost", 45, "col", "#10B981"])
+]
+
+BALL_SKINS = [
+  mkMap(["id", "plasma", "name", "كرة البلازما", "cost", 0, "col", "#38BDF8"]),
+  mkMap(["id", "solar", "name", "اللبّ الشمسي", "cost", 25, "col", "#F97316"]),
+  mkMap(["id", "emerald", "name", "جوهرة الزمرد", "cost", 30, "col", "#10B981"]),
+  mkMap(["id", "cyber", "name", "منشور سايبر", "cost", 35, "col", "#D946EF"]),
+  mkMap(["id", "nova", "name", "نوفا النجوم", "cost", 45, "col", "#6366F1"])
+]
+
+ACHIEVEMENTS = [
+  mkMap(["id", "first_win", "title", "أول انتصار", "desc", "أكمل مستواك الأول بنجاح", "target", 1, "metric", "levelsCleared", "reward", 15]),
+  mkMap(["id", "breaker_500", "title", "محطّم 500 طوبة", "desc", "دمّر ٥٠٠ طوبة إجمالاً", "target", 500, "metric", "totalBricks", "reward", 20]),
+  mkMap(["id", "breaker_5k", "title", "ساحق 5,000 طوبة", "desc", "دمّر ٥,٠٠٠ طوبة عبر المستويات", "target", 5000, "metric", "totalBricks", "reward", 45]),
+  mkMap(["id", "combo_25", "title", "سيد الكومبو ×25", "desc", "حقق سلسلة كومبو ٢٥ أو أكثر", "target", 25, "metric", "bestCombo", "reward", 25]),
+  mkMap(["id", "swarm_100", "title", "عاصفة 100 كرة", "desc", "وصّل عدد الكرات المتزامنة إلى ١٠٠ كرة", "target", 100, "metric", "peakBalls", "reward", 40]),
+  mkMap(["id", "world_master", "title", "فاتح 12 مستوى", "desc", "أكمل ١٢ مستوى في الحملة", "target", 12, "metric", "levelsCleared", "reward", 50]),
+  mkMap(["id", "architect", "title", "مهندس المستويات", "desc", "صمّم وجرّب مستوى في المحرر", "target", 1, "metric", "editorPlays", "reward", 20]),
+  mkMap(["id", "power_user", "title", "خبير القوى الخارقة", "desc", "فعّل ٥ قوى خارقة أثناء اللعب", "target", 5, "metric", "powersUsed", "reward", 25]),
+  mkMap(["id", "bench_runner", "title", "مختبر الـ 10,000", "desc", "شغّل اختبار ضغط 10,000 طوبة و500 كرة", "target", 1, "metric", "benchRuns", "reward", 30]),
+  mkMap(["id", "star_hoarder", "title", "جامع النجوم", "desc", "اجمع ١٥٠ نجمة إجمالاً", "target", 150, "metric", "totalStarsEarned", "reward", 35])
+]
+
+# =============================================================================
+# PALETTE & HELPERS
+# =============================================================================
+getUiPalette(theme: String) -> Map:
+  if theme == "light":
+    return mkMap([
+      "isDark", false,
+      "bg", "#EEF4FA",
+      "pageGrad", ["#E7F0FA", "#F5F8FC", "#E8EFF8"],
+      "orbA", "#2E3B82F6",
+      "orbB", "#2610B981",
+      "orbC", "#248B5CF6",
+      "glass", "#CCFFFFFF",
+      "surface", "#DEFFFFFF",
+      "surfaceAlt", "#C4E2ECF8",
+      "border", "#D8CBD5E1",
+      "text", "#0F172A",
+      "sub", "#475569",
+      "accent", "#2563EB",
+      "accentSoft", "#202563EB",
+      "gold", "#D97706",
+      "goldSoft", "#26F59E0B"
+    ])
+  if theme == "neon":
+    return mkMap([
+      "isDark", true,
+      "bg", "#090418",
+      "pageGrad", ["#070314", "#12062B", "#08041C"],
+      "orbA", "#3300F5FF",
+      "orbB", "#2EFF00E5",
+      "orbC", "#247C3AED",
+      "glass", "#AA160A36",
+      "surface", "#C4180B3B",
+      "surfaceAlt", "#9E251052",
+      "border", "#6600F5FF",
+      "text", "#F8FAFC",
+      "sub", "#A5B4FC",
+      "accent", "#00F5FF",
+      "accentSoft", "#2B00F5FF",
+      "gold", "#FFE600",
+      "goldSoft", "#28FFE600"
+    ])
+  if theme == "retro":
+    return mkMap([
+      "isDark", true,
+      "bg", "#1A1423",
+      "pageGrad", ["#16101F", "#251A30", "#1A1324"],
+      "orbA", "#2EFF6B35",
+      "orbB", "#28FFE066",
+      "orbC", "#229B5DE5",
+      "glass", "#B2271D36",
+      "surface", "#CC2A1F3A",
+      "surfaceAlt", "#A436284A",
+      "border", "#66E09F3E",
+      "text", "#FFF3B0",
+      "sub", "#D4A373",
+      "accent", "#FFB703",
+      "accentSoft", "#2BFFB703",
+      "gold", "#FFE066",
+      "goldSoft", "#2AFFB703"
+    ])
+  if theme == "amoled":
+    return mkMap([
+      "isDark", true,
+      "bg", "#000000",
+      "pageGrad", ["#000000", "#05070C", "#000000"],
+      "orbA", "#2238BDF8",
+      "orbB", "#2006D6A0",
+      "orbC", "#1E9D4EDD",
+      "glass", "#B50A0E17",
+      "surface", "#CC0D121D",
+      "surfaceAlt", "#AA141C2B",
+      "border", "#4D38BDF8",
+      "text", "#FFFFFF",
+      "sub", "#94A3B8",
+      "accent", "#06D6A0",
+      "accentSoft", "#2606D6A0",
+      "gold", "#FFD166",
+      "goldSoft", "#26FFD166"
+    ])
+  # Default: Dark Arcade
+  return mkMap([
+    "isDark", true,
+    "bg", "#080E1E",
+    "pageGrad", ["#070D1C", "#0E172E", "#091224"],
+    "orbA", "#2C38BDF8",
+    "orbB", "#248B5CF6",
+    "orbC", "#2210B981",
+    "glass", "#B0111C33",
+    "surface", "#C613203B",
+    "surfaceAlt", "#A21B2B4B",
+    "border", "#5538BDF8",
+    "text", "#F8FAFC",
+    "sub", "#94A3B8",
+    "accent", "#38BDF8",
+    "accentSoft", "#2838BDF8",
+    "gold", "#FACC15",
+    "goldSoft", "#28FACC15"
+  ])
+
+pillBtn(txt: String, action: String, bg: String, fg: String, iconName: String = "", border: String = "", pay: Map? = null) -> Map:
+  var rowKids = []
+  if iconName.isNotEmpty:
+    rowKids.add(ui.icon(iconName, size: 15, color: fg))
+  rowKids.add(ui.flexible(child: ui.text(txt, size: 11.5, weight: "bold", color: fg, maxLines: 1)))
+  return ui.box(
+    bg: bg,
+    borderColor: if border.isNotEmpty: border else: null,
+    borderWidth: if border.isNotEmpty: 1.0 else: 0.0,
+    radius: 13,
+    px: 10,
+    py: 7,
+    onTap: action,
+    payload: pay,
+    child: ui.row(gap: 5, mainSize: "min", children: rowKids)
+  )
+
+arcadeToggleRow(txt: String, val: bool, action: String, pal: Map) -> Map:
+  return ui.box(
+    bg: "{pal['surfaceAlt']}",
+    borderColor: if val: "{pal['accent']}" else: "{pal['border']}",
+    borderWidth: 0.85,
+    radius: 12,
+    px: 11,
+    py: 8,
+    onTap: action,
+    child: ui.row(mainSize: "max", align: "between", gap: 8, children: [
+      ui.expanded(child: ui.text(txt, size: 12.2, weight: "bold", color: "{pal['text']}", maxLines: 2)),
+      ui.box(
+        bg: if val: "{pal['accent']}" else: "{pal['surface']}",
+        borderColor: if val: "{pal['accent']}" else: "{pal['border']}",
+        borderWidth: 1.0,
+        radius: 10,
+        px: 10,
+        py: 4,
+        child: ui.text(if val: "مفعّل" else: "متوقف", size: 10.5, weight: "bold", color: if val: "#06101F" else: "{pal['sub']}")
+      )
+    ])
+  )
+
+glassCard(child: Map, pal: Map, pad: double = 13.0, borderCol: String = "", tapAction: String = "", pay: Map? = null) -> Map:
+  return ui.box(
+    glass: true,
+    bg: "{pal['glass']}",
+    borderColor: if borderCol.isNotEmpty: borderCol else: "{pal['border']}",
+    borderWidth: 1.0,
+    radius: 17,
+    padding: pad,
+    onTap: if tapAction.isNotEmpty: tapAction else: null,
+    payload: pay,
+    child: child
+  )
+
+# =============================================================================
+# PERSISTENCE & DEFAULT STATE
+# =============================================================================
+defaultInventory() -> Map:
+  var inv = mkMap([])
+  for p0 in POWER_SPECS:
+    pm = p0 as Map
+    pid = "{pm['id']}"
+    inv[pid] = if pid == "x3_balls" or pid == "plus3_balls" or pid == "wide_paddle" or pid == "safety_floor": 2 else: 1
+  return inv
+
+defaultState() -> Map:
+  return mkMap([
+    "hydrated", true,
+    "screen", "menu",
+    "theme", "dark",
+    "paddleSkin", "neon",
+    "ballSkin", "plasma",
+    "unlockedThemes", mkMap(["dark", true, "neon", true]),
+    "unlockedPaddles", mkMap(["neon", true]),
+    "unlockedBalls", mkMap(["plasma", true]),
+    "stars", 60,
+    "totalStarsEarned", 60,
+    "highestUnlocked", 1,
+    "unlockAll", false,
+    "levelStars", mkMap([]),
+    "highScore", 0,
+    "totalScore", 0,
+    "totalBricks", 0,
+    "bestCombo", 0,
+    "peakBalls", 1,
+    "gamesPlayed", 0,
+    "editorPlays", 0,
+    "powersUsed", 0,
+    "benchRuns", 0,
+    "claimedAch", mkMap([]),
+    "inventory", defaultInventory(),
+    "paddleSpeedLvl", 0,
+    "paddleWidthLvl", 0,
+    "startBallsLvl", 0,
+    "scoreMultLvl", 0,
+    "sfx", true,
+    "music", false,
+    "haptics", true,
+    "screenShake", true,
+    "ballToBall", false,
+    "autoPaddle", false,
+    "showPerfOverlay", false,
+    "target120Fps", false,
+    "selectedWorld", 0,
+    "shopTab", "powers",
+    # Active session state
+    "mode", "campaign",
+    "levelId", 1,
+    "seed", 20261229,
+    "sessionNonce", 1,
+    "restartNonce", 0,
+    "powerUpCmd", "",
+    "powerUpNonce", 0,
+    "stressSpawnNonce", 0,
+    "benchmarkNonce", 0,
+    "paused", false,
+    "curScore", 0,
+    "curBricksLeft", 0,
+    "curInitialBricks", 0,
+    "curBalls", 1,
+    "curCombo", 0,
+    "curMaxCombo", 0,
+    "curStarsWon", 0,
+    "curStarRating", 0,
+    "curFps", 60.0,
+    "curPhysicsMs", 0.0,
+    "curBricksBroken", 0,
+    "lastBench", mkMap([]),
+    # Level Editor state
+    "edCols", 24,
+    "edRows", 24,
+    "edBrickType", 1,
+    "edColorIdx", 4,
+    "edTool", "brush",
+    "edSymmetry", "horizontal",
+    "edLevelName", "تصميمي الخاص",
+    "edStartBalls", 2,
+    "edPaddleWidth", 0.22,
+    "edUndoNonce", 0,
+    "edRedoNonce", 0,
+    "edClearNonce", 0,
+    "edRandomNonce", 0,
+    "edExportNonce", 0,
+    "edTestNonce", 0,
+    "edImportNonce", 0,
+    "edExportedJson", "",
+    "edImportText", "",
+    "customLevelJson", "",
+    "savedCustoms", [],
+    "toast", ""
+  ])
+
+hydrateState(raw: Map) async -> Future<Map>:
+  if raw["hydrated"] == true:
+    return raw
+  st = defaultState()
+  saved = storage.get(SAVE_PATH)
+  if saved != null and (saved is Map):
+    sm = saved as Map
+    for k in sm.keys:
+      st["{k}"] = sm[k]
+  st["hydrated"] = true
+  return st
+
+saveProgress(st: Map) async -> Future<void>:
+  data = mkMap([
+    "theme", st["theme"],
+    "paddleSkin", st["paddleSkin"],
+    "ballSkin", st["ballSkin"],
+    "unlockedThemes", st["unlockedThemes"],
+    "unlockedPaddles", st["unlockedPaddles"],
+    "unlockedBalls", st["unlockedBalls"],
+    "stars", st["stars"],
+    "totalStarsEarned", st["totalStarsEarned"],
+    "highestUnlocked", st["highestUnlocked"],
+    "unlockAll", st["unlockAll"],
+    "levelStars", st["levelStars"],
+    "highScore", st["highScore"],
+    "totalScore", st["totalScore"],
+    "totalBricks", st["totalBricks"],
+    "bestCombo", st["bestCombo"],
+    "peakBalls", st["peakBalls"],
+    "gamesPlayed", st["gamesPlayed"],
+    "editorPlays", st["editorPlays"],
+    "powersUsed", st["powersUsed"],
+    "benchRuns", st["benchRuns"],
+    "claimedAch", st["claimedAch"],
+    "inventory", st["inventory"],
+    "paddleSpeedLvl", st["paddleSpeedLvl"],
+    "paddleWidthLvl", st["paddleWidthLvl"],
+    "startBallsLvl", st["startBallsLvl"],
+    "scoreMultLvl", st["scoreMultLvl"],
+    "sfx", st["sfx"],
+    "music", st["music"],
+    "haptics", st["haptics"],
+    "screenShake", st["screenShake"],
+    "ballToBall", st["ballToBall"],
+    "autoPaddle", st["autoPaddle"],
+    "showPerfOverlay", st["showPerfOverlay"],
+    "target120Fps", st["target120Fps"],
+    "savedCustoms", st["savedCustoms"]
+  ])
+  storage.set(SAVE_PATH, data)
+
+countClearedLevels(st: Map) -> int:
+  ls = st["levelStars"]
+  if ls == null or not (ls is Map):
+    return 0
+  return (ls as Map).length
+
+getMetricVal(st: Map, metric: String) -> int:
+  if metric == "levelsCleared":
+    return countClearedLevels(st)
+  return (st[metric] as num? ?? 0).toInt()
+
+modeTitle(mode: String, lvId: int) -> String:
+  if mode == "daily":
+    return "التحدي اليومي"
+  if mode == "endless":
+    return "الوضع اللانهائي · موجة {lvId}"
+  if mode == "survival":
+    return "وضع البقاء"
+  if mode == "stress10k":
+    return "حلبة 10,000 طوبة"
+  if mode == "custom":
+    return "مستوى مخصّص"
+  return "المستوى {lvId}"
+
+# =============================================================================
+# SCREEN 1: MAIN MENU
+# =============================================================================
+buildMainMenu(st: Map, pal: Map) -> Map:
+  stars = (st["stars"] as num? ?? 0).toInt()
+  hi = (st["highScore"] as num? ?? 0).toInt()
+  cleared = countClearedLevels(st)
+  nextLv = (st["highestUnlocked"] as num? ?? 1).toInt()
+  if nextLv > 120:
+    nextLv = 120
+
+  hero = ui.box(
+    glass: true,
+    gradient: if pal["isDark"] == true: ["#CC0E2A47", "#CC1B1040", "#CC0C2E36"] else: ["#E01D4ED8", "#E04F46E5", "#E00E7490"],
+    gradientDir: "vertical",
+    borderColor: "{pal['accent']}",
+    borderWidth: 1.2,
+    radius: 22,
+    padding: 16,
+    child: ui.column(gap: 10, crossAlign: "stretch", children: [
+      ui.row(mainSize: "max", align: "between", gap: 8, children: [
+        ui.expanded(
+          child: ui.column(gap: 3, crossAlign: "stretch", children: [
+            ui.text("مُحطّم القوالب برو 10K", size: 20, weight: "bold", color: "#FFFFFF", maxLines: 1),
+            ui.text("محرك CCD عالي الأداء · 120 مستوى · 10,000 طوبة · 500 كرة", size: 11, color: "#CBD5E1", maxLines: 2)
+          ])
+        ),
+        ui.box(
+          bg: "#33FACC15",
+          borderColor: "#88FACC15",
+          borderWidth: 1.0,
+          radius: 12,
+          px: 10,
+          py: 6,
+          child: ui.row(gap: 4, mainSize: "min", children: [
+            ui.icon("star", size: 16, color: "#FACC15"),
+            ui.text("{stars}", size: 13.5, weight: "bold", color: "#FEF08A")
+          ])
+        )
+      ]),
+      ui.row(mainSize: "max", gap: 8, children: [
+        ui.expanded(
+          child: ui.box(
+            bg: "#24FFFFFF",
+            radius: 12,
+            px: 10,
+            py: 7,
+            child: ui.column(gap: 2, children: [
+              ui.text("التقدّم", size: 10, color: "#CBD5E1"),
+              ui.text("{cleared} / 120", size: 13.5, weight: "bold", color: "#FFFFFF")
+            ])
+          )
+        ),
+        ui.expanded(
+          child: ui.box(
+            bg: "#24FFFFFF",
+            radius: 12,
+            px: 10,
+            py: 7,
+            child: ui.column(gap: 2, children: [
+              ui.text("أعلى نتيجة", size: 10, color: "#CBD5E1"),
+              ui.text("{hi}", size: 13.5, weight: "bold", color: "#38BDF8")
+            ])
+          )
+        ),
+        ui.expanded(
+          child: ui.box(
+            bg: "#24FFFFFF",
+            radius: 12,
+            px: 10,
+            py: 7,
+            child: ui.column(gap: 2, children: [
+              ui.text("الطوب المدمّر", size: 10, color: "#CBD5E1"),
+              ui.text("{st['totalBricks']}", size: 13.5, weight: "bold", color: "#4ADE80")
+            ])
+          )
+        )
+      ]),
+      ui.box(
+        bg: "{pal['accent']}",
+        radius: 15,
+        py: 12,
+        px: 16,
+        onTap: "start_campaign",
+        payload: mkMap(["levelId", nextLv]),
+        child: ui.row(mainSize: "max", align: "center", gap: 8, children: [
+          ui.icon("play_arrow", size: 22, color: "#06101F"),
+          ui.flexible(child: ui.text("العب الآن — المستوى {nextLv}", size: 14.5, weight: "bold", color: "#06101F", maxLines: 1))
+        ])
+      )
+    ])
+  )
+
+  # Arcade Modes Strip
+  modesCard = glassCard(
+    ui.column(gap: 8, crossAlign: "stretch", children: [
+      ui.text("أوضاع اللعب والتحديات", size: 13.5, weight: "bold", color: "{pal['text']}"),
+      ui.row(mainSize: "max", gap: 7, children: [
+        ui.expanded(
+          child: ui.box(
+            bg: "{pal['surfaceAlt']}",
+            borderColor: "#66FACC15",
+            borderWidth: 1.0,
+            radius: 13,
+            padding: 10,
+            onTap: "start_mode",
+            payload: mkMap(["mode", "daily"]),
+            child: ui.column(gap: 3, children: [
+              ui.icon("today", size: 20, color: "#FACC15"),
+              ui.text("التحدي اليومي", size: 12, weight: "bold", color: "{pal['text']}", maxLines: 1),
+              ui.text("بذرة يومية فريدة", size: 10, color: "{pal['sub']}", maxLines: 1)
+            ])
+          )
+        ),
+        ui.expanded(
+          child: ui.box(
+            bg: "{pal['surfaceAlt']}",
+            borderColor: "#6638BDF8",
+            borderWidth: 1.0,
+            radius: 13,
+            padding: 10,
+            onTap: "start_mode",
+            payload: mkMap(["mode", "endless"]),
+            child: ui.column(gap: 3, children: [
+              ui.icon("all_inclusive", size: 20, color: "#38BDF8"),
+              ui.text("اللانهائي", size: 12, weight: "bold", color: "{pal['text']}", maxLines: 1),
+              ui.text("موجات متصاعدة", size: 10, color: "{pal['sub']}", maxLines: 1)
+            ])
+          )
+        )
+      ]),
+      ui.row(mainSize: "max", gap: 7, children: [
+        ui.expanded(
+          child: ui.box(
+            bg: "{pal['surfaceAlt']}",
+            borderColor: "#66F43F5E",
+            borderWidth: 1.0,
+            radius: 13,
+            padding: 10,
+            onTap: "start_mode",
+            payload: mkMap(["mode", "survival"]),
+            child: ui.column(gap: 3, children: [
+              ui.icon("shield", size: 20, color: "#F43F5E"),
+              ui.text("وضع البقاء", size: 12, weight: "bold", color: "{pal['text']}", maxLines: 1),
+              ui.text("جدار متقدّم", size: 10, color: "{pal['sub']}", maxLines: 1)
+            ])
+          )
+        ),
+        ui.expanded(
+          child: ui.box(
+            bg: "{pal['surfaceAlt']}",
+            borderColor: "#6610B981",
+            borderWidth: 1.0,
+            radius: 13,
+            padding: 10,
+            onTap: "start_mode",
+            payload: mkMap(["mode", "stress10k"]),
+            child: ui.column(gap: 3, children: [
+              ui.icon("bolt", size: 20, color: "#10B981"),
+              ui.text("حلبة 10,000 طوبة", size: 12, weight: "bold", color: "{pal['text']}", maxLines: 1),
+              ui.text("اختبار 500 كرة حي", size: 10, color: "{pal['sub']}", maxLines: 1)
+            ])
+          )
+        )
+      ])
+    ]),
+    pal
+  )
+
+  # Navigation Hub (all 6 core feature screens)
+  navGrid = ui.column(gap: 8, crossAlign: "stretch", children: [
+    ui.row(mainSize: "max", gap: 8, children: [
+      ui.expanded(child: menuTile("المستويات (120)", "10 عوالم هندسية", "grid_view", "#38BDF8", "go_screen", mkMap(["screen", "levels"]), pal)),
+      ui.expanded(child: menuTile("محرر المستويات", "صمّم وجرّب فوراً", "edit", "#EC4899", "go_screen", mkMap(["screen", "editor"]), pal))
+    ]),
+    ui.row(mainSize: "max", gap: 8, children: [
+      ui.expanded(child: menuTile("متجر القوى والمظاهر", "13 قوة · 15 مظهراً", "storefront", "#FACC15", "go_screen", mkMap(["screen", "shop"]), pal)),
+      ui.expanded(child: menuTile("الإنجازات", "مكافآت النجوم", "emoji_events", "#10B981", "go_screen", mkMap(["screen", "achievements"]), pal))
+    ]),
+    ui.row(mainSize: "max", gap: 8, children: [
+      ui.expanded(child: menuTile("الإحصائيات والضغط", "اختبار 60/120 FPS", "analytics", "#A855F7", "go_screen", mkMap(["screen", "stats"]), pal)),
+      ui.expanded(child: menuTile("الإعدادات", "5 ثيمات · الصوت", "settings", "#94A3B8", "go_screen", mkMap(["screen", "settings"]), pal))
+    ])
+  ])
+
+  return ui.column(scroll: true, padding: 12, gap: 11, crossAlign: "stretch", children: [
+    hero,
+    modesCard,
+    navGrid,
+    ui.box(height: 16)
+  ])
+
+menuTile(title: String, sub: String, iconName: String, col: String, action: String, pay: Map, pal: Map) -> Map:
+  return glassCard(
+    ui.row(mainSize: "max", align: "between", gap: 6, children: [
+      ui.expanded(
+        child: ui.column(gap: 3, crossAlign: "stretch", children: [
+          ui.icon(iconName, size: 22, color: col),
+          ui.text(title, size: 12.6, weight: "bold", color: "{pal['text']}", maxLines: 1),
+          ui.text(sub, size: 10.2, color: "{pal['sub']}", maxLines: 1)
+        ])
+      ),
+      ui.icon("chevron_right", size: 16, color: "{pal['sub']}")
+    ]),
+    pal,
+    12.0,
+    "",
+    action,
+    pay
+  )
+
+# =============================================================================
+# SCREEN 2: LEVEL SELECTION (120 LEVELS ACROSS 10 WORLDS + CUSTOM LEVELS)
+# =============================================================================
+buildLevelSelect(st: Map, pal: Map) -> Map:
+  selW = (st["selectedWorld"] as num? ?? 0).toInt()
+  hiUnl = (st["highestUnlocked"] as num? ?? 1).toInt()
+  unlockAll = st["unlockAll"] == true
+  lvStars = if st["levelStars"] is Map: st["levelStars"] as Map else: mkMap([])
+
+  var worldChips = []
+  for w0 in WORLDS:
+    wm = w0 as Map
+    wid = (wm["id"] as num).toInt()
+    active = wid == selW
+    worldChips.add(
+      ui.box(
+        bg: if active: "{wm['col']}" else: "{pal['surfaceAlt']}",
+        borderColor: "{wm['col']}",
+        borderWidth: 1.0,
+        radius: 11,
+        px: 10,
+        py: 6,
+        onTap: "select_world",
+        payload: mkMap(["world", wid]),
+        child: ui.text("{wid + 1}. {wm['name']}", size: 11, weight: "bold", color: if active: "#06101F" else: "{pal['text']}", maxLines: 1)
+      )
+    )
+
+  curW = WORLDS[selW] as Map
+  baseLv = selW * 12 + 1
+  var gridRows = []
+  var r = 0
+  while r < 4:
+    var rowCells = []
+    var c = 0
+    while c < 3:
+      lvNum = baseLv + r * 3 + c
+      isOpen = unlockAll or lvNum <= hiUnl or lvNum == 1 or lvNum == 13 or lvNum == 49 or lvNum == 120
+      sCnt = (lvStars["{lvNum}"] as num? ?? 0).toInt()
+      starStr = if sCnt >= 3: "★★★" else if sCnt == 2: "★★☆" else if sCnt == 1: "★☆☆" else: "☆☆☆"
+      rowCells.add(
+        ui.expanded(
+          child: ui.box(
+            glass: true,
+            bg: if isOpen: "{pal['glass']}" else: "{pal['surfaceAlt']}",
+            borderColor: if sCnt > 0: "#88FACC15" else if isOpen: "{curW['col']}" else: "{pal['border']}",
+            borderWidth: if isOpen: 1.1 else: 0.7,
+            radius: 14,
+            padding: 10,
+            onTap: if isOpen: "start_campaign" else: "locked_level_toast",
+            payload: mkMap(["levelId", lvNum]),
+            child: ui.column(gap: 3, crossAlign: "center", children: [
+              ui.text("{lvNum}", size: 17, weight: "bold", color: if isOpen: "{pal['text']}" else: "{pal['sub']}"),
+              ui.text(if isOpen: starStr else: "مغلق", size: 10.5, weight: "bold", color: if sCnt > 0: "#FACC15" else: "{pal['sub']}")
+            ])
+          )
+        )
+      )
+      c += 1
+    gridRows.add(ui.row(mainSize: "max", gap: 8, children: rowCells))
+    r += 1
+
+  var kids = [
+    ui.row(mainSize: "max", align: "between", gap: 8, children: [
+      pillBtn("رجوع", "go_screen", "{pal['surfaceAlt']}", "{pal['text']}", "back", "{pal['border']}", mkMap(["screen", "menu"])),
+      ui.expanded(child: ui.text("المستويات (120 مستوى)", size: 16, weight: "bold", color: "{pal['text']}", align: "center", maxLines: 1)),
+      pillBtn(if unlockAll: "الكل مفتوح" else: "فتح الكل", "toggle_unlock_all", if unlockAll: "{pal['accent']}" else: "{pal['surfaceAlt']}", if unlockAll: "#06101F" else: "{pal['text']}", "lock_open", "{pal['border']}")
+    ]),
+    ui.scrollRow(gap: 6, children: worldChips),
+    glassCard(
+      ui.column(gap: 3, crossAlign: "stretch", children: [
+        ui.text("العالم {selW + 1}: {curW['name']} ({curW['en']})", size: 14, weight: "bold", color: "{curW['col']}"),
+        ui.text("المستويات {baseLv} إلى {baseLv + 11} · مولّدة ببذور حتمية ومضمونة القابلية للحل عبر BFS", size: 10.8, color: "{pal['sub']}")
+      ]),
+      pal,
+      11.0,
+      "{curW['col']}"
+    ),
+    ui.column(gap: 8, crossAlign: "stretch", children: gridRows)
+  ]
+
+  # Saved custom levels from Editor
+  customs = if st["savedCustoms"] is List: st["savedCustoms"] as List else: []
+  if customs.isNotEmpty:
+    var cCards = []
+    var ci = 0
+    while ci < customs.length:
+      cm = customs[ci] as Map
+      cCards.add(
+        ui.box(
+          bg: "{pal['surfaceAlt']}",
+          borderColor: "{pal['accent']}",
+          borderWidth: 0.9,
+          radius: 12,
+          px: 11,
+          py: 8,
+          onTap: "play_saved_custom",
+          payload: mkMap(["idx", ci]),
+          child: ui.row(mainSize: "max", align: "between", children: [
+            ui.text("{cm['name']} ({cm['bricks']} طوبة)", size: 12, weight: "bold", color: "{pal['text']}"),
+            ui.icon("play_arrow", size: 18, color: "{pal['accent']}")
+          ])
+        )
+      )
+      ci += 1
+    kids.add(
+      glassCard(
+        ui.column(gap: 7, crossAlign: "stretch", children: [
+          ui.text("مستوياتك المحفوظة من المحرر", size: 13, weight: "bold", color: "{pal['accent']}"),
+          ui.column(gap: 6, crossAlign: "stretch", children: cCards)
+        ]),
+        pal
+      )
+    )
+
+  kids.add(ui.box(height: 16))
+  return ui.column(scroll: true, padding: 12, gap: 10, crossAlign: "stretch", children: kids)
+
+# =============================================================================
+# SCREEN 3: GAMEPLAY (60/120 FPS ui.gridArcade + MINIMALIST HUD + 13 POWER DOCK)
+# =============================================================================
+buildGameplayScreen(st: Map, pal: Map) -> Map:
+  mode = "{st['mode']}"
+  lvId = (st["levelId"] as num? ?? 1).toInt()
+  inv = if st["inventory"] is Map: st["inventory"] as Map else: mkMap([])
+  autoP = st["autoPaddle"] == true
+  perfOn = st["showPerfOverlay"] == true
+
+  topHud = ui.box(
+    glass: true,
+    bg: "{pal['glass']}",
+    borderColor: "{pal['border']}",
+    borderWidth: 0.9,
+    radius: 14,
+    px: 9,
+    py: 6,
+    child: ui.row(mainSize: "max", align: "between", gap: 6, children: [
+      ui.box(
+        bg: "{pal['surfaceAlt']}",
+        radius: 9,
+        px: 8,
+        py: 5,
+        onTap: "toggle_pause",
+        child: ui.icon("pause", size: 17, color: "{pal['text']}")
+      ),
+      ui.expanded(
+        child: ui.column(gap: 1, crossAlign: "center", children: [
+          ui.text(modeTitle(mode, lvId), size: 11.8, weight: "bold", color: "{pal['text']}", maxLines: 1),
+          ui.text("النقاط: {st['curScore']} · الطوب: {st['curBricksLeft']} · كرات: {st['curBalls']}", size: 10, color: "{pal['sub']}", maxLines: 1)
+        ])
+      ),
+      ui.row(gap: 4, mainSize: "min", children: [
+        ui.box(
+          bg: if autoP: "{pal['accent']}" else: "{pal['surfaceAlt']}",
+          radius: 9,
+          px: 7,
+          py: 5,
+          onTap: "toggle_auto_paddle",
+          child: ui.text("AI", size: 10.5, weight: "bold", color: if autoP: "#06101F" else: "{pal['text']}")
+        ),
+        ui.box(
+          bg: if perfOn: "#10B981" else: "{pal['surfaceAlt']}",
+          radius: 9,
+          px: 7,
+          py: 5,
+          onTap: "toggle_perf_overlay",
+          child: ui.text("FPS", size: 10.5, weight: "bold", color: if perfOn: "#06101F" else: "{pal['text']}")
+        )
+      ])
+    ])
+  )
+
+  # 13 Power-Up Quick Dock
+  var dockItems = []
+  if mode == "stress10k":
+    dockItems.add(
+      ui.box(
+        bg: "#10B981",
+        radius: 11,
+        px: 10,
+        py: 6,
+        onTap: "stress_spawn_500",
+        child: ui.text("⚡ +500 كرة", size: 11, weight: "bold", color: "#06101F")
+      )
+    )
+  for p0 in POWER_SPECS:
+    pm = p0 as Map
+    pid = "{pm['id']}"
+    cnt = (inv[pid] as num? ?? 0).toInt()
+    dockItems.add(
+      ui.box(
+        bg: if cnt > 0: "{pal['surface']}" else: "{pal['surfaceAlt']}",
+        borderColor: "{pm['col']}",
+        borderWidth: if cnt > 0: 1.1 else: 0.6,
+        radius: 11,
+        px: 8,
+        py: 5,
+        onTap: "use_powerup",
+        payload: mkMap(["id", pid]),
+        child: ui.column(gap: 1, crossAlign: "center", children: [
+          ui.text("{pm['tag']}", size: 10.5, weight: "bold", color: "{pm['col']}", maxLines: 1),
+          ui.text(if cnt > 0: "×{cnt}" else: "★{pm['cost']}", size: 9.2, weight: "bold", color: "{pal['text']}", maxLines: 1)
+        ])
+      )
+    )
+
+  arena = ui.expanded(
+    child: ui.gridArcade(
+      key: "quds_brick_arena",
+      mode: mode,
+      levelId: lvId,
+      seed: (st["seed"] as num? ?? 20261229).toInt(),
+      customLevelJson: "{st['customLevelJson']}",
+      sessionNonce: (st["sessionNonce"] as num? ?? 1).toInt(),
+      paused: st["paused"] == true,
+      theme: "{st['theme']}",
+      paddleSkin: "{st['paddleSkin']}",
+      ballSkin: "{st['ballSkin']}",
+      autoPaddle: autoP,
+      ballToBall: st["ballToBall"] == true,
+      screenShake: st["screenShake"] != false,
+      showPerfOverlay: perfOn,
+      sfx: st["sfx"] != false,
+      music: st["music"] == true,
+      haptics: st["haptics"] != false,
+      paddleSpeedLvl: (st["paddleSpeedLvl"] as num? ?? 0).toInt(),
+      paddleWidthLvl: (st["paddleWidthLvl"] as num? ?? 0).toInt(),
+      startBallsLvl: (st["startBallsLvl"] as num? ?? 0).toInt(),
+      scoreMultLvl: (st["scoreMultLvl"] as num? ?? 0).toInt(),
+      powerUpCmd: "{st['powerUpCmd']}",
+      powerUpNonce: (st["powerUpNonce"] as num? ?? 0).toInt(),
+      restartNonce: (st["restartNonce"] as num? ?? 0).toInt(),
+      stressSpawnNonce: (st["stressSpawnNonce"] as num? ?? 0).toInt(),
+      stressBallTarget: 500,
+      benchmarkNonce: (st["benchmarkNonce"] as num? ?? 0).toInt(),
+      radius: 14,
+      onEvent: "arcade_event"
+    )
+  )
+
+  return ui.column(mainSize: "max", padding: 8, gap: 7, crossAlign: "stretch", children: [
+    topHud,
+    arena,
+    ui.scrollRow(gap: 6, children: dockItems)
+  ])
+
+# =============================================================================
+# SCREEN 4: PAUSE DIALOG
+# =============================================================================
+buildPauseDialog(st: Map, pal: Map) -> Map?:
+  if st["screen"] != "play" or st["paused"] != true:
+    return null
+  return ui.dialog(
+    key: "brick_pause_dlg",
+    title: "إيقاف مؤقت",
+    subtitle: modeTitle("{st['mode']}", (st["levelId"] as num? ?? 1).toInt()),
+    open: true,
+    radius: 20,
+    onDismiss: "toggle_pause",
+    content: ui.column(gap: 7, crossAlign: "stretch", children: [
+      arcadeToggleRow("المضرب التلقائي (Auto-Paddle)", st["autoPaddle"] == true, "toggle_auto_paddle", pal),
+      arcadeToggleRow("المؤثرات الصوتية (SFX)", st["sfx"] != false, "toggle_sfx", pal),
+      arcadeToggleRow("مؤشر الأداء (FPS / Physics)", st["showPerfOverlay"] == true, "toggle_perf_overlay", pal),
+      arcadeToggleRow("اهتزاز الشاشة (Screen Shake)", st["screenShake"] != false, "toggle_shake", pal)
+    ]),
+    actions: [
+      pillBtn("استئناف", "toggle_pause", "{pal['accent']}", "#06101F", "play_arrow"),
+      pillBtn("إعادة", "restart_level", "{pal['surfaceAlt']}", "{pal['text']}", "refresh", "{pal['border']}"),
+      pillBtn("القائمة", "exit_to_menu", "#EF4444", "#FFFFFF", "home")
+    ]
+  )
+
+# =============================================================================
+# SCREEN 5 & 6: LEVEL COMPLETE & GAME OVER
+# =============================================================================
+buildEndScreen(st: Map, pal: Map, isWin: bool) -> Map:
+  rating = (st["curStarRating"] as num? ?? 3).toInt()
+  starRow = if rating >= 3: "★ ★ ★" else if rating == 2: "★ ★ ☆" else: "★ ☆ ☆"
+  lvId = (st["levelId"] as num? ?? 1).toInt()
+  mode = "{st['mode']}"
+
+  return ui.column(scroll: true, padding: 16, gap: 12, crossAlign: "stretch", children: [
+    ui.box(height: 12),
+    glassCard(
+      ui.column(gap: 10, crossAlign: "center", children: [
+        ui.icon(if isWin: "emoji_events" else: "replay", size: 46, color: if isWin: "#FACC15" else: "#EF4444"),
+        ui.text(if isWin: "اكتمل المستوى بنجاح!" else: "انتهت المحاولة", size: 22, weight: "bold", color: "{pal['text']}"),
+        if isWin:
+          ui.text(starRow, size: 28, weight: "bold", color: "#FACC15"),
+        ui.text(modeTitle(mode, lvId), size: 13, color: "{pal['sub']}"),
+        ui.row(mainSize: "max", gap: 8, children: [
+          ui.expanded(child: statPill("النقاط", "{st['curScore']}", "#38BDF8", pal)),
+          ui.expanded(child: statPill("أعلى كومبو", "×{st['curMaxCombo']}", "#FACC15", pal))
+        ]),
+        ui.row(mainSize: "max", gap: 8, children: [
+          ui.expanded(child: statPill("طوب مدمّر", "{st['curBricksBroken']}", "#10B981", pal)),
+          ui.expanded(child: statPill("نجوم مكتسبة", "+{st['curStarsWon']} ★", "#F59E0B", pal))
+        ]),
+        ui.row(gap: 8, wrap: true, children: [
+          if isWin and mode == "campaign" and lvId < 120:
+            pillBtn("المستوى التالي", "next_level", "{pal['accent']}", "#06101F", "play_arrow"),
+          if isWin and mode == "endless":
+            pillBtn("الموجة التالية", "next_level", "{pal['accent']}", "#06101F", "play_arrow"),
+          pillBtn("إعادة اللعب", "replay_current", "{pal['surfaceAlt']}", "{pal['text']}", "refresh", "{pal['border']}"),
+          pillBtn("المتجر", "go_screen", "#FACC15", "#06101F", "storefront", "", mkMap(["screen", "shop"])),
+          pillBtn("القائمة", "go_screen", "{pal['surfaceAlt']}", "{pal['text']}", "home", "{pal['border']}", mkMap(["screen", "menu"]))
+        ])
+      ]),
+      pal,
+      18.0,
+      if isWin: "#88FACC15" else: "#88EF4444"
+    )
+  ])
+
+statPill(lbl: String, val: String, col: String, pal: Map) -> Map:
+  return ui.box(
+    bg: "{pal['surfaceAlt']}",
+    radius: 12,
+    padding: 10,
+    child: ui.column(gap: 2, crossAlign: "center", children: [
+      ui.text(lbl, size: 10.5, color: "{pal['sub']}"),
+      ui.text(val, size: 15, weight: "bold", color: col)
+    ])
+  )
+
+# =============================================================================
+# SCREEN 7: POWER-UP, UPGRADE & COSMETICS SHOP
+# =============================================================================
+buildShopScreen(st: Map, pal: Map) -> Map:
+  stars = (st["stars"] as num? ?? 0).toInt()
+  sTab = "{st['shopTab'] ?? 'powers'}"
+  inv = if st["inventory"] is Map: st["inventory"] as Map else: mkMap([])
+
+  var kids = [
+    ui.row(mainSize: "max", align: "between", gap: 8, children: [
+      pillBtn("رجوع", "go_screen", "{pal['surfaceAlt']}", "{pal['text']}", "back", "{pal['border']}", mkMap(["screen", "menu"])),
+      ui.expanded(child: ui.text("المتجر والترقيات", size: 16, weight: "bold", color: "{pal['text']}", align: "center")),
+      ui.box(bg: "#33FACC15", radius: 11, px: 10, py: 6, child: ui.text("★ {stars}", size: 12.5, weight: "bold", color: "#FACC15"))
+    ]),
+    ui.row(gap: 6, wrap: true, children: [
+      pillBtn("القوى الخارقة (13)", "set_shop_tab", if sTab == "powers": "{pal['accent']}" else: "{pal['surfaceAlt']}", if sTab == "powers": "#06101F" else: "{pal['text']}", "bolt", "", mkMap(["tab", "powers"])),
+      pillBtn("ترقيات المضرب", "set_shop_tab", if sTab == "upgrades": "{pal['accent']}" else: "{pal['surfaceAlt']}", if sTab == "upgrades": "#06101F" else: "{pal['text']}", "upgrade", "", mkMap(["tab", "upgrades"])),
+      pillBtn("المظاهر والثيمات", "set_shop_tab", if sTab == "skins": "{pal['accent']}" else: "{pal['surfaceAlt']}", if sTab == "skins": "#06101F" else: "{pal['text']}", "palette", "", mkMap(["tab", "skins"]))
+    ])
+  ]
+
+  if sTab == "powers":
+    for p0 in POWER_SPECS:
+      pm = p0 as Map
+      pid = "{pm['id']}"
+      cnt = (inv[pid] as num? ?? 0).toInt()
+      kids.add(
+        glassCard(
+          ui.row(mainSize: "max", align: "between", gap: 8, children: [
+            ui.expanded(
+              child: ui.column(gap: 2, crossAlign: "stretch", children: [
+                ui.text("{pm['name']} (لديك ×{cnt})", size: 13, weight: "bold", color: "{pm['col']}"),
+                ui.text("{pm['desc']}", size: 10.8, color: "{pal['sub']}")
+              ])
+            ),
+            pillBtn("★ {pm['cost']}", "buy_power", "#FACC15", "#06101F", "", "", mkMap(["id", pid, "cost", pm["cost"]]))
+          ]),
+          pal,
+          11.0
+        )
+      )
+  else if sTab == "upgrades":
+    upgrades = [
+      mkMap(["key", "paddleSpeedLvl", "name", "سرعة المضرب", "desc", "زيادة سرعة الاستجابة +12% لكل مستوى", "max", 5, "base", 20]),
+      mkMap(["key", "paddleWidthLvl", "name", "عرض المضرب الأساسي", "desc", "توسيع المضرب الدائم +8% لكل مستوى", "max", 5, "base", 25]),
+      mkMap(["key", "startBallsLvl", "name", "كرات البداية الإضافية", "desc", "بدء كل مستوى بكرات إضافية", "max", 4, "base", 35]),
+      mkMap(["key", "scoreMultLvl", "name", "مضاعف النقاط والنجوم", "desc", "+25% نقاط إضافية لكل مستوى", "max", 5, "base", 30])
+    ]
+    for u0 in upgrades:
+      um = u0 as Map
+      uk = "{um['key']}"
+      lvl = (st[uk] as num? ?? 0).toInt()
+      mx = (um["max"] as num).toInt()
+      cost = (um["base"] as num).toInt() + lvl * 18
+      kids.add(
+        glassCard(
+          ui.row(mainSize: "max", align: "between", gap: 8, children: [
+            ui.expanded(
+              child: ui.column(gap: 3, crossAlign: "stretch", children: [
+                ui.text("{um['name']} (Lv {lvl}/{mx})", size: 13, weight: "bold", color: "{pal['text']}"),
+                ui.text("{um['desc']}", size: 10.8, color: "{pal['sub']}"),
+                ui.progress(value: lvl / mx, color: "{pal['accent']}", bg: "{pal['surfaceAlt']}", height: 5)
+              ])
+            ),
+            if lvl < mx:
+              pillBtn("ترقية ★{cost}", "buy_upgrade", "{pal['accent']}", "#06101F", "", "", mkMap(["key", uk, "cost", cost, "max", mx]))
+            else:
+              ui.text("مكتمل", size: 11.5, weight: "bold", color: "#10B981")
+          ]),
+          pal,
+          12.0
+        )
+      )
+  else:
+    # Cosmetics: 5 Themes + 5 Paddles + 5 Balls
+    uTh = if st["unlockedThemes"] is Map: st["unlockedThemes"] as Map else: mkMap([])
+    uPd = if st["unlockedPaddles"] is Map: st["unlockedPaddles"] as Map else: mkMap([])
+    uBl = if st["unlockedBalls"] is Map: st["unlockedBalls"] as Map else: mkMap([])
+    kids.add(ui.text("الثيمات (5)", size: 13.5, weight: "bold", color: "{pal['gold']}"))
+    for t0 in THEMES_META:
+      tm = t0 as Map
+      tid = "{tm['id']}"
+      owned = uTh[tid] == true or (tm["cost"] as num).toInt() == 0
+      eq = "{st['theme']}" == tid
+      kids.add(
+        glassCard(
+          ui.row(mainSize: "max", align: "between", children: [
+            ui.text("{tm['name']}", size: 13, weight: "bold", color: "{tm['accent']}"),
+            if eq:
+              ui.text("مُفعّل ✓", size: 12, weight: "bold", color: "#10B981")
+            else if owned:
+              pillBtn("تفعيل", "equip_cosmetic", "{pal['accent']}", "#06101F", "", "", mkMap(["kind", "theme", "id", tid]))
+            else:
+              pillBtn("شراء ★{tm['cost']}", "buy_cosmetic", "#FACC15", "#06101F", "", "", mkMap(["kind", "theme", "id", tid, "cost", tm["cost"]]))
+          ]),
+          pal,
+          11.0
+        )
+      )
+    kids.add(ui.text("تصاميم المضرب (5)", size: 13.5, weight: "bold", color: "{pal['gold']}"))
+    for p0 in PADDLE_SKINS:
+      pm = p0 as Map
+      pid = "{pm['id']}"
+      owned = uPd[pid] == true or (pm["cost"] as num).toInt() == 0
+      eq = "{st['paddleSkin']}" == pid
+      kids.add(
+        glassCard(
+          ui.row(mainSize: "max", align: "between", children: [
+            ui.text("{pm['name']}", size: 13, weight: "bold", color: "{pm['col']}"),
+            if eq:
+              ui.text("مُفعّل ✓", size: 12, weight: "bold", color: "#10B981")
+            else if owned:
+              pillBtn("تفعيل", "equip_cosmetic", "{pal['accent']}", "#06101F", "", "", mkMap(["kind", "paddle", "id", pid]))
+            else:
+              pillBtn("شراء ★{pm['cost']}", "buy_cosmetic", "#FACC15", "#06101F", "", "", mkMap(["kind", "paddle", "id", pid, "cost", pm["cost"]]))
+          ]),
+          pal,
+          11.0
+        )
+      )
+    kids.add(ui.text("تصاميم الكرة (5)", size: 13.5, weight: "bold", color: "{pal['gold']}"))
+    for b0 in BALL_SKINS:
+      bm = b0 as Map
+      bid = "{bm['id']}"
+      owned = uBl[bid] == true or (bm["cost"] as num).toInt() == 0
+      eq = "{st['ballSkin']}" == bid
+      kids.add(
+        glassCard(
+          ui.row(mainSize: "max", align: "between", children: [
+            ui.text("{bm['name']}", size: 13, weight: "bold", color: "{bm['col']}"),
+            if eq:
+              ui.text("مُفعّل ✓", size: 12, weight: "bold", color: "#10B981")
+            else if owned:
+              pillBtn("تفعيل", "equip_cosmetic", "{pal['accent']}", "#06101F", "", "", mkMap(["kind", "ball", "id", bid]))
+            else:
+              pillBtn("شراء ★{bm['cost']}", "buy_cosmetic", "#FACC15", "#06101F", "", "", mkMap(["kind", "ball", "id", bid, "cost", bm["cost"]]))
+          ]),
+          pal,
+          11.0
+        )
+      )
+
+  kids.add(ui.box(height: 16))
+  return ui.column(scroll: true, padding: 12, gap: 9, crossAlign: "stretch", children: kids)
+
+# =============================================================================
+# SCREEN 8: ACHIEVEMENTS
+# =============================================================================
+buildAchievementsScreen(st: Map, pal: Map) -> Map:
+  claimed = if st["claimedAch"] is Map: st["claimedAch"] as Map else: mkMap([])
+  var kids = [
+    ui.row(mainSize: "max", align: "between", gap: 8, children: [
+      pillBtn("رجوع", "go_screen", "{pal['surfaceAlt']}", "{pal['text']}", "back", "{pal['border']}", mkMap(["screen", "menu"])),
+      ui.expanded(child: ui.text("الإنجازات والمكافآت", size: 16, weight: "bold", color: "{pal['text']}", align: "center")),
+      ui.text("★ {st['stars']}", size: 13, weight: "bold", color: "#FACC15")
+    ])
+  ]
+
+  for a0 in ACHIEVEMENTS:
+    am = a0 as Map
+    aid = "{am['id']}"
+    target = (am["target"] as num).toInt()
+    cur = getMetricVal(st, "{am['metric']}")
+    done = cur >= target
+    isClaimed = claimed[aid] == true
+    frac = if target > 0: (if cur >= target: 1.0 else: cur / target) else: 0.0
+    kids.add(
+      glassCard(
+        ui.column(gap: 6, crossAlign: "stretch", children: [
+          ui.row(mainSize: "max", align: "between", gap: 8, children: [
+            ui.expanded(
+              child: ui.column(gap: 2, crossAlign: "stretch", children: [
+                ui.text("{am['title']}", size: 13.5, weight: "bold", color: if done: "#FACC15" else: "{pal['text']}"),
+                ui.text("{am['desc']} ({cur}/{target})", size: 10.8, color: "{pal['sub']}")
+              ])
+            ),
+            if isClaimed:
+              ui.text("مُستلم ✓", size: 11.5, weight: "bold", color: "#10B981")
+            else if done:
+              pillBtn("استلم ★{am['reward']}", "claim_ach", "#FACC15", "#06101F", "star", "", mkMap(["id", aid, "reward", am["reward"]]))
+            else:
+              ui.text("★{am['reward']}", size: 11.5, color: "{pal['sub']}")
+          ]),
+          ui.progress(value: frac, color: if done: "#10B981" else: "{pal['accent']}", bg: "{pal['surfaceAlt']}", height: 5.5)
+        ]),
+        pal,
+        12.0,
+        if done and not isClaimed: "#88FACC15" else: ""
+      )
+    )
+
+  kids.add(ui.box(height: 16))
+  return ui.column(scroll: true, padding: 12, gap: 9, crossAlign: "stretch", children: kids)
+
+# =============================================================================
+# SCREEN 9: STATISTICS & REAL-DEVICE 10K/500-BALL BENCHMARK
+# =============================================================================
+buildStatsScreen(st: Map, pal: Map) -> Map:
+  bench = if st["lastBench"] is Map: st["lastBench"] as Map else: mkMap([])
+  hasBench = bench.containsKey("initialBricks")
+  return ui.column(scroll: true, padding: 12, gap: 10, crossAlign: "stretch", children: [
+    ui.row(mainSize: "max", align: "between", gap: 8, children: [
+      pillBtn("رجوع", "go_screen", "{pal['surfaceAlt']}", "{pal['text']}", "back", "{pal['border']}", mkMap(["screen", "menu"])),
+      ui.expanded(child: ui.text("الإحصائيات واختبار الأداء", size: 16, weight: "bold", color: "{pal['text']}", align: "center")),
+      ui.box(width: 44)
+    ]),
+    glassCard(
+      ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text("السجل العام", size: 14, weight: "bold", color: "{pal['accent']}"),
+        ui.row(mainSize: "max", gap: 8, children: [
+          ui.expanded(child: statPill("أعلى نتيجة", "{st['highScore']}", "#38BDF8", pal)),
+          ui.expanded(child: statPill("المستويات المنجزة", "{countClearedLevels(st)} / 120", "#10B981", pal))
+        ]),
+        ui.row(mainSize: "max", gap: 8, children: [
+          ui.expanded(child: statPill("الطوب المدمّر", "{st['totalBricks']}", "#F59E0B", pal)),
+          ui.expanded(child: statPill("أقوى كومبو", "×{st['bestCombo']}", "#FACC15", pal))
+        ]),
+        ui.row(mainSize: "max", gap: 8, children: [
+          ui.expanded(child: statPill("ذروة الكرات", "{st['peakBalls']}", "#EC4899", pal)),
+          ui.expanded(child: statPill("عدد الجولات", "{st['gamesPlayed']}", "#A855F7", pal))
+        ])
+      ]),
+      pal
+    ),
+    glassCard(
+      ui.column(gap: 9, crossAlign: "stretch", children: [
+        ui.text("اختبار ضغط حقيقي على الجهاز (10,400 طوبة · 500 كرة)", size: 13.5, weight: "bold", color: "#10B981"),
+        ui.text("يشغّل محرك CCD الفعلي بـ 10,400 طوبة و500 كرة متزامنة لمدة 120 إطاراً ويقيس زمن الفيزياء بدقة الميكروثانية.", size: 11, color: "{pal['sub']}"),
+        ui.row(gap: 8, wrap: true, children: [
+          pillBtn("تشغيل اختبار الضغط", "run_device_benchmark", "#10B981", "#06101F", "speed"),
+          pillBtn("حلبة 10K الحية", "start_mode", "{pal['accent']}", "#06101F", "bolt", "", mkMap(["mode", "stress10k"]))
+        ]),
+        if hasBench:
+          ui.box(
+            bg: "{pal['surfaceAlt']}",
+            borderColor: "#10B981",
+            borderWidth: 1.0,
+            radius: 12,
+            padding: 10,
+            child: ui.column(gap: 3, crossAlign: "stretch", children: [
+              ui.text("النتيجة المقاسة على جهازك:", size: 11.5, weight: "bold", color: "#10B981"),
+              ui.text("الطوب الابتدائي: {bench['initialBricks']} · ذروة الكرات: {bench['peakBalls']} · المدمّر: {bench['bricksDestroyed']}", size: 11, color: "{pal['text']}"),
+              ui.text("متوسط الفيزياء/إطار: {bench['avgPhysicsMs']} ms · القدرة المتوقعة: {bench['projectedFps']} FPS", size: 11.5, weight: "bold", color: "#38BDF8")
+            ])
+          ),
+        # Hidden lightweight benchmark engine bridge (1px) so button triggers native benchmark instantly
+        ui.box(
+          height: 1,
+          child: ui.gridArcade(
+            key: "bench_runner_hidden",
+            mode: "stress10k",
+            paused: true,
+            sfx: false,
+            haptics: false,
+            benchmarkNonce: (st["benchmarkNonce"] as num? ?? 0).toInt(),
+            onEvent: "arcade_event"
+          )
+        )
+      ]),
+      pal
+    ),
+    ui.box(height: 16)
+  ])
+
+# =============================================================================
+# SCREEN 10: SETTINGS
+# =============================================================================
+buildSettingsScreen(st: Map, pal: Map) -> Map:
+  var themeBtns = []
+  for t0 in THEMES_META:
+    tm = t0 as Map
+    tid = "{tm['id']}"
+    active = "{st['theme']}" == tid
+    themeBtns.add(
+      pillBtn("{tm['name']}", "set_theme_direct", if active: "{tm['accent']}" else: "{pal['surfaceAlt']}", if active: "#06101F" else: "{pal['text']}", "", "{tm['accent']}", mkMap(["theme", tid]))
+    )
+
+  return ui.column(scroll: true, padding: 12, gap: 10, crossAlign: "stretch", children: [
+    ui.row(mainSize: "max", align: "between", gap: 8, children: [
+      pillBtn("رجوع", "go_screen", "{pal['surfaceAlt']}", "{pal['text']}", "back", "{pal['border']}", mkMap(["screen", "menu"])),
+      ui.expanded(child: ui.text("الإعدادات", size: 16, weight: "bold", color: "{pal['text']}", align: "center")),
+      ui.box(width: 44)
+    ]),
+    glassCard(
+      ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text("المظهر البصري (5 ثيمات)", size: 13.5, weight: "bold", color: "{pal['gold']}"),
+        ui.row(gap: 6, wrap: true, children: themeBtns)
+      ]),
+      pal
+    ),
+    glassCard(
+      ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text("الصوت والاهتزاز", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        settingRow("المؤثرات الصوتية (SFX)", st["sfx"] != false, "toggle_sfx", pal),
+        settingRow("الموسيقى الخلفية (BGM)", st["music"] == true, "toggle_music", pal),
+        settingRow("الاهتزاز اللمسي (Haptics)", st["haptics"] != false, "toggle_haptics", pal)
+      ]),
+      pal
+    ),
+    glassCard(
+      ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text("الفيزياء والأداء", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        settingRow("اهتزاز الشاشة عند الانفجارات", st["screenShake"] != false, "toggle_shake", pal),
+        settingRow("تصادم الكرات ببعضها (Ball-to-Ball)", st["ballToBall"] == true, "toggle_b2b", pal),
+        settingRow("تفعيل المضرب التلقائي افتراضياً", st["autoPaddle"] == true, "toggle_auto_paddle", pal),
+        settingRow("عرض شاشة مراقبة الأداء (FPS/ms)", st["showPerfOverlay"] == true, "toggle_perf_overlay", pal),
+        settingRow("وضع فتح جميع الـ 120 مستوى", st["unlockAll"] == true, "toggle_unlock_all", pal)
+      ]),
+      pal
+    ),
+    glassCard(
+      ui.row(mainSize: "max", align: "between", gap: 8, children: [
+        ui.expanded(child: ui.text("إعادة ضبط التقدّم المحلي", size: 12.2, weight: "bold", color: "#F87171", maxLines: 2)),
+        pillBtn("تصفير", "reset_all_progress", "#EF4444", "#FFFFFF", "delete")
+      ]),
+      pal
+    ),
+    ui.box(height: 16)
+  ])
+
+settingRow(txt: String, val: bool, action: String, pal: Map) -> Map:
+  return arcadeToggleRow(txt, val, action, pal)
+
+# =============================================================================
+# SCREEN 11: INTEGRATED INTERACTIVE LEVEL EDITOR
+# =============================================================================
+buildEditorScreen(st: Map, pal: Map) -> Map:
+  curTool = "{st['edTool']}"
+  curBrick = (st["edBrickType"] as num? ?? 1).toInt()
+  curSym = "{st['edSymmetry']}"
+  edCols = (st["edCols"] as num? ?? 24).toInt()
+  edBalls = (st["edStartBalls"] as num? ?? 2).toInt()
+
+  var toolChips = []
+  for t0 in EDITOR_TOOLS:
+    tm = t0 as Map
+    tid = "{tm['id']}"
+    act = tid == curTool
+    toolChips.add(
+      ui.box(
+        bg: if act: "{pal['accent']}" else: "{pal['surfaceAlt']}",
+        radius: 9,
+        px: 8,
+        py: 5,
+        onTap: "ed_set_tool",
+        payload: mkMap(["tool", tid]),
+        child: ui.text("{tm['name']}", size: 10.5, weight: "bold", color: if act: "#06101F" else: "{pal['text']}")
+      )
+    )
+
+  var brickChips = []
+  for b0 in BRICK_SPECS:
+    bm = b0 as Map
+    bid = (bm["id"] as num).toInt()
+    act = bid == curBrick
+    brickChips.add(
+      ui.box(
+        bg: if act: "{bm['col']}" else: "{pal['surfaceAlt']}",
+        borderColor: "{bm['col']}",
+        borderWidth: 1.0,
+        radius: 9,
+        px: 8,
+        py: 5,
+        onTap: "ed_set_brick",
+        payload: mkMap(["type", bid]),
+        child: ui.text("{bm['name']}", size: 10.2, weight: "bold", color: if act: "#06101F" else: "{pal['text']}")
+      )
+    )
+
+  var kids = [
+    ui.row(mainSize: "max", align: "between", gap: 6, children: [
+      pillBtn("رجوع", "go_screen", "{pal['surfaceAlt']}", "{pal['text']}", "back", "{pal['border']}", mkMap(["screen", "menu"])),
+      ui.expanded(child: ui.text("محرر المستويات", size: 15, weight: "bold", color: "{pal['text']}", align: "center")),
+      pillBtn("جرّب الآن", "ed_trigger_test", "#10B981", "#06101F", "play_arrow")
+    ]),
+    ui.row(gap: 5, wrap: true, children: [
+      pillBtn("تراجع", "ed_undo", "{pal['surfaceAlt']}", "{pal['text']}", "undo", "{pal['border']}"),
+      pillBtn("إعادة", "ed_redo", "{pal['surfaceAlt']}", "{pal['text']}", "redo", "{pal['border']}"),
+      pillBtn("عشوائي", "ed_random", "{pal['surfaceAlt']}", "{pal['text']}", "casino", "{pal['border']}"),
+      pillBtn("مسح", "ed_clear", "{pal['surfaceAlt']}", "#F87171", "delete", "{pal['border']}"),
+      pillBtn("حفظ/تصدير", "ed_trigger_export", "{pal['accent']}", "#06101F", "save")
+    ]),
+    ui.box(
+      height: 330,
+      child: ui.gridEditor(
+        key: "quds_brick_editor",
+        cols: edCols,
+        rows: edCols,
+        theme: "{st['theme']}",
+        brickType: curBrick,
+        colorIdx: (st["edColorIdx"] as num? ?? 4).toInt(),
+        tool: curTool,
+        symmetry: curSym,
+        levelName: "{st['edLevelName']}",
+        startingBalls: edBalls,
+        paddleWidthRatio: (st["edPaddleWidth"] as num? ?? 0.22).toDouble(),
+        undoNonce: (st["edUndoNonce"] as num? ?? 0).toInt(),
+        redoNonce: (st["edRedoNonce"] as num? ?? 0).toInt(),
+        clearNonce: (st["edClearNonce"] as num? ?? 0).toInt(),
+        randomNonce: (st["edRandomNonce"] as num? ?? 0).toInt(),
+        exportNonce: (st["edExportNonce"] as num? ?? 0).toInt(),
+        testNonce: (st["edTestNonce"] as num? ?? 0).toInt(),
+        importNonce: (st["edImportNonce"] as num? ?? 0).toInt(),
+        importJson: "{st['edImportText']}",
+        onEvent: "editor_event"
+      )
+    ),
+    glassCard(
+      ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text("أدوات الرسم (فرشاة · خط · مستطيل · دائرة · مضلع · تعبئة · مدخل)", size: 11, weight: "bold", color: "{pal['accent']}"),
+        ui.scrollRow(gap: 5, children: toolChips),
+        ui.text("أنواع الطوب (10 أنواع)", size: 11, weight: "bold", color: "{pal['gold']}"),
+        ui.scrollRow(gap: 5, children: brickChips),
+        ui.row(gap: 6, wrap: true, children: [
+          pillBtn("تماثل: {curSym}", "ed_cycle_sym", "{pal['surfaceAlt']}", "{pal['text']}", "flip", "{pal['border']}"),
+          pillBtn("الشبكة: {edCols}×{edCols}", "ed_cycle_size", "{pal['surfaceAlt']}", "{pal['text']}", "grid_on", "{pal['border']}"),
+          pillBtn("كرات البداية: {edBalls}", "ed_cycle_balls", "{pal['surfaceAlt']}", "{pal['text']}", "sports_baseball", "{pal['border']}")
+        ]),
+        ui.row(gap: 6, mainSize: "max", children: [
+          ui.expanded(
+            child: ui.textField(
+              hint: "لصق كود JSON لاستيراد مستوى...",
+              value: "{st['edImportText']}",
+              onChanged: "ed_set_import_text",
+              filled: true
+            )
+          ),
+          pillBtn("استيراد", "ed_trigger_import", "{pal['accent']}", "#06101F", "download")
+        ])
+      ]),
+      pal,
+      11.0
+    ),
+    ui.box(height: 16)
+  ]
+
+  return ui.column(scroll: true, padding: 10, gap: 8, crossAlign: "stretch", children: kids)
+
+# =============================================================================
+# MAIN RENDER & ACTION DISPATCHER
+# =============================================================================
+render(rawState: Map) async -> Future<Map>:
+  st = await hydrateState(rawState)
+  pal = getUiPalette("{st['theme']}")
+  isDark = pal["isDark"] == true
+  scr = "{st['screen']}"
+  toast = "{st['toast']}"
+
+  var content: Map = mkMap([])
+  if scr == "menu":
+    content = buildMainMenu(st, pal)
+  else if scr == "levels":
+    content = buildLevelSelect(st, pal)
+  else if scr == "play":
+    content = buildGameplayScreen(st, pal)
+  else if scr == "win":
+    content = buildEndScreen(st, pal, true)
+  else if scr == "gameover":
+    content = buildEndScreen(st, pal, false)
+  else if scr == "shop":
+    content = buildShopScreen(st, pal)
+  else if scr == "achievements":
+    content = buildAchievementsScreen(st, pal)
+  else if scr == "stats":
+    content = buildStatsScreen(st, pal)
+  else if scr == "settings":
+    content = buildSettingsScreen(st, pal)
+  else:
+    content = buildEditorScreen(st, pal)
+
+  var colKids = []
+  if toast.isNotEmpty:
+    colKids.add(
+      ui.pad(
+        horizontal: 10,
+        vertical: 4,
+        child: ui.box(
+          glass: true,
+          bg: "{pal['glass']}",
+          borderColor: "{pal['accent']}",
+          borderWidth: 1.0,
+          radius: 12,
+          px: 10,
+          py: 6,
+          onTap: "clear_toast",
+          child: ui.row(mainSize: "max", align: "between", children: [
+            ui.expanded(child: ui.text(toast, size: 11.5, weight: "bold", color: "{pal['accent']}", maxLines: 2)),
+            ui.icon("close", size: 15, color: "{pal['accent']}")
+          ])
+        )
+      )
+    )
+  colKids.add(ui.expanded(child: content))
+
+  stage = ui.stack(fit: "expand", children: [
+    ui.box(gradient: pal["pageGrad"], gradientDir: "vertical"),
+    ui.positioned(top: -60, right: -50, child: ui.box(width: 220, height: 220, circle: true, bg: "{pal['orbA']}")),
+    ui.positioned(top: 260, left: -70, child: ui.box(width: 200, height: 200, circle: true, bg: "{pal['orbB']}")),
+    ui.positioned(bottom: -50, right: 30, child: ui.box(width: 230, height: 230, circle: true, bg: "{pal['orbC']}")),
+    ui.column(mainSize: "max", gap: 0, crossAlign: "stretch", children: colKids)
+  ])
+
+  return ui.page(
+    bg: "{pal['bg']}",
+    rtl: true,
+    scroll: false,
+    theme: if isDark: "dark" else: "light",
+    canPop: scr == "menu",
+    onBack: "system_back",
+    body: stage,
+    dialog: buildPauseDialog(st, pal)
+  )
+
+onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
+  st = await hydrateState(rawState)
+  st["toast"] = ""
+
+  if action == "clear_toast":
+    return st
+
+  if action == "system_back":
+    if "{st['screen']}" == "play":
+      if st["paused"] == true:
+        st["paused"] = false
+        st["screen"] = "menu"
+      else:
+        st["paused"] = true
+    else:
+      st["screen"] = "menu"
+    return st
+
+  if action == "go_screen":
+    st["screen"] = "{payload['screen'] ?? 'menu'}"
+    st["paused"] = false
+    return st
+
+  if action == "exit_to_menu":
+    st["paused"] = false
+    st["screen"] = "menu"
+    return st
+
+  if action == "select_world":
+    st["selectedWorld"] = (payload["world"] as num? ?? 0).toInt()
+    return st
+
+  if action == "locked_level_toast":
+    st["toast"] = "أكمل المستوى السابق لفتح هذا المستوى، أو فعّل «فتح الكل»."
+    return st
+
+  if action == "start_campaign":
+    lv = (payload["levelId"] as num? ?? 1).toInt()
+    st["mode"] = "campaign"
+    st["levelId"] = lv
+    st["sessionNonce"] = (st["sessionNonce"] as num? ?? 1).toInt() + 1
+    st["paused"] = false
+    st["curScore"] = 0
+    st["curBalls"] = 1
+    st["curCombo"] = 0
+    st["gamesPlayed"] = (st["gamesPlayed"] as num? ?? 0).toInt() + 1
+    st["screen"] = "play"
+    await saveProgress(st)
+    return st
+
+  if action == "start_mode":
+    md = "{payload['mode'] ?? 'endless'}"
+    st["mode"] = md
+    st["levelId"] = 1
+    st["seed"] = 20261229
+    st["sessionNonce"] = (st["sessionNonce"] as num? ?? 1).toInt() + 1
+    st["paused"] = false
+    st["curScore"] = 0
+    st["curBalls"] = 1
+    st["curCombo"] = 0
+    if md == "stress10k":
+      st["showPerfOverlay"] = true
+    st["gamesPlayed"] = (st["gamesPlayed"] as num? ?? 0).toInt() + 1
+    st["screen"] = "play"
+    await saveProgress(st)
+    return st
+
+  if action == "toggle_pause":
+    st["paused"] = not (st["paused"] == true)
+    return st
+
+  if action == "restart_level" or action == "replay_current":
+    st["paused"] = false
+    st["restartNonce"] = (st["restartNonce"] as num? ?? 0).toInt() + 1
+    st["curScore"] = 0
+    st["curCombo"] = 0
+    st["screen"] = "play"
+    return st
+
+  if action == "next_level":
+    st["levelId"] = (st["levelId"] as num? ?? 1).toInt() + 1
+    st["sessionNonce"] = (st["sessionNonce"] as num? ?? 1).toInt() + 1
+    st["paused"] = false
+    st["curScore"] = 0
+    st["curCombo"] = 0
+    st["screen"] = "play"
+    return st
+
+  if action == "stress_spawn_500":
+    st["stressSpawnNonce"] = (st["stressSpawnNonce"] as num? ?? 0).toInt() + 1
+    st["toast"] = "تم إطلاق سرب 500 كرة متزامنة!"
+    return st
+
+  if action == "use_powerup":
+    pid = "{payload['id'] ?? ''}"
+    var inv = if st["inventory"] is Map: mkMap([]) else: defaultInventory()
+    if st["inventory"] is Map:
+      oldInv = st["inventory"] as Map
+      for k in oldInv.keys:
+        inv["{k}"] = oldInv[k]
+    cnt = (inv[pid] as num? ?? 0).toInt()
+    if cnt > 0:
+      inv[pid] = cnt - 1
+      st["inventory"] = inv
+      st["powerUpCmd"] = pid
+      st["powerUpNonce"] = (st["powerUpNonce"] as num? ?? 0).toInt() + 1
+      st["powersUsed"] = (st["powersUsed"] as num? ?? 0).toInt() + 1
+      await saveProgress(st)
+      return st
+    # Instant star purchase mid-game if user has enough stars!
+    var cost = 15
+    for p0 in POWER_SPECS:
+      pm = p0 as Map
+      if "{pm['id']}" == pid:
+        cost = (pm["cost"] as num).toInt()
+    curStars = (st["stars"] as num? ?? 0).toInt()
+    if curStars >= cost:
+      st["stars"] = curStars - cost
+      st["powerUpCmd"] = pid
+      st["powerUpNonce"] = (st["powerUpNonce"] as num? ?? 0).toInt() + 1
+      st["powersUsed"] = (st["powersUsed"] as num? ?? 0).toInt() + 1
+      await saveProgress(st)
+    else:
+      st["toast"] = "النجوم غير كافية ({cost} ★) — اجمع نجوماً أو اشترِ من المتجر."
+    return st
+
+  if action == "arcade_event":
+    ev = "{payload['event'] ?? ''}"
+    if ev == "pause_toggle":
+      st["paused"] = not (st["paused"] == true)
+      return st
+    if ev == "benchmark_done":
+      st["lastBench"] = payload
+      st["benchRuns"] = (st["benchRuns"] as num? ?? 0).toInt() + 1
+      st["toast"] = "اكتمل اختبار الضغط: {payload['initialBricks']} طوبة · {payload['avgPhysicsMs']} ms/frame!"
+      await saveProgress(st)
+      return st
+
+    sc = (payload["score"] as num? ?? st["curScore"] as num? ?? 0).toInt()
+    st["curScore"] = sc
+    st["curBricksLeft"] = (payload["bricksRemaining"] as num? ?? 0).toInt()
+    st["curInitialBricks"] = (payload["initialBricks"] as num? ?? 0).toInt()
+    st["curBalls"] = (payload["activeBalls"] as num? ?? 1).toInt()
+    st["curCombo"] = (payload["combo"] as num? ?? 0).toInt()
+    st["curMaxCombo"] = (payload["maxCombo"] as num? ?? 0).toInt()
+    st["curBricksBroken"] = (payload["bricksDestroyed"] as num? ?? 0).toInt()
+    st["curStarsWon"] = (payload["starsEarned"] as num? ?? 0).toInt()
+    st["curStarRating"] = (payload["starRating"] as num? ?? 1).toInt()
+    st["curFps"] = (payload["fps"] as num? ?? 60.0).toDouble()
+    st["curPhysicsMs"] = (payload["physicsMs"] as num? ?? 0.0).toDouble()
+
+    pk = (payload["peakBalls"] as num? ?? 1).toInt()
+    if pk > (st["peakBalls"] as num? ?? 1).toInt():
+      st["peakBalls"] = pk
+    if (st["curMaxCombo"] as num).toInt() > (st["bestCombo"] as num? ?? 0).toInt():
+      st["bestCombo"] = st["curMaxCombo"]
+
+    if ev == "level_complete" or ev == "game_over":
+      wonStars = (payload["starsEarned"] as num? ?? 0).toInt()
+      st["stars"] = (st["stars"] as num? ?? 0).toInt() + wonStars
+      st["totalStarsEarned"] = (st["totalStarsEarned"] as num? ?? 0).toInt() + wonStars
+      st["totalBricks"] = (st["totalBricks"] as num? ?? 0).toInt() + (st["curBricksBroken"] as num).toInt()
+      st["totalScore"] = (st["totalScore"] as num? ?? 0).toInt() + sc
+      if sc > (st["highScore"] as num? ?? 0).toInt():
+        st["highScore"] = sc
+
+      if ev == "level_complete":
+        if "{st['mode']}" == "campaign":
+          lvId = (st["levelId"] as num? ?? 1).toInt()
+          var nextMap = mkMap([])
+          if st["levelStars"] is Map:
+            om = st["levelStars"] as Map
+            for k in om.keys:
+              nextMap["{k}"] = om[k]
+          prevR = (nextMap["{lvId}"] as num? ?? 0).toInt()
+          newR = (st["curStarRating"] as num? ?? 1).toInt()
+          if newR > prevR:
+            nextMap["{lvId}"] = newR
+          st["levelStars"] = nextMap
+          if lvId >= (st["highestUnlocked"] as num? ?? 1).toInt() and lvId < 120:
+            st["highestUnlocked"] = lvId + 1
+        st["screen"] = "win"
+      else:
+        st["screen"] = "gameover"
+      await saveProgress(st)
+    return st
+
+  # Shop actions
+  if action == "set_shop_tab":
+    st["shopTab"] = "{payload['tab'] ?? 'powers'}"
+    return st
+
+  if action == "buy_power":
+    pid = "{payload['id'] ?? ''}"
+    cost = (payload["cost"] as num? ?? 15).toInt()
+    curStars = (st["stars"] as num? ?? 0).toInt()
+    if curStars < cost:
+      st["toast"] = "رصيد النجوم غير كافٍ!"
+      return st
+    var inv = mkMap([])
+    if st["inventory"] is Map:
+      om = st["inventory"] as Map
+      for k in om.keys:
+        inv["{k}"] = om[k]
+    inv[pid] = (inv[pid] as num? ?? 0).toInt() + 1
+    st["inventory"] = inv
+    st["stars"] = curStars - cost
+    st["toast"] = "تم الشراء بنجاح!"
+    await saveProgress(st)
+    return st
+
+  if action == "buy_upgrade":
+    uk = "{payload['key'] ?? ''}"
+    cost = (payload["cost"] as num? ?? 20).toInt()
+    mx = (payload["max"] as num? ?? 5).toInt()
+    curL = (st[uk] as num? ?? 0).toInt()
+    curStars = (st["stars"] as num? ?? 0).toInt()
+    if curL >= mx:
+      return st
+    if curStars < cost:
+      st["toast"] = "رصيد النجوم غير كافٍ للترقية!"
+      return st
+    st[uk] = curL + 1
+    st["stars"] = curStars - cost
+    st["toast"] = "تمت الترقية إلى المستوى {curL + 1}!"
+    await saveProgress(st)
+    return st
+
+  if action == "buy_cosmetic" or action == "equip_cosmetic":
+    kind = "{payload['kind'] ?? 'theme'}"
+    cid = "{payload['id'] ?? ''}"
+    if action == "buy_cosmetic":
+      cost = (payload["cost"] as num? ?? 25).toInt()
+      curStars = (st["stars"] as num? ?? 0).toInt()
+      if curStars < cost:
+        st["toast"] = "رصيد النجوم غير كافٍ!"
+        return st
+      st["stars"] = curStars - cost
+    mapKey = if kind == "theme": "unlockedThemes" else if kind == "paddle": "unlockedPaddles" else: "unlockedBalls"
+    var um = mkMap([])
+    if st[mapKey] is Map:
+      oldM = st[mapKey] as Map
+      for k in oldM.keys:
+        um["{k}"] = oldM[k]
+    um[cid] = true
+    st[mapKey] = um
+    if kind == "theme":
+      st["theme"] = cid
+    else if kind == "paddle":
+      st["paddleSkin"] = cid
+    else:
+      st["ballSkin"] = cid
+    st["toast"] = "تم تفعيل المظهر الجديد!"
+    await saveProgress(st)
+    return st
+
+  if action == "claim_ach":
+    aid = "{payload['id'] ?? ''}"
+    rew = (payload["reward"] as num? ?? 15).toInt()
+    var cm = mkMap([])
+    if st["claimedAch"] is Map:
+      oldC = st["claimedAch"] as Map
+      for k in oldC.keys:
+        cm["{k}"] = oldC[k]
+    if cm[aid] == true:
+      return st
+    cm[aid] = true
+    st["claimedAch"] = cm
+    st["stars"] = (st["stars"] as num? ?? 0).toInt() + rew
+    st["totalStarsEarned"] = (st["totalStarsEarned"] as num? ?? 0).toInt() + rew
+    st["toast"] = "مبارك! حصلت على +{rew} ★"
+    await saveProgress(st)
+    return st
+
+  if action == "run_device_benchmark":
+    st["benchmarkNonce"] = (st["benchmarkNonce"] as num? ?? 0).toInt() + 1
+    st["toast"] = "جارٍ تشغيل اختبار 10,400 طوبة × 500 كرة..."
+    return st
+
+  # Settings toggles
+  if action == "set_theme_direct":
+    st["theme"] = "{payload['theme'] ?? 'dark'}"
+    await saveProgress(st)
+    return st
+  if action == "toggle_sfx":
+    st["sfx"] = not (st["sfx"] != false)
+    await saveProgress(st)
+    return st
+  if action == "toggle_music":
+    st["music"] = not (st["music"] == true)
+    await saveProgress(st)
+    return st
+  if action == "toggle_haptics":
+    st["haptics"] = not (st["haptics"] != false)
+    await saveProgress(st)
+    return st
+  if action == "toggle_shake":
+    st["screenShake"] = not (st["screenShake"] != false)
+    await saveProgress(st)
+    return st
+  if action == "toggle_b2b":
+    st["ballToBall"] = not (st["ballToBall"] == true)
+    await saveProgress(st)
+    return st
+  if action == "toggle_auto_paddle":
+    st["autoPaddle"] = not (st["autoPaddle"] == true)
+    await saveProgress(st)
+    return st
+  if action == "toggle_perf_overlay":
+    st["showPerfOverlay"] = not (st["showPerfOverlay"] == true)
+    await saveProgress(st)
+    return st
+  if action == "toggle_unlock_all":
+    st["unlockAll"] = not (st["unlockAll"] == true)
+    await saveProgress(st)
+    return st
+  if action == "reset_all_progress":
+    fresh = defaultState()
+    fresh["screen"] = "settings"
+    fresh["toast"] = "تم تصفير التقدّم المحلي بنجاح."
+    await saveProgress(fresh)
+    return fresh
+
+  # Level Editor actions
+  if action == "ed_set_tool":
+    st["edTool"] = "{payload['tool'] ?? 'brush'}"
+    return st
+  if action == "ed_set_brick":
+    st["edBrickType"] = (payload["type"] as num? ?? 1).toInt()
+    if (st["edBrickType"] as num).toInt() == 0:
+      st["edTool"] = "eraser"
+    else if "{st['edTool']}" == "eraser":
+      st["edTool"] = "brush"
+    return st
+  if action == "ed_cycle_sym":
+    cur = "{st['edSymmetry']}"
+    st["edSymmetry"] = if cur == "none": "horizontal" else if cur == "horizontal": "quad" else: "none"
+    return st
+  if action == "ed_cycle_size":
+    cur = (st["edCols"] as num? ?? 24).toInt()
+    st["edCols"] = if cur == 20: 24 else if cur == 24: 32 else if cur == 32: 40 else: 20
+    st["edRows"] = st["edCols"]
+    return st
+  if action == "ed_cycle_balls":
+    cur = (st["edStartBalls"] as num? ?? 2).toInt()
+    st["edStartBalls"] = if cur >= 8: 1 else: cur + 1
+    return st
+  if action == "ed_undo":
+    st["edUndoNonce"] = (st["edUndoNonce"] as num? ?? 0).toInt() + 1
+    return st
+  if action == "ed_redo":
+    st["edRedoNonce"] = (st["edRedoNonce"] as num? ?? 0).toInt() + 1
+    return st
+  if action == "ed_clear":
+    st["edClearNonce"] = (st["edClearNonce"] as num? ?? 0).toInt() + 1
+    return st
+  if action == "ed_random":
+    st["edRandomNonce"] = (st["edRandomNonce"] as num? ?? 0).toInt() + 1
+    return st
+  if action == "ed_trigger_export":
+    st["edExportNonce"] = (st["edExportNonce"] as num? ?? 0).toInt() + 1
+    return st
+  if action == "ed_trigger_test":
+    st["edTestNonce"] = (st["edTestNonce"] as num? ?? 0).toInt() + 1
+    return st
+  if action == "ed_set_import_text":
+    st["edImportText"] = "{payload['value'] ?? ''}"
+    return st
+  if action == "ed_trigger_import":
+    st["edImportNonce"] = (st["edImportNonce"] as num? ?? 0).toInt() + 1
+    st["toast"] = "تم استيراد المستوى إلى المحرر!"
+    return st
+  if action == "play_saved_custom":
+    idx = (payload["idx"] as num? ?? 0).toInt()
+    customs = if st["savedCustoms"] is List: st["savedCustoms"] as List else: []
+    if idx >= 0 and idx < customs.length:
+      cm = customs[idx] as Map
+      st["customLevelJson"] = "{cm['json']}"
+      st["mode"] = "custom"
+      st["sessionNonce"] = (st["sessionNonce"] as num? ?? 1).toInt() + 1
+      st["paused"] = false
+      st["screen"] = "play"
+    return st
+  if action == "editor_event":
+    ev = "{payload['event'] ?? ''}"
+    js = "{payload['json'] ?? ''}"
+    bCnt = (payload["brickCount"] as num? ?? 0).toInt()
+    if ev == "export_json" and js.isNotEmpty:
+      st["edExportedJson"] = js
+      var list = []
+      if st["savedCustoms"] is List:
+        for item in st["savedCustoms"] as List:
+          list.add(item)
+      list.add(mkMap(["name", "تصميم #{list.length + 1}", "bricks", bCnt, "json", js]))
+      st["savedCustoms"] = list
+      try:
+        await rt.clipboardWrite(js)
+      catch _:
+        _ignored = 0
+      st["toast"] = "تم حفظ المستوى ({bCnt} طوبة) ونسخ JSON للحافظة!"
+      await saveProgress(st)
+      return st
+    if ev == "test_level" and js.isNotEmpty:
+      st["customLevelJson"] = js
+      st["mode"] = "custom"
+      st["sessionNonce"] = (st["sessionNonce"] as num? ?? 1).toInt() + 1
+      st["paused"] = false
+      st["editorPlays"] = (st["editorPlays"] as num? ?? 0).toInt() + 1
+      st["screen"] = "play"
+      await saveProgress(st)
+      return st
+
+  return st

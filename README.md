@@ -51,6 +51,11 @@
 | [`quds_v2_core_turbo_lab`](developer_labs/quds_v2_core_turbo_lab/) | **مختبر نواة قدس v2 (1–8)** | `v2.0.1` | `109.9 KB` | [`.qapp`](developer_labs/quds_v2_core_turbo_lab/dist/quds_v2_core_turbo_lab_v201.qapp) |
 | [`quds_v2_nextgen_studio`](developer_labs/quds_v2_nextgen_studio/) | **استوديو قدس الجيل الجديد (9–15)** | `v2.0.1` | `106.9 KB` | [`.qapp`](developer_labs/quds_v2_nextgen_studio/dist/quds_v2_nextgen_studio_v201.qapp) |
 
+## 5. الألعاب عالية الأداء (`games/`)
+| المشروع | الاسم | الإصدار | الحجم | الحزمة الجاهزة |
+|---|---|---|---|---|
+| [`quds_brick_breaker`](games/quds_brick_breaker/) | **مُحطّم القوالب برو 10K** | `v1.0.0` | `451.6 KB` | [`.qapp`](games/quds_brick_breaker/dist/quds_brick_breaker_v1.0.0.qapp) |
+
 ---
 
 ## هيكل كل مشروع داخل المستودع
