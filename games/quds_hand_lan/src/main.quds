@@ -1,0 +1,594 @@
+use quds:ui as ui
+use quds:storage as storage
+
+SAVE_KEY = "quds_hand_lan_save_v1"
+
+mkMap(pairs: List) -> Map:
+  m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    m["{pairs[i]}"] = pairs[i + 1]
+    i = i + 2
+  return m
+
+isAr(st: Map) -> bool:
+  return "{st['lang']}" != "en"
+
+tr(st: Map, ar: String, en: String) -> String:
+  if isAr(st):
+    return ar
+  return en
+
+asInt(v: dynamic, defVal: int = 0) -> int:
+  if v is num:
+    return (v as num).toInt()
+  return defVal
+
+defaultState() -> Map:
+  return mkMap([
+    "hydrated", true,
+    "lang", "ar",
+    "screen", "menu",
+    "tableMode", "solo",
+    "playerName", "محمد",
+    "roomName", "ديوانية الهاند",
+    "playerCount", 4,
+    "partnership", false,
+    "openThreshold", 51,
+    "totalRounds", 5,
+    "theme", "emerald",
+    "sfx", true,
+    "haptics", true,
+    "roundsWon", 0,
+    "matchesWon", 0,
+    "pureHands", 0,
+    "roundsPlayed", 0,
+    "toast", ""
+  ])
+
+hydrateState(raw: Map) async -> Future<Map>:
+  if raw["hydrated"] == true:
+    return raw
+  st = defaultState()
+  saved = storage.get(SAVE_KEY)
+  if saved != null and (saved is Map):
+    sm = saved as Map
+    for k in sm.keys:
+      st["{k}"] = sm[k]
+  st["hydrated"] = true
+  return st
+
+saveProgress(st: Map) async -> Future<void>:
+  data = mkMap([
+    "lang", st["lang"],
+    "playerName", st["playerName"],
+    "roomName", st["roomName"],
+    "playerCount", st["playerCount"],
+    "partnership", st["partnership"],
+    "openThreshold", st["openThreshold"],
+    "totalRounds", st["totalRounds"],
+    "theme", st["theme"],
+    "sfx", st["sfx"],
+    "haptics", st["haptics"],
+    "roundsWon", st["roundsWon"],
+    "matchesWon", st["matchesWon"],
+    "pureHands", st["pureHands"],
+    "roundsPlayed", st["roundsPlayed"]
+  ])
+  storage.set(SAVE_KEY, data)
+
+# =============================================================================
+# SHARED ROYAL EMERALD & GOLD GLASSMORPHIC UI PRIMITIVES
+# =============================================================================
+
+glassPanel(child: Map, pad: double = 11.0, borderCol: String = "#44EAB308", tap: String = "", pay: Map? = null) -> Map:
+  return ui.box(
+    glass: true,
+    bg: "#CC071A13",
+    borderColor: borderCol,
+    borderWidth: 1.0,
+    radius: 16,
+    padding: pad,
+    onTap: if tap.isNotEmpty: tap else: null,
+    payload: pay,
+    child: child
+  )
+
+actionBtn(txt: String, action: String, bg: String, fg: String, iconName: String = "", border: String = "", pay: Map? = null) -> Map:
+  var kids = []
+  if iconName.isNotEmpty:
+    kids.add(ui.icon(iconName, size: 15, color: fg))
+  kids.add(ui.flexible(child: ui.text(txt, size: 11.6, weight: "bold", color: fg, maxLines: 1, overflow: "ellipsis")))
+  return ui.box(
+    bg: bg,
+    borderColor: if border.isNotEmpty: border else: bg,
+    borderWidth: if border.isNotEmpty: 1.0 else: 0.0,
+    radius: 12,
+    px: 10,
+    py: 8,
+    onTap: action,
+    payload: pay,
+    child: ui.row(mainSize: "min", gap: 5, crossAlign: "center", children: kids)
+  )
+
+pillOption(txt: String, active: bool, action: String, pay: Map, activeBg: String = "#EAB308", activeFg: String = "#1C1303") -> Map:
+  return ui.box(
+    bg: if active: activeBg else: "#0D241B",
+    borderColor: if active: activeBg else: "#2E10B981",
+    borderWidth: 1.0,
+    radius: 10,
+    px: 10,
+    py: 6,
+    onTap: action,
+    payload: pay,
+    child: ui.text(txt, size: 11.2, weight: "bold", color: if active: activeFg else: "#CBD5E1", maxLines: 1, overflow: "ellipsis")
+  )
+
+headerBar(st: Map, arTitle: String, enTitle: String) -> Map:
+  return ui.box(
+    bg: "#06150F",
+    borderColor: "#44EAB308",
+    borderWidth: 0.9,
+    radius: 14,
+    px: 10,
+    py: 8,
+    child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+      actionBtn(tr(st, "رجوع", "Back"), "go_screen", "#11281F", "#FEF3C7", "arrow_back", "#44EAB308", mkMap(["screen", "menu"])),
+      ui.expanded(child: ui.text(tr(st, arTitle, enTitle), size: 15.0, weight: "bold", color: "#FEF3C7", maxLines: 1, overflow: "ellipsis")),
+      ui.box(
+        bg: "#11281F",
+        borderColor: "#EAB308",
+        borderWidth: 0.9,
+        radius: 9,
+        px: 8,
+        py: 4,
+        onTap: "toggle_lang",
+        child: ui.text(if isAr(st): "EN" else: "عربي", size: 10.4, weight: "bold", color: "#FACC15")
+      )
+    ])
+  )
+
+toggleRow(st: Map, arLabel: String, enLabel: String, val: bool, keyName: String) -> Map:
+  return ui.box(
+    bg: "#0C2118",
+    borderColor: "#33EAB308",
+    borderWidth: 0.9,
+    radius: 12,
+    px: 11,
+    py: 9,
+    onTap: "toggle_setting",
+    payload: mkMap(["key", keyName]),
+    child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+      ui.expanded(child: ui.text(tr(st, arLabel, enLabel), size: 12.0, weight: "bold", color: "#ECFDF5", maxLines: 2, overflow: "ellipsis")),
+      ui.box(
+        bg: if val: "#10B981" else: "#1E293B",
+        borderColor: if val: "#34D399" else: "#475569",
+        borderWidth: 1.0,
+        radius: 10,
+        px: 10,
+        py: 4,
+        child: ui.text(if val: tr(st, "مفعّل", "ON") else: tr(st, "متوقف", "OFF"), size: 10.2, weight: "bold", color: if val: "#022C22" else: "#94A3B8")
+      )
+    ])
+  )
+
+# =============================================================================
+# SCREEN 1: MAIN MENU (HOST / JOIN LAN & HOTSPOT / SOLO AI + TABLE RULES)
+# =============================================================================
+
+buildMenuScreen(st: Map) -> Map:
+  pCount = asInt(st["playerCount"], 4)
+  openThr = asInt(st["openThreshold"], 51)
+  rounds = asInt(st["totalRounds"], 5)
+  themeId = "{st['theme']}"
+  isPart = st["partnership"] == true
+
+  return ui.column(scroll: true, padding: 11, gap: 10, crossAlign: "stretch", children: [
+    # Luxury Hero Banner
+    ui.box(
+      radius: 18,
+      borderColor: "#66EAB308",
+      borderWidth: 1.1,
+      bg: "#06150F",
+      child: ui.column(crossAlign: "stretch", children: [
+        ui.image(asset: "assets/banner.jpg", height: 146, fit: "cover", radius: 17),
+        ui.box(
+          padding: 11,
+          child: ui.column(gap: 6, crossAlign: "stretch", children: [
+            ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+              ui.expanded(child: ui.text(tr(st, "هاند قدس · شبكة محلية وهوتسبوت", "QUDS HAND · LAN & HOTSPOT"), size: 16.5, weight: "bold", color: "#FACC15", maxLines: 1, overflow: "ellipsis")),
+              ui.box(
+                bg: "#11281F",
+                borderColor: "#EAB308",
+                borderWidth: 0.9,
+                radius: 9,
+                px: 8,
+                py: 3,
+                onTap: "toggle_lang",
+                child: ui.text(if isAr(st): "EN" else: "عربي", size: 10.4, weight: "bold", color: "#FACC15")
+              )
+            ]),
+            ui.text(
+              tr(st, "2 إلى 4 لاعبين بدون إنترنت · أوراق سرية لكل جهاز · بوتات ذكية", "2-4 Players Offline · Private Hands per Device · Smart AI Bots"),
+              size: 11.2,
+              color: "#A7F3D0",
+              maxLines: 1,
+              overflow: "ellipsis"
+            ),
+            ui.row(mainSize: "max", gap: 6, children: [
+              ui.expanded(child: ui.box(bg: "#0E241B", radius: 9, px: 7, py: 4, child: ui.text("👤 {st['playerName']}", size: 11.0, weight: "bold", color: "#FEF3C7", align: "center", maxLines: 1, overflow: "ellipsis"))),
+              ui.expanded(child: ui.box(bg: "#0E241B", radius: 9, px: 7, py: 4, child: ui.text("🏆 {st['matchesWon']} {tr(st, 'فوز', 'Wins')}", size: 11.0, weight: "bold", color: "#34D399", align: "center", maxLines: 1, overflow: "ellipsis"))),
+              ui.expanded(child: ui.box(bg: "#0E241B", radius: 9, px: 7, py: 4, child: ui.text("🔥 {st['pureHands']} {tr(st, 'هاند', 'Pure')}", size: 11.0, weight: "bold", color: "#F97316", align: "center", maxLines: 1, overflow: "ellipsis")))
+            ])
+          ])
+        )
+      ])
+    ),
+
+    # Primary Multiplayer & Solo Launch Actions
+    glassPanel(
+      ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text(tr(st, "اختر طريقة اللعب", "CHOOSE PLAY MODE"), size: 12.6, weight: "bold", color: "#FACC15"),
+        ui.row(mainSize: "max", gap: 7, children: [
+          ui.expanded(
+            child: actionBtn(
+              tr(st, "استضافة غرفة (مضيف)", "Host LAN / Hotspot"),
+              "start_table",
+              "#EAB308",
+              "#1C1303",
+              "wifi_tethering",
+              "#FEF08A",
+              mkMap(["mode", "host"])
+            )
+          ),
+          ui.expanded(
+            child: actionBtn(
+              tr(st, "انضمام لغرفة (LAN)", "Join LAN Room"),
+              "start_table",
+              "#10B981",
+              "#022C22",
+              "wifi_find",
+              "#6EE7B7",
+              mkMap(["mode", "join"])
+            )
+          )
+        ]),
+        actionBtn(
+          tr(st, "لعب فردي سريع ضد الذكاء الاصطناعي (Solo vs AI)", "Quick Solo Match vs Smart AI Bots"),
+          "start_table",
+          "#122B20",
+          "#ECFDF5",
+          "smart_toy",
+          "#34D399",
+          mkMap(["mode", "solo"])
+        )
+      ]),
+      11.0,
+      "#66EAB308"
+    ),
+
+    # Table Configuration (Players, Rules, Rounds, Theme)
+    glassPanel(
+      ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text(tr(st, "إعدادات الطاولة والقواعد", "TABLE & MATCH RULES"), size: 12.4, weight: "bold", color: "#6EE7B7"),
+        ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+          ui.flexible(child: ui.text(tr(st, "عدد اللاعبين:", "Players:"), size: 11.4, weight: "bold", color: "#CBD5E1", maxLines: 1, overflow: "ellipsis")),
+          ui.row(gap: 5, children: [
+            pillOption("2", pCount == 2, "set_int", mkMap(["key", "playerCount", "val", 2])),
+            pillOption("3", pCount == 3, "set_int", mkMap(["key", "playerCount", "val", 3])),
+            pillOption("4", pCount == 4, "set_int", mkMap(["key", "playerCount", "val", 4]))
+          ])
+        ]),
+        if pCount == 4:
+          toggleRow(st, "نظام الشراكة (2 ضد 2)", "Partnership Mode (2 vs 2)", isPart, "partnership"),
+        ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+          ui.flexible(child: ui.text(tr(st, "شرط النزول:", "Open Min:"), size: 11.4, weight: "bold", color: "#CBD5E1", maxLines: 1, overflow: "ellipsis")),
+          ui.row(gap: 5, children: [
+            pillOption("51", openThr == 51, "set_int", mkMap(["key", "openThreshold", "val", 51])),
+            pillOption("30", openThr == 30, "set_int", mkMap(["key", "openThreshold", "val", 30])),
+            pillOption(tr(st, "مفتوح", "0"), openThr == 0, "set_int", mkMap(["key", "openThreshold", "val", 0]))
+          ])
+        ]),
+        ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+          ui.flexible(child: ui.text(tr(st, "عدد الجولات:", "Rounds:"), size: 11.4, weight: "bold", color: "#CBD5E1", maxLines: 1, overflow: "ellipsis")),
+          ui.row(gap: 5, children: [
+            pillOption("1", rounds == 1, "set_int", mkMap(["key", "totalRounds", "val", 1])),
+            pillOption("3", rounds == 3, "set_int", mkMap(["key", "totalRounds", "val", 3])),
+            pillOption("5", rounds == 5, "set_int", mkMap(["key", "totalRounds", "val", 5])),
+            pillOption("7", rounds == 7, "set_int", mkMap(["key", "totalRounds", "val", 7]))
+          ])
+        ]),
+        ui.column(gap: 5, crossAlign: "stretch", children: [
+          ui.text(tr(st, "طاولة اللعب:", "Felt Theme:"), size: 11.4, weight: "bold", color: "#CBD5E1"),
+          ui.row(gap: 6, wrap: true, children: [
+            pillOption(tr(st, "زمردي", "Emerald"), themeId == "emerald", "set_str", mkMap(["key", "theme", "val", "emerald"]), "#10B981", "#022C22"),
+            pillOption(tr(st, "عنابي", "Burgundy"), themeId == "burgundy", "set_str", mkMap(["key", "theme", "val", "burgundy"]), "#BE123C", "#FFFFFF"),
+            pillOption(tr(st, "ياقوتي", "Sapphire"), themeId == "sapphire", "set_str", mkMap(["key", "theme", "val", "sapphire"]), "#0284C7", "#FFFFFF")
+          ])
+        ])
+      ]),
+      10.0
+    ),
+
+    # Navigation Strip
+    ui.row(mainSize: "max", gap: 6, children: [
+      ui.expanded(child: actionBtn(tr(st, "القوانين والهوتسبوت", "Rules & Guide"), "go_screen", "#0F241B", "#FEF3C7", "menu_book", "#44EAB308", mkMap(["screen", "rules"]))),
+      ui.expanded(child: actionBtn(tr(st, "الإحصائيات", "Stats"), "go_screen", "#0F241B", "#34D399", "emoji_events", "#2E10B981", mkMap(["screen", "stats"]))),
+      ui.expanded(child: actionBtn(tr(st, "الإعدادات", "Settings"), "go_screen", "#0F241B", "#CBD5E1", "settings", "#475569", mkMap(["screen", "settings"])))
+    ]),
+    ui.box(height: 10)
+  ])
+
+# =============================================================================
+# SCREEN 2: LIVE HAND TABLE (SOLO / HOST / JOIN)
+# =============================================================================
+
+buildTableScreen(st: Map) -> Map:
+  return ui.handTable(
+    key: "hand_table_{st['tableMode']}_{st['playerCount']}_{st['theme']}",
+    mode: "{st['tableMode']}",
+    playerName: "{st['playerName']}",
+    roomName: "{st['roomName']}",
+    playerCount: asInt(st["playerCount"], 4),
+    partnership: st["partnership"] == true,
+    openThreshold: asInt(st["openThreshold"], 51),
+    totalRounds: asInt(st["totalRounds"], 5),
+    theme: "{st['theme']}",
+    lang: "{st['lang']}",
+    sfx: st["sfx"] != false,
+    haptics: st["haptics"] != false,
+    onEvent: "table_event"
+  )
+
+# =============================================================================
+# SCREEN 3: RULES & HOTSPOT GUIDE
+# =============================================================================
+
+buildRulesScreen(st: Map) -> Map:
+  return ui.column(scroll: true, padding: 11, gap: 9, crossAlign: "stretch", children: [
+    headerBar(st, "قوانين الهاند ودليل الهوتسبوت", "Hand Rules & Hotspot Guide"),
+    glassPanel(
+      ui.column(gap: 6, crossAlign: "stretch", children: [
+        ui.text(tr(st, "1. اللعب عبر الهوتسبوت أو الواي فاي بدون إنترنت", "1. Offline Hotspot & Wi-Fi Setup"), size: 13.6, weight: "bold", color: "#FACC15"),
+        ui.text(tr(st, "• الجهاز الأول (المضيف): يشغّل نقطة الاتصال (Hotspot) أو يتصل بواي فاي المنزل ثم يضغط «استضافة غرفة».", "• Host device enables Personal Hotspot (or joins local Wi-Fi) and taps Host LAN Room."), size: 11.8, color: "#E2E8F0"),
+        ui.text(tr(st, "• الأجهزة الأخرى (2 إلى 4): تتصل بنفس الشبكة ثم تضغط «انضمام لغرفة» — ستظهر الغرفة تلقائياً أو اضغط «اتصال سريع بالهوتسبوت».", "• Guest devices connect to the same Hotspot/Wi-Fi and tap Join LAN Room — auto-discovery or 1-tap Hotspot Quick-Connect joins instantly!"), size: 11.8, color: "#E2E8F0"),
+        ui.text(tr(st, "• المقاعد الفارغة يكملها بوت ذكي تلقائياً، ولكل جهاز أوراقه السرية الخاصة.", "• Empty seats are auto-filled with Smart AI Bots, and every player sees ONLY their own private hand."), size: 11.8, color: "#A7F3D0")
+      ]),
+      11.0,
+      "#66EAB308"
+    ),
+    glassPanel(
+      ui.column(gap: 6, crossAlign: "stretch", children: [
+        ui.text(tr(st, "2. قواعد لعبة الهاند الأصيلة (108 أوراق)", "2. Authentic 108-Card Hand Rules"), size: 13.6, weight: "bold", color: "#34D399"),
+        ui.text(tr(st, "• يأخذ اللاعب الأول 15 ورقة والبقية 14 ورقة (شدّتان + 4 جوكر).", "• Starter gets 15 cards, others get 14 (2 decks + 4 Jokers)."), size: 11.8, color: "#E2E8F0"),
+        ui.text(tr(st, "• المجموعة (Set): 3 أو 4 أوراق بنفس الرقم وألوان مختلفة (مثلاً K♠ K♥ K♦).", "• Set: 3 or 4 cards of the same rank with distinct suits."), size: 11.8, color: "#E2E8F0"),
+        ui.text(tr(st, "• السيريا (Run): 3 أوراق أو أكثر متتالية من نفس اللون (مثل 4♥ 5♥ 6♥ أو Q♠ K♠ A♠).", "• Run: 3+ consecutive cards of the same suit (Ace-low or Ace-high)."), size: 11.8, color: "#E2E8F0"),
+        ui.text(tr(st, "• النزول الأول: اجمع 51 نقطة (استخدم زر «+ جهّز» لتجهيز أكثر من مجموعة معاً ثم «نزّل ✓»).", "• Opening: Reach 51 pts (use + Stage to combine multiple groups, then tap Meld)."), size: 11.8, color: "#E2E8F0"),
+        ui.text(tr(st, "• التطعيم وتبديل الجوكر: بعد النزول، اختر ورقة واضغط على أي مجموعة بالأرض لإضافتها — وإذا كانت تحل محل جوكر فستأخذ الجوكر إلى يدك فوراً!", "• Lay-Off & Joker Swap: Once opened, select 1 card and tap any table meld to extend it — or swap a table Joker straight into your hand!"), size: 11.8, color: "#FEF08A"),
+        ui.text(tr(st, "• الهاند الصافي (×2): إذا نزّلت كامل أوراقك بدور واحد دون نزول سابق تأخذ -60 نقطة وتُضاعف عقوبة الخصوم!", "• Pure Hand (×2): Going out in one turn without opening earlier grants -60 pts and doubles opponents' penalties!"), size: 11.8, color: "#F97316")
+      ]),
+      11.0
+    ),
+    ui.box(height: 10)
+  ])
+
+# =============================================================================
+# SCREEN 4: STATS
+# =============================================================================
+
+buildStatsScreen(st: Map) -> Map:
+  return ui.column(scroll: true, padding: 11, gap: 9, crossAlign: "stretch", children: [
+    headerBar(st, "الإحصائيات وسجل الديوانية", "Career Statistics"),
+    glassPanel(
+      ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: ui.box(bg: "#0D241B", radius: 12, padding: 10, child: ui.column(gap: 2, children: [
+            ui.text("{st['matchesWon']}", size: 22.0, weight: "bold", color: "#FACC15"),
+            ui.text(tr(st, "مباريات فزت بها", "Matches Won"), size: 11.0, color: "#94A3B8")
+          ]))),
+          ui.expanded(child: ui.box(bg: "#0D241B", radius: 12, padding: 10, child: ui.column(gap: 2, children: [
+            ui.text("{st['roundsWon']}", size: 22.0, weight: "bold", color: "#34D399"),
+            ui.text(tr(st, "جولات فزت بها", "Rounds Won"), size: 11.0, color: "#94A3B8")
+          ])))
+        ]),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: ui.box(bg: "#0D241B", radius: 12, padding: 10, child: ui.column(gap: 2, children: [
+            ui.text("{st['pureHands']}", size: 22.0, weight: "bold", color: "#F97316"),
+            ui.text(tr(st, "هاند صافي 🔥", "Pure Hands 🔥"), size: 11.0, color: "#94A3B8")
+          ]))),
+          ui.expanded(child: ui.box(bg: "#0D241B", radius: 12, padding: 10, child: ui.column(gap: 2, children: [
+            ui.text("{st['roundsPlayed']}", size: 22.0, weight: "bold", color: "#38BDF8"),
+            ui.text(tr(st, "إجمالي الجولات", "Rounds Played"), size: 11.0, color: "#94A3B8")
+          ])))
+        ])
+      ]),
+      12.0
+    ),
+    ui.box(height: 10)
+  ])
+
+# =============================================================================
+# SCREEN 5: SETTINGS (PLAYER NAME, ROOM NAME, AUDIO, LANGUAGE)
+# =============================================================================
+
+buildSettingsScreen(st: Map) -> Map:
+  presets = ["محمد", "أحمد", "خالد", "طارق", "سارة", "عمر"]
+  var nameChips = []
+  for n0 in presets:
+    nm = "{n0}"
+    nameChips.add(pillOption(nm, "{st['playerName']}" == nm, "set_str", mkMap(["key", "playerName", "val", nm])))
+
+  return ui.column(scroll: true, padding: 11, gap: 9, crossAlign: "stretch", children: [
+    headerBar(st, "الإعدادات والملف الشخصي", "Settings & Profile"),
+    glassPanel(
+      ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text(tr(st, "اسم اللاعب على الشبكة", "Player Display Name"), size: 12.6, weight: "bold", color: "#FACC15"),
+        ui.textField(
+          key: "player_name_in",
+          value: "{st['playerName']}",
+          hint: tr(st, "اكتب اسمك...", "Enter your name..."),
+          onChanged: "set_player_name"
+        ),
+        ui.row(gap: 5, wrap: true, children: nameChips)
+      ]),
+      10.0
+    ),
+    glassPanel(
+      ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text(tr(st, "اسم الغرفة عند الاستضافة", "Host Room Title"), size: 12.6, weight: "bold", color: "#6EE7B7"),
+        ui.textField(
+          key: "room_name_in",
+          value: "{st['roomName']}",
+          hint: tr(st, "ديوانية الهاند", "Hand Majlis"),
+          onChanged: "set_room_name"
+        )
+      ]),
+      10.0
+    ),
+    glassPanel(
+      ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+        ui.expanded(child: ui.text(tr(st, "اللغة (العربية / English)", "Language (AR / EN)"), size: 12.2, weight: "bold", color: "#ECFDF5", maxLines: 1, overflow: "ellipsis")),
+        actionBtn(if isAr(st): "العربية → EN" else: "English → عربي", "toggle_lang", "#EAB308", "#1C1303")
+      ]),
+      10.0
+    ),
+    toggleRow(st, "أصوات الأوراق والمؤثرات (SFX)", "Card Sound Effects (SFX)", st["sfx"] != false, "sfx"),
+    toggleRow(st, "الاهتزاز الحسي (Haptics)", "Haptic Feedback", st["haptics"] != false, "haptics"),
+    glassPanel(
+      ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+        ui.expanded(child: ui.text(tr(st, "تصفير الإحصائيات المحلية", "Reset Local Stats"), size: 12.0, weight: "bold", color: "#F87171", maxLines: 1, overflow: "ellipsis")),
+        actionBtn(tr(st, "تصفير", "Reset"), "reset_save", "#EF4444", "#FFFFFF", "delete")
+      ]),
+      10.0,
+      "#44EF4444"
+    ),
+    ui.box(height: 10)
+  ])
+
+# =============================================================================
+# ACTION DISPATCHER
+# =============================================================================
+
+onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
+  st = await hydrateState(state)
+  st["toast"] = ""
+
+  if action == "go_screen":
+    st["screen"] = "{payload['screen'] ?? 'menu'}"
+    return st
+
+  if action == "start_table":
+    st["tableMode"] = "{payload['mode'] ?? 'solo'}"
+    st["screen"] = "table"
+    await saveProgress(st)
+    return st
+
+  if action == "toggle_lang":
+    st["lang"] = if isAr(st): "en" else: "ar"
+    await saveProgress(st)
+    return st
+
+  if action == "set_int":
+    k = "{payload['key'] ?? ''}"
+    if k.isNotEmpty:
+      st[k] = asInt(payload["val"], 0)
+      if k == "playerCount" and asInt(payload["val"], 4) != 4:
+        st["partnership"] = false
+      await saveProgress(st)
+    return st
+
+  if action == "set_str":
+    k = "{payload['key'] ?? ''}"
+    if k.isNotEmpty:
+      st[k] = "{payload['val'] ?? ''}"
+      await saveProgress(st)
+    return st
+
+  if action == "set_player_name":
+    v = "{payload['value'] ?? ''}"
+    if v.isNotEmpty:
+      st["playerName"] = v
+      await saveProgress(st)
+    return st
+
+  if action == "set_room_name":
+    v = "{payload['value'] ?? ''}"
+    if v.isNotEmpty:
+      st["roomName"] = v
+      await saveProgress(st)
+    return st
+
+  if action == "toggle_setting":
+    k = "{payload['key'] ?? ''}"
+    if k.isNotEmpty:
+      st[k] = not (st[k] == true)
+      await saveProgress(st)
+    return st
+
+  if action == "table_event":
+    ev = "{payload['event'] ?? ''}"
+    if ev == "exit_table":
+      st["screen"] = "menu"
+      return st
+    if ev == "round_finished" or ev == "match_finished":
+      st["roundsPlayed"] = asInt(st["roundsPlayed"], 0) + 1
+      if payload["won"] == true:
+        st["roundsWon"] = asInt(st["roundsWon"], 0) + 1
+        if payload["pureHand"] == true:
+          st["pureHands"] = asInt(st["pureHands"], 0) + 1
+        if ev == "match_finished":
+          st["matchesWon"] = asInt(st["matchesWon"], 0) + 1
+      await saveProgress(st)
+    return st
+
+  if action == "reset_save":
+    fresh = defaultState()
+    fresh["screen"] = "settings"
+    fresh["lang"] = "{st['lang']}"
+    await saveProgress(fresh)
+    return fresh
+
+  if action == "system_back":
+    if "{st['screen']}" != "menu":
+      st["screen"] = "menu"
+    return st
+
+  return st
+
+# =============================================================================
+# ROOT VIEW RENDERER
+# =============================================================================
+
+render(state: Map) async -> Future<Map>:
+  st = await hydrateState(state)
+  scr = "{st['screen']}"
+
+  body = if scr == "table":
+    buildTableScreen(st)
+  else if scr == "rules":
+    buildRulesScreen(st)
+  else if scr == "stats":
+    buildStatsScreen(st)
+  else if scr == "settings":
+    buildSettingsScreen(st)
+  else:
+    buildMenuScreen(st)
+
+  stage = ui.stack(fit: "expand", children: [
+    ui.box(gradient: ["#030E0A", "#08251A", "#04110C"], gradientDir: "vertical"),
+    ui.positioned(top: -60, right: -50, child: ui.box(width: 210, height: 210, circle: true, bg: "#1AEAB308")),
+    ui.positioned(bottom: -50, left: -50, child: ui.box(width: 220, height: 220, circle: true, bg: "#1810B981")),
+    body
+  ])
+
+  return ui.page(
+    bg: "#030E0A",
+    rtl: isAr(st),
+    scroll: false,
+    theme: "dark",
+    canPop: scr == "menu",
+    onBack: "system_back",
+    body: stage
+  )

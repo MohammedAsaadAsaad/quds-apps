@@ -1,0 +1,97 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:quds/interpreter.dart';
+import 'package:quds/interpreter_isolate.dart';
+import 'package:quds_codepush_flutter/quds_codepush_flutter.dart';
+
+void main() {
+  testWidgets(
+    'Quds Hand LAN v1.0.0 renders Menu, Rules, Stats, Settings & Live Solo Table with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR & EN)',
+    (tester) async {
+      const qappPath =
+          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_hand_lan/dist/quds_hand_lan_v1.0.0.qapp';
+      final raw = File(qappPath).readAsBytesSync();
+      final decoded = QappCodec.decode(raw);
+      final tmpWork = Directory.systemTemp.createTempSync('hand_lan_ui_verify_');
+
+      final flutterErrors = <String>[];
+      var curStep = 'init';
+      final oldHandler = FlutterError.onError;
+      FlutterError.onError = (details) {
+        flutterErrors.add('[$curStep] ${details.exceptionAsString()}');
+        oldHandler?.call(details);
+      };
+
+      final runner = await tester.runAsync(() => QappIsolatedRunner.spawn(
+            workspace: decoded.package.toWorkspace(),
+            workDirPath: tmpWork.path,
+            instanceId: 'org.quds.hand_lan',
+            instanceName: 'Quds Hand LAN',
+          ));
+
+      try {
+        var st = <String, Object?>{};
+        final boot = await tester.runAsync(() => runner!.render(st));
+        st = boot!.state ?? st;
+
+        final renderer = QudsSduiRenderer(
+          onAction: (_, [__ = const {}]) async {},
+          assetLoader: (path) => decoded.package.assets[path],
+        );
+
+        Future<void> pumpTree(Map<Object?, Object?> tree, String tag, bool rtl) async {
+          curStep = tag;
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Directionality(
+                textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+                child: Scaffold(
+                  body: Builder(builder: (ctx) => renderer.render(ctx, tree)),
+                ),
+              ),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 60));
+        }
+
+        for (final size in const [Size(412, 860), Size(360, 640), Size(840, 420)]) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+          final sz = '${size.width.toInt()}x${size.height.toInt()}';
+
+          await pumpTree(boot.uiTree as Map<Object?, Object?>, '${sz}_menu_ar', true);
+
+          for (final scr in const ['rules', 'stats', 'settings']) {
+            final r = await tester.runAsync(
+                () => runner!.dispatchAction('go_screen', st, {'screen': scr}));
+            st = r!.state ?? st;
+            await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_${scr}_ar', true);
+          }
+
+          // Live Solo Hand Table
+          final r = await tester.runAsync(
+              () => runner!.dispatchAction('start_table', st, {'mode': 'solo'}));
+          st = r!.state ?? st;
+          await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_table_ar', true);
+        }
+
+        // Verify English LTR rendering on tight 360x640 viewport
+        tester.view.physicalSize = const Size(360, 640);
+        var r = await tester.runAsync(() => runner!.dispatchAction('toggle_lang', st, const {}));
+        st = r!.state ?? st;
+        r = await tester.runAsync(() => runner!.dispatchAction('go_screen', st, {'screen': 'menu'}));
+        st = r!.state ?? st;
+        await pumpTree(r.uiTree as Map<Object?, Object?>, '360x640_menu_en', false);
+
+        expect(flutterErrors, isEmpty, reason: 'Flutter UI errors: $flutterErrors');
+      } finally {
+        FlutterError.onError = oldHandler;
+        tester.view.resetPhysicalSize();
+        await tester.runAsync(() => runner!.terminate());
+        if (tmpWork.existsSync()) tmpWork.deleteSync(recursive: true);
+      }
+    },
+  );
+}
