@@ -8,13 +8,13 @@ import 'package:quds_codepush_flutter/quds_codepush_flutter.dart';
 
 void main() {
   testWidgets(
-    'Quds Hand LAN v3.0.0 (Pure Quds + QR/Hotspot + Full-Screen Drag/Flick Table) renders ALL screens with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR & EN)',
+    'Quds Hand LAN v4.0.0 (Jawaker Table + Auto Contiguous Meld Detection + Drag/Flick) renders ALL screens with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR & EN)',
     (tester) async {
       const qappPath =
-          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_hand_lan/dist/quds_hand_lan_v3.0.0.qapp';
+          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_hand_lan/dist/quds_hand_lan_v4.0.0.qapp';
       final raw = File(qappPath).readAsBytesSync();
       final decoded = QappCodec.decode(raw);
-      final tmpWork = Directory.systemTemp.createTempSync('hand_lan_v2_ui_');
+      final tmpWork = Directory.systemTemp.createTempSync('hand_lan_v4_ui_');
 
       final flutterErrors = <String>[];
       var curStep = 'init';
@@ -82,11 +82,19 @@ void main() {
           st = r!.state ?? st;
           await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_join_lobby_ar', true);
 
-          // Live Royal Felt Solo Table (100% pure Quds UI!)
+          // Live Jawaker Casino Table + Auto-Group Melds!
           r = await tester.runAsync(
               () => runner!.dispatchAction('start_solo', st, const {}));
           st = r!.state ?? st;
           await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_table_ar', true);
+
+          r = await tester.runAsync(
+              () => runner!.dispatchAction('auto_arrange_hand', st, const {}));
+          if (!r!.ok || r.uiTree == null) {
+            throw StateError('auto_arrange_hand failed at $sz: ${r.error}');
+          }
+          st = r.state ?? st;
+          await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_table_autogroup_ar', true);
 
           // Toggle Emotes + Scoreboard on live table
           r = await tester.runAsync(

@@ -110,7 +110,8 @@ defaultState() -> Map:
     "clientView", null,
     "selectedIds", [],
     "stagedMelds", [],
-    "handOrder", []
+    "handOrder", [],
+    "brokenGroupKeys", []
   ])
 
 # Preserves the player's manual card grouping order (adds newly drawn cards at the end)
@@ -595,6 +596,158 @@ findAllMeldsInHand(hand: List) -> Map:
         rem = removeIntList(rem, cs)
         guard = guard + 1
   return mkMap(["melds", melds, "totalPoints", totalPts, "remaining", rem])
+
+listContainsStr(arr: List, target: String) -> bool:
+  for x in arr:
+    if "{x}" == target:
+      return true
+  return false
+
+groupKeyForCards(cards: List) -> String:
+  var arr = copyIntList(cards)
+  var i = 1
+  while i < arr.length:
+    key = asInt(arr[i], 0)
+    var j = i - 1
+    while j >= 0 and asInt(arr[j], 0) > key:
+      arr[j + 1] = arr[j]
+      j = j - 1
+    arr[j + 1] = key
+    i = i + 1
+  var parts = []
+  for x in arr:
+    parts.add("{x}")
+  return parts.join(",")
+
+meldShortLabel(cards: List) -> String:
+  var parts = []
+  for x in cards:
+    cid = asInt(x, 0)
+    if isJoker(cid):
+      parts.add("★")
+    else:
+      parts.add("{rankLabel(cardRank(cid))}{suitSymbol(cardSuit(cid))}")
+  return parts.join(" ")
+
+# Automatically scans the player's current left-to-right handOrder for optimal
+# contiguous 3+ card Sets & Runs, skipping any group key dissolved by the user!
+detectOrderedHandGroups(orderedIds: List, brokenKeys: List) -> Map:
+  n = orderedIds.length
+  var dpScore = []
+  var dpEnd = []
+  var dpVr = []
+  var k = 0
+  while k <= n:
+    dpScore.add(0)
+    dpEnd.add(-1)
+    dpVr.add(null)
+    k = k + 1
+
+  var i = n - 1
+  while i >= 0:
+    var bestSc = asInt(dpScore[i + 1], 0)
+    var bestEnd = -1
+    var bestVrObj = null
+    var j = i + 2
+    var lim = i + 13
+    if lim > n:
+      lim = n
+    while j < lim:
+      var sub = []
+      var t = i
+      while t <= j:
+        sub.add(asInt(orderedIds[t], 0))
+        t = t + 1
+      vr = validateMeld(sub)
+      if vr["valid"] == true:
+        gKey = groupKeyForCards(sub)
+        if not listContainsStr(brokenKeys, gKey):
+          candSc = (j - i + 1) * 1000 + asInt(vr["points"], 0) + asInt(dpScore[j + 1], 0)
+          if candSc > bestSc:
+            bestSc = candSc
+            bestEnd = j
+            bestVrObj = vr
+      j = j + 1
+    dpScore[i] = bestSc
+    dpEnd[i] = bestEnd
+    dpVr[i] = bestVrObj
+    i = i + 1
+    i = i - 2
+
+  var groups = []
+  var cardGroupIdx = []
+  var cardIsStart = []
+  var cardGroupPts = []
+  var z = 0
+  while z < n:
+    cardGroupIdx.add(-1)
+    cardIsStart.add(false)
+    cardGroupPts.add(0)
+    z = z + 1
+
+  var totalPts = 0
+  var groupedCards = 0
+  var pos = 0
+  while pos < n:
+    endPos = asInt(dpEnd[pos], -1)
+    if endPos >= pos + 2 and dpVr[pos] != null:
+      vrHit = dpVr[pos] as Map
+      var subCards = []
+      var idx = pos
+      while idx <= endPos:
+        subCards.add(asInt(orderedIds[idx], 0))
+        idx = idx + 1
+      gIdx = groups.length
+      pts = asInt(vrHit["points"], 0)
+      gKey = groupKeyForCards(subCards)
+      groups.add(mkMap([
+        "groupIdx", gIdx,
+        "start", pos,
+        "end", endPos,
+        "cards", subCards,
+        "ordered", vrHit["ordered"],
+        "kind", vrHit["kind"],
+        "points", pts,
+        "key", gKey,
+        "label", meldShortLabel(subCards)
+      ]))
+      var m = pos
+      while m <= endPos:
+        cardGroupIdx[m] = gIdx
+        cardIsStart[m] = (m == pos)
+        cardGroupPts[m] = pts
+        m = m + 1
+      totalPts = totalPts + pts
+      groupedCards = groupedCards + subCards.length
+      pos = endPos + 1
+    else:
+      pos = pos + 1
+
+  return mkMap([
+    "groups", groups,
+    "cardGroupIdx", cardGroupIdx,
+    "cardIsStart", cardIsStart,
+    "cardGroupPts", cardGroupPts,
+    "totalPoints", totalPts,
+    "groupedCards", groupedCards,
+    "looseCount", n - groupedCards
+  ])
+
+# Rearranges hand putting all optimal melds side-by-side on the left + sorted loose cards on the right!
+autoArrangeHandByMelds(handIds: List, sortMode: String) -> List:
+  found = findAllMeldsInHand(handIds)
+  melds = asList(found["melds"])
+  rem = asList(found["remaining"])
+  var out = []
+  for mObj in melds:
+    mm = mObj as Map
+    ord = asList(mm["cards"])
+    for c in ord:
+      out.add(asInt(c, 0))
+  remSorted = sortHandCards(rem, sortMode)
+  for rc in remSorted:
+    out.add(asInt(rc, 0))
+  return out
 
 # =============================================================================
 # MATCH STATE CREATION, TURN ENGINE, SCORING & SMART AI BOTS (100% PURE QUDS)
@@ -1249,68 +1402,215 @@ toggleRow(st: Map, arLabel: String, enLabel: String, val: bool, keyName: String)
 # CRISP LUXURY IVORY PLAYING CARD WIDGETS (100% PURE QUDS UI)
 # =============================================================================
 
-renderPlayingCard(cid: int, selected: bool, compact: bool, tapAction: String = "", pay: Map? = null) -> Map:
+groupAccentColor(grpIdx: int) -> String:
+  m = grpIdx % 4
+  if m == 0:
+    return "#10B981"
+  if m == 1:
+    return "#F59E0B"
+  if m == 2:
+    return "#0EA5E9"
+  return "#A855F7"
+
+groupSoftBg(grpIdx: int) -> String:
+  m = grpIdx % 4
+  if m == 0:
+    return "#ECFDF5"
+  if m == 1:
+    return "#FFFBEB"
+  if m == 2:
+    return "#F0F9FF"
+  return "#FAF5FF"
+
+renderPlayingCard(cid: int, selected: bool, compact: bool, tapAction: String = "", pay: Map? = null, grpIdx: int = -1, grpStart: bool = false, grpPts: int = 0) -> Map:
   jk = isJoker(cid)
   s = cardSuit(cid)
   r = cardRank(cid)
   sym = suitSymbol(s)
   lbl = rankLabel(r)
-  ink = if jk: "#92400E" else: (if isRedSuit(s): "#DC2626" else: "#0F172A")
-  cardBg = if jk: (if selected: "#FDE68A" else: "#FEF3C7") else: (if selected: "#FEF9C3" else: "#FFFFFF")
-  bCol = if selected: "#FACC15" else: (if jk: "#D97706" else: "#94A3B8")
-  bW = if selected: 2.5 else: 1.1
+  ink = if jk: "#B45309" else: (if isRedSuit(s): "#DC2626" else: "#0F172A")
+  inGrp = grpIdx >= 0
+  gCol = if inGrp: groupAccentColor(grpIdx) else: "#94A3B8"
+  cardBg = if selected: "#FEF9C3" else: (if jk: "#FEF3C7" else: (if inGrp: groupSoftBg(grpIdx) else: "#FFFFFF"))
+  bCol = if selected: "#FACC15" else: (if inGrp: gCol else: (if jk: "#D97706" else: "#CBD5E1"))
+  bW = if selected: 2.6 else: (if inGrp: 2.0 else: 1.0)
 
   if compact:
     return ui.box(
-      width: 32,
-      height: 44,
+      width: 30,
+      height: 42,
       bg: cardBg,
       borderColor: bCol,
       borderWidth: bW,
-      radius: 7,
+      radius: 6,
       px: 2,
       py: 2,
+      shadow: true,
+      shadowColor: "#44000000",
+      shadowBlur: 3,
       onTap: if tapAction.isNotEmpty: tapAction else: null,
       payload: pay,
       child: ui.column(align: "center", crossAlign: "center", gap: 0, children: [
-        ui.text(if jk: "JK" else: lbl, size: 10.2, weight: "bold", color: ink, align: "center", maxLines: 1),
-        ui.text(sym, size: 11.8, weight: "bold", color: ink, align: "center", maxLines: 1)
+        ui.text(if jk: "JK" else: lbl, size: 10.5, weight: "bold", color: ink, align: "center", maxLines: 1),
+        ui.text(sym, size: 11.5, weight: "bold", color: ink, align: "center", maxLines: 1)
       ])
     )
 
+  # Jawaker-style bold large-index hand card + unified group top ribbon!
   cardBox = ui.box(
-    width: 54,
-    height: 82,
+    width: 56,
+    height: 88,
     bg: cardBg,
     borderColor: bCol,
     borderWidth: bW,
-    radius: 10,
-    px: 4,
-    py: 3,
+    radius: 8,
+    clip: true,
     shadow: true,
-    shadowColor: if selected: "#AAFACC15" else: "#55000000",
+    shadowColor: if selected: "#CCFACC15" else: (if inGrp: "#66000000" else: "#55000000"),
     shadowBlur: if selected: 10 else: 5,
     onTap: if tapAction.isNotEmpty: tapAction else: null,
     payload: pay,
     child: ui.ltr(
       child: ui.column(align: "between", crossAlign: "stretch", children: [
-        ui.row(mainSize: "max", align: "between", crossAlign: "start", children: [
-          ui.column(gap: 0, crossAlign: "center", children: [
-            ui.text(if jk: "JK" else: lbl, size: 11.2, weight: "bold", color: ink, maxLines: 1),
-            ui.text(sym, size: 10.0, weight: "bold", color: ink, maxLines: 1)
-          ]),
-          if selected:
-            ui.box(bg: "#EAB308", radius: 6, px: 3, py: 1, child: ui.text("✓", size: 8.2, weight: "bold", color: "#1C1303"))
-        ]),
-        ui.text(sym, size: 18.5, weight: "bold", color: ink, align: "center", maxLines: 1),
-        ui.text(if jk: "JOKER" else: "{lbl}{sym}", size: 8.0, weight: "bold", color: ink, align: "right", maxLines: 1)
+        # Automatic Detected Meld Top Color Ribbon (binds adjacent grouped cards visually!)
+        if inGrp:
+          ui.box(
+            height: 11,
+            bg: gCol,
+            px: 3,
+            child: ui.row(mainSize: "max", align: "between", crossAlign: "center", children: [
+              ui.text(if grpStart: "✓{grpPts}" else: "●", size: 7.4, weight: "bold", color: "#FFFFFF", maxLines: 1),
+              if selected:
+                ui.text("★", size: 7.6, weight: "bold", color: "#FEF08A", maxLines: 1)
+            ])
+          ),
+        ui.expanded(
+          child: ui.pad(
+            horizontal: 3,
+            vertical: 2,
+            child: ui.column(align: "between", crossAlign: "stretch", children: [
+              ui.row(mainSize: "max", align: "between", crossAlign: "start", children: [
+                ui.column(gap: 0, crossAlign: "center", children: [
+                  ui.text(if jk: "JK" else: lbl, size: 13.8, weight: "bold", color: ink, maxLines: 1),
+                  ui.text(sym, size: 12.2, weight: "bold", color: ink, maxLines: 1)
+                ]),
+                if selected and (not inGrp):
+                  ui.box(bg: "#EAB308", radius: 5, px: 3, py: 1, child: ui.text("✓", size: 8.0, weight: "bold", color: "#1C1303"))
+              ]),
+              ui.text(sym, size: 21.0, weight: "bold", color: ink, align: "right", maxLines: 1)
+            ])
+          )
+        )
       ])
     )
   )
 
   if selected:
     return cardBox
-  return ui.pad(vertical: 5, horizontal: 0, child: cardBox)
+  return ui.pad(vertical: 4, horizontal: 0, child: cardBox)
+
+# Large crisp Jawaker-style center playing card on the green table
+renderCenterDiscardCard(cid: int, glowGold: bool, glowGreen: bool) -> Map:
+  if cid < 0:
+    return ui.box(
+      width: 58,
+      height: 82,
+      bg: "#24000000",
+      borderColor: if glowGold: "#FACC15" else: "#55FFFFFF",
+      borderWidth: if glowGold: 2.2 else: 1.2,
+      radius: 9,
+      child: ui.center(child: ui.text("+", size: 20.0, weight: "bold", color: if glowGold: "#FACC15" else: "#88FFFFFF"))
+    )
+  jk = isJoker(cid)
+  s = cardSuit(cid)
+  r = cardRank(cid)
+  sym = suitSymbol(s)
+  lbl = rankLabel(r)
+  ink = if jk: "#B45309" else: (if isRedSuit(s): "#DC2626" else: "#0F172A")
+  bCol = if glowGold: "#FACC15" else: (if glowGreen: "#4ADE80" else: "#E2E8F0")
+  bW = if (glowGold or glowGreen): 2.4 else: 1.2
+  return ui.box(
+    width: 58,
+    height: 82,
+    bg: if jk: "#FEF3C7" else: "#FFFFFF",
+    borderColor: bCol,
+    borderWidth: bW,
+    radius: 9,
+    px: 5,
+    py: 4,
+    shadow: true,
+    shadowColor: if glowGold: "#AAFACC15" else: "#77000000",
+    shadowBlur: 8,
+    child: ui.ltr(
+      child: ui.column(align: "between", crossAlign: "stretch", children: [
+        ui.column(gap: 0, crossAlign: "start", children: [
+          ui.text(if jk: "JK" else: lbl, size: 15.0, weight: "bold", color: ink, maxLines: 1),
+          ui.text(sym, size: 12.5, weight: "bold", color: ink, maxLines: 1)
+        ]),
+        ui.text(sym, size: 24.0, weight: "bold", color: ink, align: "right", maxLines: 1)
+      ])
+    )
+  )
+
+# Jawaker-style Opponent Avatar + Sleek Dark Name & Score Pill
+renderOpponentPod(seat: Map, activeNow: bool, compactSide: bool) -> Map:
+  cnt = asInt(seat["cardCount"], 0)
+  sc = asInt(seat["score"], 0)
+  nm = "{seat['name']}"
+  avIcon = if seat["isBot"] == true: "smart_toy" else: "person"
+  if not compactSide:
+    return ui.box(
+      bg: if activeNow: "#2E240B" else: "#DD181A1F",
+      borderColor: if activeNow: "#FACC15" else: "#55CBD5E1",
+      borderWidth: if activeNow: 1.6 else: 1.0,
+      radius: 16,
+      px: 8,
+      py: 3,
+      child: ui.row(mainSize: "min", gap: 6, crossAlign: "center", children: [
+        ui.box(
+          width: 28,
+          height: 28,
+          circle: true,
+          bg: if activeNow: "#422006" else: "#26282E",
+          borderColor: if activeNow: "#FACC15" else: "#94A3B8",
+          borderWidth: 1.8,
+          child: ui.center(child: ui.icon(avIcon, size: 15, color: if activeNow: "#FACC15" else: "#E2E8F0"))
+        ),
+        ui.text(nm, size: 10.0, weight: "bold", color: if activeNow: "#FEF08A" else: "#F8FAFC", maxLines: 1, overflow: "ellipsis"),
+        ui.box(bg: "#991B1B", borderColor: "#FCA5A5", borderWidth: 0.7, radius: 5, px: 5, py: 1, child: ui.text("{cnt}", size: 9.0, weight: "bold", color: "#FFFFFF", maxLines: 1)),
+        ui.box(bg: "#111827", borderColor: "#33FFFFFF", borderWidth: 0.7, radius: 5, px: 5, py: 1, child: ui.text("{sc}", size: 9.0, weight: "bold", color: "#4ADE80", maxLines: 1))
+      ])
+    )
+  return ui.box(
+    width: 64,
+    child: ui.column(scroll: true, gap: 2, crossAlign: "center", children: [
+      ui.box(
+        width: 34,
+        height: 34,
+        circle: true,
+        bg: if activeNow: "#422006" else: "#26282E",
+        borderColor: if activeNow: "#FACC15" else: "#94A3B8",
+        borderWidth: if activeNow: 2.2 else: 1.2,
+        shadow: true,
+        shadowColor: if activeNow: "#BBFACC15" else: "#55000000",
+        shadowBlur: if activeNow: 8 else: 3,
+        child: ui.center(child: ui.icon(avIcon, size: 18, color: if activeNow: "#FACC15" else: "#E2E8F0"))
+      ),
+      ui.box(
+        bg: if activeNow: "#2E240B" else: "#DD181A1F",
+        borderColor: if activeNow: "#FACC15" else: "#55CBD5E1",
+        borderWidth: 0.9,
+        radius: 9,
+        px: 5,
+        py: 1,
+        child: ui.text(nm, size: 8.8, weight: "bold", color: if activeNow: "#FEF08A" else: "#F8FAFC", align: "center", maxLines: 1, overflow: "ellipsis")
+      ),
+      ui.row(mainSize: "min", gap: 3, crossAlign: "center", children: [
+        ui.box(bg: "#991B1B", borderColor: "#FCA5A5", borderWidth: 0.7, radius: 4, px: 4, py: 1, child: ui.text("{cnt}", size: 8.4, weight: "bold", color: "#FFFFFF", maxLines: 1)),
+        ui.box(bg: "#111827", borderColor: "#33FFFFFF", borderWidth: 0.7, radius: 4, px: 4, py: 1, child: ui.text("{sc}", size: 8.4, weight: "bold", color: "#4ADE80", maxLines: 1))
+      ])
+    ])
+  )
 
 # =============================================================================
 # SCREEN 1: MAIN MENU
@@ -1718,18 +2018,19 @@ buildTableScreen(st: Map) -> Map:
   if view == null:
     return buildMenuScreen(st)
 
-  pal = feltColors("{view['theme']}")
   mySeat = asInt(view["mySeat"], 0)
   turnIdx = asInt(view["turn"], 0)
   phase = "{view['phase']}"
   isMyTurn = (turnIdx == mySeat) and (view["roundOver"] != true)
   myOpened = view["myOpened"] == true
+  openThr = asInt(view["openThreshold"], 51)
   seats = asList(view["seats"])
 
   # Preserve player's exact manual card arrangement!
   orderedAll = resolveOrderedHand(asList(view["myHand"]), asList(st["handOrder"]))
   selIds = copyIntList(asList(st["selectedIds"]))
   staged = asList(st["stagedMelds"])
+  brokenKeys = asList(st["brokenGroupKeys"])
   tMelds = asList(view["tableMelds"])
   topDisc = asInt(view["topDiscard"], -1)
   stockCnt = asInt(view["stockCount"], 0)
@@ -1743,35 +2044,35 @@ buildTableScreen(st: Map) -> Map:
   if turnIdx >= 0 and turnIdx < seats.length:
     turnName = "{(seats[turnIdx] as Map)['name']}"
 
-  # Compact Opponents Row
-  var oppWidgets = []
-  var i = 0
-  while i < seats.length:
-    if i != mySeat:
-      s = seats[i] as Map
-      activeNow = (i == turnIdx) and (view["roundOver"] != true)
-      oppWidgets.add(ui.expanded(
-        child: ui.box(
-          bg: if activeNow: "#2B240C" else: "{pal['panel']}",
-          borderColor: if activeNow: "#FACC15" else: "#33FFFFFF",
-          borderWidth: if activeNow: 1.4 else: 0.8,
-          radius: 10,
-          px: 6,
-          py: 4,
-          child: ui.column(gap: 1, crossAlign: "center", children: [
-            ui.text("{if s['isBot'] == true: '🤖' else: '👤'} {s['name']}", size: 10.2, weight: "bold", color: if activeNow: "#FACC15" else: "#ECFDF5", align: "center", maxLines: 1, overflow: "ellipsis"),
-            ui.row(mainSize: "min", gap: 4, crossAlign: "center", children: [
-              ui.text("🃏{s['cardCount']}", size: 9.6, weight: "bold", color: "#FEF3C7"),
-              ui.text("{s['score']}", size: 9.6, weight: "bold", color: "#34D399"),
-              if s["opened"] == true:
-                ui.text("✓", size: 9.6, weight: "bold", color: "#FACC15")
-            ])
-          ])
-        )
-      ))
-    i = i + 1
+  var myName = "{st['playerName']}"
+  var myScore = 0
+  if mySeat >= 0 and mySeat < seats.length:
+    msObj = seats[mySeat] as Map
+    myName = "{msObj['name']}"
+    myScore = asInt(msObj["score"], 0)
 
-  # Table Melds Widgets (الكروت النازلة على الطاولة)
+  # Seat Opponents Clockwise Around the 4 Edges of the Green Table (Jawaker Style!)
+  var oppList = []
+  var off = 1
+  while off < seats.length:
+    idx = (mySeat + off) % seats.length
+    oppList.add(mkMap(["seat", seats[idx], "active", (idx == turnIdx) and (view["roundOver"] != true)]))
+    off = off + 1
+
+  var topOpp = null
+  var leftOpp = null
+  var rightOpp = null
+  if oppList.length == 1:
+    topOpp = oppList[0]
+  else if oppList.length == 2:
+    leftOpp = oppList[0]
+    rightOpp = oppList[1]
+  else if oppList.length >= 3:
+    leftOpp = oppList[0]
+    topOpp = oppList[1]
+    rightOpp = oppList[2]
+
+  # Table Melds Widgets (التجميعات النازلة على البساط الأخضر)
   var meldWidgets = []
   var mIdx = 0
   while mIdx < tMelds.length:
@@ -1782,10 +2083,10 @@ buildTableScreen(st: Map) -> Map:
       miniRow.add(renderPlayingCard(asInt(cid, 0), false, true))
     canAttach = isMyTurn and phase == "play" and myOpened and selIds.length > 0
     meldWidgets.add(ui.box(
-      bg: if canAttach: "#33EAB308" else: "#28000000",
-      borderColor: if canAttach: "#FACC15" else: "#33FFFFFF",
-      borderWidth: if canAttach: 1.4 else: 0.8,
-      radius: 9,
+      bg: if canAttach: "#44FACC15" else: "#2E000000",
+      borderColor: if canAttach: "#FACC15" else: "#44FFFFFF",
+      borderWidth: if canAttach: 1.6 else: 0.9,
+      radius: 8,
       px: 4,
       py: 3,
       onTap: "meld_interact",
@@ -1794,7 +2095,7 @@ buildTableScreen(st: Map) -> Map:
     ))
     mIdx = mIdx + 1
 
-  # Staged points
+  # Staged points (manual fallback)
   var stagedPts = 0
   var stagedFlat = []
   for sg in staged:
@@ -1805,26 +2106,42 @@ buildTableScreen(st: Map) -> Map:
     for cid in sgList:
       stagedFlat.add(asInt(cid, -1))
 
-  # Visible Hand Cards (preserving exact player drag order!)
+  # Visible Hand Cards + AUTOMATIC CONTIGUOUS MELD DETECTION!
   var visibleHandIds = []
-  var handWidgets = []
   for x in orderedAll:
     cid = asInt(x, 0)
     if not listContainsInt(stagedFlat, cid):
       visibleHandIds.add(cid)
-      sel = listContainsInt(selIds, cid)
-      handWidgets.add(renderPlayingCard(cid, sel, false, "toggle_card", mkMap(["id", cid])))
 
-  # Evaluate current selection for instant smart contextual button!
+  detected = detectOrderedHandGroups(visibleHandIds, brokenKeys)
+  detGroups = asList(detected["groups"])
+  cardGrpIdx = asList(detected["cardGroupIdx"])
+  cardIsStart = asList(detected["cardIsStart"])
+  cardGrpPts = asList(detected["cardGroupPts"])
+  detTotalPts = asInt(detected["totalPoints"], 0)
+  detLoose = asInt(detected["looseCount"], visibleHandIds.length)
+  detPureHand = (not myOpened) and detGroups.length > 0 and detLoose <= 1
+  canLayDetected = isMyTurn and phase == "play" and detGroups.length > 0 and (myOpened or detPureHand or (detTotalPts + stagedPts >= openThr))
+
+  var handWidgets = []
+  var hi = 0
+  while hi < visibleHandIds.length:
+    cid = asInt(visibleHandIds[hi], 0)
+    sel = listContainsInt(selIds, cid)
+    gI = asInt(cardGrpIdx[hi], -1)
+    gSt = cardIsStart[hi] == true
+    gPt = asInt(cardGrpPts[hi], 0)
+    handWidgets.add(renderPlayingCard(cid, sel, false, "toggle_card", mkMap(["id", cid]), gI, gSt, gPt))
+    hi = hi + 1
+
+  # Evaluate manual selection as well
   var selValid = false
   var selPts = 0
-  var selKind = ""
   if selIds.length >= 3:
     vrCur = validateMeld(selIds)
     if vrCur["valid"] == true:
       selValid = true
       selPts = asInt(vrCur["points"], 0)
-      selKind = "{vrCur['kind']}"
 
   # Scoreboard rows if needed
   var scoreRows = []
@@ -1836,7 +2153,7 @@ buildTableScreen(st: Map) -> Map:
       dStr = if dVal > 0: "+{dVal}" else: "{dVal}"
       scoreRows.add(ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
         ui.expanded(child: ui.text("{if si == asInt(view['roundWinner'], -1): '🏆 ' else: ''}{s['name']}", size: 11.4, weight: "bold", color: "#FEF3C7", maxLines: 1, overflow: "ellipsis")),
-        ui.text("{dStr} | {s['score']}", size: 11.2, weight: "bold", color: if dVal < 0: "#34D399" else: "#F8FAFC")
+        ui.text("{dStr} | {s['score']}", size: 11.2, weight: "bold", color: if dVal < 0: "#4ADE80" else: "#F8FAFC")
       ]))
       si = si + 1
     if view["partnership"] == true and seats.length == 4:
@@ -1845,17 +2162,20 @@ buildTableScreen(st: Map) -> Map:
       scoreRows.add(ui.divider(color: "#33EAB308"))
       scoreRows.add(ui.text("{tr(st, 'فريق أ:', 'Team A:')} {teamA}  ·  {tr(st, 'فريق ب:', 'Team B:')} {teamB}", size: 11.0, weight: "bold", color: "#FACC15", align: "center"))
 
-  # Build Upper-Middle Felt Area (Table Melds + Optional Overlays)
-  var tableZoneKids = []
+  canDrawNow = isMyTurn and phase == "draw"
+  canDiscardNow = isMyTurn and phase == "play"
+
+  # Build Bright Casino Green Felt Interior (Stock + Center Discard + Melds + Overlays!)
+  var feltKids = []
   if "{view['lastEmote']}".isNotEmpty:
-    tableZoneKids.add(ui.box(bg: "#26EAB308", borderColor: "#55EAB308", borderWidth: 0.8, radius: 8, px: 8, py: 3, child: ui.text("{view['lastEmote']}", size: 10.6, weight: "bold", color: "#FEF3C7", align: "center", maxLines: 1, overflow: "ellipsis")))
+    feltKids.add(ui.box(bg: "#CC181A1F", borderColor: "#66FACC15", borderWidth: 0.9, radius: 9, px: 8, py: 3, child: ui.text("{view['lastEmote']}", size: 10.2, weight: "bold", color: "#FEF3C7", align: "center", maxLines: 1, overflow: "ellipsis")))
 
   if st["showEmotes"] == true:
-    tableZoneKids.add(ui.row(mainSize: "max", gap: 4, children: [
-      ui.expanded(child: actionBtn("🔥 كفو", "send_emote", "#1B2E24", "#FDE68A", "", "#44EAB308", mkMap(["emote", "🔥 كفو!"]))),
-      ui.expanded(child: actionBtn("👏 أحسنت", "send_emote", "#1B2E24", "#A7F3D0", "", "#4410B981", mkMap(["emote", "👏 أحسنت!"]))),
-      ui.expanded(child: actionBtn("😅 يلا", "send_emote", "#1B2E24", "#FDE68A", "", "#44F59E0B", mkMap(["emote", "😅 يلا!"]))),
-      ui.expanded(child: actionBtn("⏳ لحظة", "send_emote", "#1B2E24", "#CBD5E1", "", "#3394A3B8", mkMap(["emote", "⏳ لحظة!"])))
+    feltKids.add(ui.row(mainSize: "max", gap: 4, children: [
+      ui.expanded(child: actionBtn("🔥 كفو", "send_emote", "#1F2329", "#FDE68A", "", "#44EAB308", mkMap(["emote", "🔥 كفو!"]))),
+      ui.expanded(child: actionBtn("👏 أحسنت", "send_emote", "#1F2329", "#A7F3D0", "", "#4410B981", mkMap(["emote", "👏 أحسنت!"]))),
+      ui.expanded(child: actionBtn("😅 يلا", "send_emote", "#1F2329", "#FDE68A", "", "#44F59E0B", mkMap(["emote", "😅 يلا!"]))),
+      ui.expanded(child: actionBtn("⏳ لحظة", "send_emote", "#1F2329", "#CBD5E1", "", "#3394A3B8", mkMap(["emote", "⏳ لحظة!"])))
     ]))
 
   if view["roundOver"] == true:
@@ -1866,181 +2186,159 @@ buildTableScreen(st: Map) -> Map:
       badges.add("🔥 " + tr(st, "هاند صافي ×2!", "PURE HAND ×2!"))
     if view["winnerJokerFinish"] == true:
       badges.add("★ " + tr(st, "تقفيل بالجوكر ×2!", "JOKER FINISH ×2!"))
-    tableZoneKids.add(ui.box(
-      bg: "#EE081E15",
+    feltKids.add(ui.box(
+      bg: "#EE14161A",
       borderColor: "#FACC15",
-      borderWidth: 1.5,
+      borderWidth: 1.6,
       radius: 14,
       padding: 10,
       child: ui.column(gap: 6, crossAlign: "stretch", children: [
         ui.text(
           if view["matchOver"] == true: "🏆 {tr(st, 'انتهت المباراة!', 'Match Over!')} · {winName}" else: "🎉 {tr(st, 'فاز بالجولة:', 'Round Winner:')} {winName}",
-          size: 13.6,
+          size: 13.4,
           weight: "bold",
           color: "#FACC15",
           align: "center"
         ),
         if badges.length > 0:
-          ui.text(badges.join(" · "), size: 11.2, weight: "bold", color: "#FB923C", align: "center"),
+          ui.text(badges.join(" · "), size: 11.0, weight: "bold", color: "#FB923C", align: "center"),
         ui.column(gap: 3, crossAlign: "stretch", children: scoreRows),
         if "{st['lanRole']}" != "client":
           ui.row(mainSize: "max", gap: 6, children: [
-            ui.expanded(child: actionBtn(if view["matchOver"] == true: tr(st, "مباراة جديدة 🃏", "New Match 🃏") else: tr(st, "الجولة التالية ▶", "Next Round ▶"), "next_round", "#EAB308", "#1C1303", "skip_next", "#FEF08A")),
-            actionBtn(tr(st, "القائمة", "Menu"), "leave_lan", "#11281F", "#FEF3C7", "home", "#44EAB308")
+            ui.expanded(child: actionBtn(if view["matchOver"] == true: tr(st, "مباراة جديدة", "New Match") else: tr(st, "الجولة التالية", "Next Round"), "next_round", "#EAB308", "#1C1303", "skip_next", "#FEF08A")),
+            actionBtn(tr(st, "القائمة", "Menu"), "leave_lan", "#22252C", "#FEF3C7", "home", "#44EAB308")
           ])
         else:
-          ui.text(tr(st, "بانتظار المضيف لبدء الجولة التالية...", "Waiting for host..."), size: 10.6, color: "#A7F3D0", align: "center")
+          ui.text(tr(st, "بانتظار المضيف لبدء الجولة التالية...", "Waiting for host..."), size: 10.4, color: "#A7F3D0", align: "center")
       ])
     ))
   else if st["showScores"] == true:
-    tableZoneKids.add(ui.box(
-      bg: "#DD061711",
-      borderColor: "#55EAB308",
+    feltKids.add(ui.box(
+      bg: "#EE14161A",
+      borderColor: "#66EAB308",
       borderWidth: 1.0,
       radius: 12,
       padding: 9,
       child: ui.column(gap: 4, crossAlign: "stretch", children: [
-        ui.text(tr(st, "📊 النقاط (الأقل هو الفائز)", "📊 Scores (Lowest Wins)"), size: 11.2, weight: "bold", color: "#FACC15"),
+        ui.text(tr(st, "النقاط (الأقل هو الفائز)", "Scores (Lowest Wins)"), size: 11.2, weight: "bold", color: "#FACC15"),
         ui.column(gap: 3, crossAlign: "stretch", children: scoreRows)
       ])
     ))
   else:
-    # Clean Table Melds Display
-    if meldWidgets.length == 0:
-      tableZoneKids.add(ui.box(
-        bg: "#18000000",
-        borderColor: "#22FFFFFF",
-        borderWidth: 0.8,
-        radius: 12,
-        padding: 12,
-        child: ui.column(gap: 3, crossAlign: "center", children: [
-          ui.text(tr(st, "🃏 طاولة اللعب", "🃏 Table Melds"), size: 11.6, weight: "bold", color: "#88A7F3D0"),
-          ui.text(
-            tr(st, "المجموعات النازلة تظهر هنا · اسحب كروتك يميناً ويساراً لتجميعها، وللأعلى للرمي في الوسط", "Laid melds appear here · Drag cards left/right to group, flick UP to discard to center"),
-            size: 10.2,
-            color: "#94A3B8",
-            align: "center"
-          )
-        ])
-      ))
-    else:
-      tableZoneKids.add(ui.row(gap: 6, wrap: true, children: meldWidgets))
+    # DEAD CENTER ON THE BRIGHT GREEN TABLE: Stock Deck + Large Crisp White Center Discard Card!
+    feltKids.add(ui.row(mainSize: "max", align: "center", crossAlign: "center", gap: 14, children: [
+      # Classic Red Patterned Stock Deck
+      ui.box(
+        width: 58,
+        height: 82,
+        bg: "#991B1B",
+        borderColor: if canDrawNow: "#FACC15" else: "#FECACA",
+        borderWidth: if canDrawNow: 2.6 else: 1.4,
+        radius: 9,
+        padding: 4,
+        shadow: true,
+        shadowColor: if canDrawNow: "#CCFACC15" else: "#77000000",
+        shadowBlur: if canDrawNow: 12 else: 6,
+        onTap: "draw_stock",
+        child: ui.box(
+          bg: "#7F1D1D",
+          borderColor: "#55FCA5A5",
+          borderWidth: 1.0,
+          radius: 6,
+          child: ui.column(align: "center", crossAlign: "center", gap: 2, children: [
+            ui.text("{stockCnt}", size: 16.0, weight: "bold", color: "#FEF3C7", maxLines: 1),
+            ui.text(if canDrawNow: tr(st, "اسحب", "DRAW") else: tr(st, "كومة", "DECK"), size: 8.6, weight: "bold", color: if canDrawNow: "#FACC15" else: "#FCA5A5", maxLines: 1)
+          ])
+        )
+      ),
+      # Large Crisp White Center Discard Pile (Tap to take on draw, or tap/flick UP to throw on play!)
+      ui.box(
+        onTap: "center_discard_tap",
+        child: renderCenterDiscardCard(topDisc, canDiscardNow and selIds.length == 1, canDrawNow and topDisc >= 0)
+      )
+    ]))
 
-  if staged.length > 0:
-    tableZoneKids.add(ui.box(
-      bg: "#331D08",
-      borderColor: "#FACC15",
-      borderWidth: 1.0,
-      radius: 10,
-      px: 8,
-      py: 5,
-      child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
-        ui.expanded(child: ui.text("{tr(st, 'مجهّز للنزول:', 'Staged:')} {stagedPts}/{view['openThreshold']}", size: 10.8, weight: "bold", color: "#FDE68A", maxLines: 1, overflow: "ellipsis")),
-        actionBtn(tr(st, "نزّل الكل ✓", "Meld All ✓"), "commit_meld", "#10B981", "#022C22", "", "#6EE7B7"),
-        actionBtn("✕", "clear_staged", "#3F111A", "#FCA5A5", "", "#EF4444")
+    # Laid Table Melds neatly displayed right on the green felt
+    if meldWidgets.length > 0:
+      feltKids.add(ui.row(gap: 5, wrap: true, children: meldWidgets))
+
+  # Auto-Detected Groups Chips Strip (Tap ✕ on any group to break/dissolve it!)
+  var groupChips = []
+  var gi = 0
+  while gi < detGroups.length:
+    gmObj = detGroups[gi] as Map
+    gCol = groupAccentColor(gi)
+    gLbl = "{gmObj['label']}"
+    gPts = asInt(gmObj["points"], 0)
+    gKey = "{gmObj['key']}"
+    groupChips.add(ui.box(
+      bg: "#262930",
+      borderColor: gCol,
+      borderWidth: 1.3,
+      radius: 9,
+      px: 7,
+      py: 3,
+      onTap: "break_group",
+      payload: mkMap(["key", gKey]),
+      child: ui.row(mainSize: "min", gap: 4, crossAlign: "center", children: [
+        ui.box(width: 7, height: 7, circle: true, bg: gCol),
+        ui.text("{gLbl} · {gPts}", size: 9.6, weight: "bold", color: "#F8FAFC", maxLines: 1),
+        ui.text("✕", size: 9.4, weight: "bold", color: "#FCA5A5", maxLines: 1)
       ])
     ))
+    gi = gi + 1
 
-  # Center Arena (DEAD CENTER OF TABLE — سحب + رمي الكروت في الوسط!)
-  canDrawNow = isMyTurn and phase == "draw"
-  canDiscardNow = isMyTurn and phase == "play"
-  centerArena = ui.box(
-    bg: "#26000000",
-    borderColor: if canDrawNow: "#66FACC15" else: "{pal['border']}",
-    borderWidth: 1.0,
-    radius: 16,
-    px: 10,
-    py: 7,
-    child: ui.row(mainSize: "max", align: "center", crossAlign: "center", gap: 14, children: [
-      # Stock Pile (سحب)
-      ui.box(
-        bg: "#123426",
-        borderColor: if canDrawNow: "#FACC15" else: "#55EAB308",
-        borderWidth: if canDrawNow: 2.2 else: 1.1,
-        radius: 11,
-        px: 12,
-        py: 7,
-        shadow: canDrawNow,
-        shadowColor: "#88FACC15",
-        shadowBlur: 10,
-        onTap: "draw_stock",
-        child: ui.column(align: "center", crossAlign: "center", gap: 2, children: [
-          ui.text("🃏 {stockCnt}", size: 13.5, weight: "bold", color: "#FACC15"),
-          ui.text(if canDrawNow: tr(st, "اسحب ورقة", "Draw Card") else: tr(st, "السحب", "Stock"), size: 10.0, weight: "bold", color: if canDrawNow: "#FEF3C7" else: "#94A3B8")
-        ])
-      ),
-      # Center Discard Drop Zone (منطقة الرمي في الوسط!)
-      ui.box(
-        bg: if (canDiscardNow and selIds.length == 1): "#3D2B08" else: "#22000000",
-        borderColor: if (canDiscardNow and selIds.length == 1): "#FACC15" else: (if canDrawNow and topDisc >= 0: "#34D399" else: "#44FFFFFF"),
-        borderWidth: if (canDiscardNow and selIds.length == 1): 2.0 else: 1.1,
-        radius: 12,
-        px: 10,
-        py: 5,
-        onTap: "center_discard_tap",
-        child: ui.row(mainSize: "min", crossAlign: "center", gap: 8, children: [
-          if topDisc >= 0:
-            renderPlayingCard(topDisc, false, true)
-          else:
-            ui.box(width: 32, height: 44, bg: "#1A000000", borderColor: "#33FFFFFF", borderWidth: 1.0, radius: 7, child: ui.center(child: ui.text("—", size: 14.0, color: "#64748B"))),
-          ui.column(gap: 1, crossAlign: "start", children: [
-            ui.text(
-              if canDrawNow and topDisc >= 0: tr(st, "خذ من الوسط", "Take Center")
-              else if canDiscardNow and selIds.length == 1: tr(st, "⬆ ارمِ هنا", "⬆ Drop Here")
-              else: tr(st, "وسط الطاولة", "Center Pile"),
-              size: 10.8,
-              weight: "bold",
-              color: if (canDiscardNow and selIds.length == 1): "#FACC15" else: (if canDrawNow and topDisc >= 0: "#34D399" else: "#CBD5E1")
-            ),
-            ui.text(
-              if canDiscardNow: tr(st, "أو اسحب الكرت للأعلى", "Or flick card UP") else: tr(st, "رمي الكروت هنا", "Discard zone"),
-              size: 9.0,
-              color: "#94A3B8"
-            )
-          ])
-        ])
-      )
-    ])
-  )
+  # Contextual Primary Action Strip right above the Hand Fan
+  var ctxBtns = []
+  if canLayDetected:
+    layLbl = if detPureHand: "🔥 " + tr(st, "نزول هاند صافي! ({detTotalPts})", "PURE HAND! ({detTotalPts})") else: tr(st, "نزّل التجميعات ({detTotalPts + stagedPts})", "Lay Melds ({detTotalPts + stagedPts})")
+    ctxBtns.add(actionBtn(layLbl, "lay_detected_groups", if detPureHand: "#EAB308" else: "#10B981", if detPureHand: "#1C1303" else: "#022C22", "check_circle", "#FEF08A"))
+  else if detGroups.length > 0 and (not myOpened):
+    ctxBtns.add(ui.box(
+      bg: "#262930",
+      borderColor: "#55F59E0B",
+      borderWidth: 1.0,
+      radius: 9,
+      px: 8,
+      py: 5,
+      child: ui.text("{tr(st, 'التجميعات:', 'Melds:')} {detTotalPts}/{openThr}", size: 10.2, weight: "bold", color: "#FDE68A", maxLines: 1)
+    ))
 
-  # Smart Contextual Single-Row Action Bar right above your hand
-  var actionBtns = [
-    actionBtn(
-      if "{st['sortMode']}" == "suit": tr(st, "لون", "Suit") else: tr(st, "رقم", "Rank"),
-      "toggle_sort",
-      "#11281F",
-      "#A7F3D0",
-      "sort",
-      "#3334D399"
-    ),
-    actionBtn(tr(st, "تلميح", "Hint"), "smart_hint", "#1A2538", "#93C5FD", "lightbulb", "#3B82F6")
-  ]
-
-  if selValid:
-    thrNow = asInt(view["openThreshold"], 51)
-    if (not myOpened) and (stagedPts + selPts < thrNow) and (visibleHandIds.length - selIds.length > 1):
-      actionBtns.add(actionBtn("+ {tr(st, 'جهّز', 'Stage')} ({selPts})", "stage_selected", "#2E230B", "#FDE68A", "layers", "#EAB308"))
-    else:
-      actionBtns.add(actionBtn("✓ {tr(st, 'نزّل', 'Meld')} ({stagedPts + selPts})", "commit_meld", "#10B981", "#022C22", "check_circle", "#6EE7B7"))
-  else if staged.length > 0:
-    actionBtns.add(actionBtn("✓ {tr(st, 'نزّل المجهّز', 'Meld Staged')}", "commit_meld", "#10B981", "#022C22", "check_circle", "#6EE7B7"))
+  if selValid and (not canLayDetected):
+    if (not myOpened) and (stagedPts + selPts < openThr) and (visibleHandIds.length - selIds.length > 1):
+      ctxBtns.add(actionBtn("+ {tr(st, 'جهّز', 'Stage')} ({selPts})", "stage_selected", "#2E230B", "#FDE68A", "layers", "#EAB308"))
+    else if isMyTurn and phase == "play":
+      ctxBtns.add(actionBtn(tr(st, "نزّل المحدد ({stagedPts + selPts})", "Meld Selected ({stagedPts + selPts})"), "commit_meld", "#10B981", "#022C22", "check_circle", "#6EE7B7"))
 
   if canDiscardNow and selIds.length == 1:
-    actionBtns.add(actionBtn(tr(st, "⬆ ارمِ بالوسط", "⬆ Throw Center"), "discard_selected", "#EAB308", "#1C1303", "north", "#FEF08A"))
+    ctxBtns.add(actionBtn(tr(st, "ارمِ بالوسط", "Discard Center"), "discard_selected", "#EAB308", "#1C1303", "north", "#FEF08A"))
 
-  # Live concise turn / status pill
+  # Live concise turn / status toast
   var statusLine = ""
   if "{st['toast']}".isNotEmpty:
     statusLine = "{st['toast']}"
-  else if selValid:
-    kLbl = if selKind == "set": tr(st, "مجموعة", "Set") else: tr(st, "سلسلة", "Run")
-    statusLine = "✓ {kLbl} ({selPts} {tr(st, 'نقطة', 'pts')}) — {tr(st, 'اضغط نزّل على الطاولة', 'Tap Meld')}"
   else if canDrawNow:
-    statusLine = tr(st, "دورك: اسحب ورقة من السحب أو الوسط", "Your turn: Draw from Stock or Center")
+    statusLine = tr(st, "دورك: اسحب ورقة من الكومة الحمراء أو الوسط", "Your turn: Draw from red Deck or Center card")
+  else if canLayDetected:
+    statusLine = tr(st, "تجميعاتك جاهزة ({detTotalPts} نقطة) — اضغط «نزّل التجميعات» أو ارمِ ورقة للأعلى", "Melds ready ({detTotalPts} pts) — tap Lay Melds or flick a card UP")
   else if canDiscardNow:
-    statusLine = tr(st, "حرّك الكروت لتجميعها · اسحب كرتاً للأعلى للرمي في الوسط", "Drag cards to group · Flick a card UP to throw to center")
+    statusLine = tr(st, "اسحب الكروت يميناً/يساراً للتجميع · اسحب ورقة للأعلى للرمي بالوسط", "Slide cards left/right to group · Flick a card UP to discard")
   else:
-    statusLine = tr(st, "⏳ دور {turnName}...", "⏳ {turnName}'s turn...")
+    statusLine = tr(st, "دور {turnName}...", "{turnName}'s turn...")
+
+  # The Chrome-Bezeled Bright Casino Green Felt Table (Jawaker Iconic Frame!)
+  greenTableBox = ui.box(
+    gradient: ["#239B3E", "#166E29"],
+    gradientDir: "vertical",
+    borderColor: "#CBD5E1",
+    borderWidth: 3.5,
+    radius: 22,
+    padding: 8,
+    shadow: true,
+    shadowColor: "#99000000",
+    shadowBlur: 14,
+    child: ui.column(scroll: true, gap: 7, crossAlign: "stretch", children: feltKids)
+  )
 
   return ui.ticker(
     key: "hand_table_ticker",
@@ -2048,76 +2346,113 @@ buildTableScreen(st: Map) -> Map:
     running: needsTick,
     onTick: "table_tick",
     child: ui.box(
-      gradient: ["{pal['bg1']}", "{pal['bg2']}"],
-      child: ui.column(padding: 7, gap: 5, crossAlign: "stretch", children: [
-        # 1. Slim Top HUD Bar
+      gradient: ["#202226", "#131417"],
+      gradientDir: "vertical",
+      child: ui.column(padding: 6, gap: 4, crossAlign: "stretch", children: [
+        # 1. Slim Jawaker Top Bar
         ui.box(
-          bg: "#CC04120D",
-          borderColor: "{pal['border']}",
+          bg: "#CC141519",
+          borderColor: "#33FFFFFF",
           borderWidth: 0.8,
-          radius: 12,
-          px: 8,
-          py: 5,
+          radius: 11,
+          px: 7,
+          py: 4,
           child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
-            ui.box(bg: "#11281F", borderColor: "#44EAB308", borderWidth: 0.8, radius: 8, px: 7, py: 4, onTap: "leave_lan", child: ui.icon("arrow_back", size: 15, color: "#FEF3C7")),
+            ui.box(bg: "#26282F", borderColor: "#44CBD5E1", borderWidth: 0.8, radius: 8, px: 7, py: 4, onTap: "leave_lan", child: ui.icon("arrow_back", size: 15, color: "#F8FAFC")),
             ui.expanded(child: ui.text(
               "{if isMyTurn: '✨ ' else: ''}{if isMyTurn: tr(st, 'دورك الآن', 'Your Turn') else: turnName} · {tr(st, 'جولة', 'R')}{view['round']}/{view['totalRounds']}",
-              size: 11.8,
+              size: 11.4,
               weight: "bold",
-              color: if isMyTurn: "#FACC15" else: "#A7F3D0",
+              color: if isMyTurn: "#FACC15" else: "#E2E8F0",
               align: "center",
               maxLines: 1,
               overflow: "ellipsis"
             )),
             ui.row(mainSize: "min", gap: 4, children: [
-              ui.box(bg: "#11281F", borderColor: "#3334D399", borderWidth: 0.8, radius: 8, px: 7, py: 4, onTap: "toggle_emotes", child: ui.text("😄", size: 12.0)),
-              ui.box(bg: "#11281F", borderColor: "#33EAB308", borderWidth: 0.8, radius: 8, px: 7, py: 4, onTap: "toggle_scores", child: ui.text("📊", size: 12.0))
+              ui.box(bg: "#26282F", borderColor: "#33FFFFFF", borderWidth: 0.8, radius: 8, px: 7, py: 4, onTap: "toggle_emotes", child: ui.icon("chat", size: 15, color: "#FEF3C7")),
+              ui.box(bg: "#26282F", borderColor: "#33FFFFFF", borderWidth: 0.8, radius: 8, px: 7, py: 4, onTap: "toggle_scores", child: ui.icon("leaderboard", size: 15, color: "#FACC15"))
             ])
           ])
         ),
 
-        # 2. Compact Opponents Row
-        if oppWidgets.length > 0:
-          ui.row(mainSize: "max", gap: 5, children: oppWidgets),
+        # 2. Top Seated Opponent (Jawaker Table Top Edge!)
+        if topOpp != null:
+          ui.center(child: renderOpponentPod((topOpp as Map)["seat"] as Map, (topOpp as Map)["active"] == true, false)),
 
-        # 3. Table Melds Zone (Expands to fill available felt, scrolls cleanly if many melds!)
+        # 3. Middle Arena: Left Opponent + Chrome-Bezeled Green Casino Table + Right Opponent!
         ui.expanded(
-          child: ui.box(
-            bg: "#1C000000",
-            borderColor: "#22FFFFFF",
-            borderWidth: 0.8,
-            radius: 14,
-            padding: 7,
-            child: ui.column(scroll: true, gap: 6, crossAlign: "stretch", children: tableZoneKids)
+          child: ui.ltr(
+            child: ui.row(mainSize: "max", crossAlign: "stretch", gap: 4, children: [
+              if leftOpp != null:
+                ui.center(child: renderOpponentPod((leftOpp as Map)["seat"] as Map, (leftOpp as Map)["active"] == true, true)),
+              ui.expanded(child: greenTableBox),
+              if rightOpp != null:
+                ui.center(child: renderOpponentPod((rightOpp as Map)["seat"] as Map, (rightOpp as Map)["active"] == true, true))
+            ])
           )
         ),
 
-        # 4. DEAD CENTER: Stock Pile & Center Discard Drop Zone!
-        centerArena,
+        # 4. Compact Status + Auto-Detected Groups & Meld Action Bar
+        if groupChips.length > 0 or ctxBtns.length > 0:
+          ui.box(
+            bg: "#CC181A1F",
+            borderColor: if canLayDetected: "#10B981" else: "#22FFFFFF",
+            borderWidth: 0.9,
+            radius: 10,
+            px: 6,
+            py: 4,
+            child: ui.column(gap: 4, crossAlign: "stretch", children: [
+              if groupChips.length > 0:
+                ui.row(gap: 4, wrap: true, children: groupChips),
+              if ctxBtns.length > 0:
+                ui.row(gap: 5, wrap: true, children: ctxBtns)
+            ])
+          )
+        else:
+          ui.text(statusLine, size: 10.0, weight: "bold", color: if isMyTurn: "#FDE68A" else: "#94A3B8", align: "center", maxLines: 1, overflow: "ellipsis"),
 
-        # 5. Player Hand Area (Contextual Action Strip + Smooth Drag-to-Group & Flick-Up Fan!)
+        # 5. Jawaker-Style Overlapping Crisp Hand Fan (Instant Drag Left/Right + Flick UP to Discard!)
+        ui.reorderableRow(
+          key: "player_hand_fan",
+          itemWidth: 56,
+          height: 100,
+          gap: 3,
+          fitWidth: true,
+          onReorder: "reorder_hand_card",
+          onFlickUp: if canDiscardNow: "flick_discard_card" else: null,
+          flickThreshold: 40,
+          flickLabel: tr(st, "⬆ رمي بالوسط", "⬆ Throw Center"),
+          children: handWidgets
+        ),
+
+        # 6. Jawaker-Style Bottom Player Profile & Quick Tools Bar
         ui.box(
-          bg: "#38000000",
-          borderColor: if isMyTurn: "#66FACC15" else: "{pal['border']}",
-          borderWidth: 1.0,
-          radius: 15,
-          px: 6,
-          py: 6,
-          child: ui.column(gap: 5, crossAlign: "stretch", children: [
-            ui.text(statusLine, size: 10.4, weight: "bold", color: if isMyTurn: "#FEF3C7" else: "#94A3B8", align: "center", maxLines: 1, overflow: "ellipsis"),
-            ui.row(gap: 5, wrap: true, children: actionBtns),
-            ui.reorderableRow(
-              key: "player_hand_fan",
-              itemWidth: 54,
-              height: 98,
-              gap: 4,
-              fitWidth: true,
-              onReorder: "reorder_hand_card",
-              onFlickUp: if canDiscardNow: "flick_discard_card" else: null,
-              flickThreshold: 44,
-              flickLabel: tr(st, "⬆ رمي بالوسط", "⬆ Throw Center"),
-              children: handWidgets
-            )
+          bg: "#EE121316",
+          borderColor: if isMyTurn: "#66FACC15" else: "#22FFFFFF",
+          borderWidth: 0.9,
+          radius: 11,
+          px: 7,
+          py: 4,
+          child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 5, children: [
+            # Player Avatar + Name + Score
+            ui.expanded(
+              child: ui.row(mainSize: "min", gap: 5, crossAlign: "center", children: [
+                ui.box(
+                  width: 28,
+                  height: 28,
+                  circle: true,
+                  bg: "#26282F",
+                  borderColor: if isMyTurn: "#FACC15" else: "#64748B",
+                  borderWidth: 1.5,
+                  child: ui.center(child: ui.icon("person", size: 16, color: if isMyTurn: "#FACC15" else: "#E2E8F0"))
+                ),
+                ui.expanded(child: ui.text("{myName} ({myScore})", size: 10.6, weight: "bold", color: "#F8FAFC", maxLines: 1, overflow: "ellipsis"))
+              ])
+            ),
+            # Smart Auto-Group + Sort + Hint Tools
+            actionBtn(tr(st, "تجميع تلقائي", "Auto Group"), "auto_arrange_hand", "#123828", "#6EE7B7", "auto_awesome", "#10B981"),
+            actionBtn(if "{st['sortMode']}" == "suit": tr(st, "لون", "Suit") else: tr(st, "رقم", "Rank"), "toggle_sort", "#23262E", "#CBD5E1", "sort", "#4494A3B8"),
+            ui.box(bg: "#1A2538", borderColor: "#3B82F6", borderWidth: 0.9, radius: 9, px: 7, py: 5, onTap: "smart_hint", child: ui.icon("lightbulb", size: 14, color: "#93C5FD"))
           ])
         )
       ])
@@ -2687,6 +3022,81 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
         for sf in stagedFlat:
           vis.add(sf)
         st["handOrder"] = vis
+        st["brokenGroupKeys"] = []
+    return st
+
+  if action == "auto_arrange_hand":
+    view = activeTableView(st)
+    if view != null:
+      arranged = autoArrangeHandByMelds(asList(view["myHand"]), "{st['sortMode']}")
+      st["handOrder"] = arranged
+      st["brokenGroupKeys"] = []
+      st["selectedIds"] = []
+      det = detectOrderedHandGroups(arranged, [])
+      gList = asList(det["groups"])
+      if gList.length > 0:
+        st["toast"] = tr(st, "✨ تم اكتشاف وتجميع {gList.length} تجميعة ({det['totalPoints']} نقطة)!", "✨ Auto-grouped {gList.length} meld(s) ({det['totalPoints']} pts)!")
+      else:
+        st["toast"] = tr(st, "تم ترتيب الأوراق — اسحب الكروت لتكوين تجميعة جديدة", "Cards sorted — slide cards together to form melds")
+    return st
+
+  if action == "break_group":
+    gKey = "{payload['key']}"
+    if gKey.isNotEmpty:
+      var bk = []
+      for x in asList(st["brokenGroupKeys"]):
+        bk.add("{x}")
+      if not listContainsStr(bk, gKey):
+        bk.add(gKey)
+      st["brokenGroupKeys"] = bk
+      st["toast"] = tr(st, "تم فك علامة التجميعة — يمكنك تحريك أوراقها بحرية", "Ungrouped meld — move its cards freely")
+    return st
+
+  if action == "lay_detected_groups":
+    view = activeTableView(st)
+    if view != null:
+      curOrder = resolveOrderedHand(asList(view["myHand"]), asList(st["handOrder"]))
+      var stagedFlat = []
+      for sg in asList(st["stagedMelds"]):
+        for sc in asList(sg):
+          stagedFlat.add(asInt(sc, -1))
+      var vis = []
+      for cid in curOrder:
+        if not listContainsInt(stagedFlat, asInt(cid, -1)):
+          vis.add(asInt(cid, 0))
+      det = detectOrderedHandGroups(vis, asList(st["brokenGroupKeys"]))
+      var groups = []
+      for sg in asList(st["stagedMelds"]):
+        groups.add(copyIntList(asList(sg)))
+      for dm in asList(det["groups"]):
+        dmMap = dm as Map
+        groups.add(copyIntList(asList(dmMap["cards"])))
+      if groups.length == 0:
+        st["toast"] = tr(st, "لا توجد تجميعات مكتملة للنزول بعد", "No complete melds detected yet")
+        return st
+      if "{st['lanRole']}" == "client":
+        msg = mkMap(["kind", "action", "act", "lay_melds", "groups", groups])
+        lan.send(data: msg)
+        st["selectedIds"] = []
+        st["stagedMelds"] = []
+        st["brokenGroupKeys"] = []
+        return st
+      if st["match"] is Map:
+        res = applyLayMelds(st["match"] as Map, 0, groups)
+        if res["ok"] == true:
+          gm = res["match"] as Map
+          st["match"] = gm
+          st["selectedIds"] = []
+          st["stagedMelds"] = []
+          st["brokenGroupKeys"] = []
+          st["toast"] = tr(st, "✓ تم تنزيل التجميعات بنجاح ({res['points']} نقطة)!", "✓ Laid down melds ({res['points']} pts)!")
+          if gm["roundOver"] == true:
+            st = await recordRoundStatsIfNeeded(st, gm)
+          syncAllLanPeers(st)
+        else if "{res['msg']}" == "below_threshold":
+          st["toast"] = tr(st, "مجموع التجميعات {res['points']} أقل من حد النزول ({res['threshold']})", "Total melds {res['points']} below opening threshold ({res['threshold']})")
+        else:
+          st["toast"] = tr(st, "اسحب ورقة أولاً أو أكمل دورك قبل النزول", "Draw a card first before laying melds")
     return st
 
   if action == "flick_discard_card":

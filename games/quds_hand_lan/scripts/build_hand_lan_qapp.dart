@@ -17,11 +17,11 @@ Future<void> main() async {
     id: 'org.quds.hand_lan',
     name: 'Quds Hand LAN',
     nameAr: 'هاند قدس — QR وهوتسبوت',
-    version: '3.0.0',
+    version: '4.0.0',
     description:
-        '100% pure-Quds Arab/Levantine 108-card Hand (Rummy) game for effortless offline Mobile Hotspot & Wi-Fi LAN play via instant QR code pairing! Features full-screen felt table with center discard drop zone, smooth drag-left/right card grouping, upward flick-to-discard, 1-tap Hotspot/Wi-Fi settings, offline camera QR scanner, anti-cheat private hands, 51/30/0 opening, Pure Hand x2, Joker swap, and Smart AI bots.',
+        '100% pure-Quds Arab/Levantine 108-card Hand (Rummy) game with iconic Jawaker-style chrome-bezeled casino green table, 4-edge seated players, large crisp overlapping hand cards, smooth drag-left/right card arranging, automatic contiguous meld detection with color-coded ribbons & 1-tap dissolve/break chips, 1-tap Auto-Group, upward flick-to-discard to center, instant offline QR & Hotspot LAN pairing, Pure Hand x2, Joker swap, and Smart AI bots.',
     descriptionAr:
-        'لعبة الهاند العربية الأصلية (108 أوراق مع الجوكر) مكتوبة 100% بلغة قدس الخالصة للعب السلس بدون إنترنت عبر الهوتسبوت ورمز QR! تصميم طاولة واضح بملء الشاشة مع رمي الكروت في الوسط، تحريك وتجميع الكروت بالسحب يميناً ويساراً، رمي الكرت بالسحب للأعلى، فتح إعدادات الهوتسبوت والواي فاي بضغطة زر، مسح QR فوري بالكاميرا بدون إنترنت، أوراق سرية لكل جهاز، قواعد النزول 51/30/0، هاند صافي ×2، وتبديل الجوكر.',
+        'لعبة الهاند العربية الأصلية (108 أوراق مع الجوكر) مكتوبة 100% بلغة قدس الخالصة بطاولة خضراء احترافية بإطار معدني على طراز جواكر و4 لاعبين حول الطاولة! سحب سلس للكروت يميناً ويساراً للترتيب، اكتشاف تلقائي فوري للتجميعات المتجاورة مع شريط ملوّن موحّد وإمكانية فك أي تجميعة بضغطة، زر تجميع تلقائي، رمي الكرت في الوسط بالسحب للأعلى، ربط فوري بـ QR والهوتسبوت بدون إنترنت، هاند صافي ×2، وتبديل الجوكر.',
     author: 'Quds Runtime Studio',
     category: 'game',
     accentColor: '#EAB308',
@@ -36,7 +36,7 @@ Future<void> main() async {
     List<int>.generate(32, (i) => (i * 89 + 0x4C) & 0xFF),
   );
 
-  stdout.writeln('Packing org.quds.hand_lan v3.0.0 (100% pure Quds + QR/Hotspot + Drag/Flick)...');
+  stdout.writeln('Packing org.quds.hand_lan v4.0.0 (100% pure Quds + Jawaker Table + Auto Meld Detection)...');
   final pkg = QappPackage.build(
     manifest: manifest,
     files: {'main.quds': mainSrc},
@@ -44,7 +44,7 @@ Future<void> main() async {
     iconPng: iconPng,
   );
   final rawQapp = QappCodec.encode(pkg, signingSeed: seed);
-  final outPath = '$projectRoot/dist/quds_hand_lan_v3.0.0.qapp';
+  final outPath = '$projectRoot/dist/quds_hand_lan_v4.0.0.qapp';
   File(outPath).writeAsBytesSync(rawQapp, flush: true);
   final kb = (rawQapp.length / 1024.0).toStringAsFixed(1);
   stdout.writeln('Built $outPath (${rawQapp.length} bytes / $kb KB)');
@@ -64,7 +64,7 @@ Future<void> main() async {
   }
   stdout.writeln('  1/12 Package build, Ed25519 signature & ABI check PASSED ($kb KB)!');
 
-  // 2. Pure-Quds Hand Rules + QR Payload Parser + Reorder Helpers Verification
+  // 2. Pure-Quds Hand Rules + Automatic Contiguous Meld Detection + Break Group + QR Parser Verification
   final basePol = QudsExecutionPolicy.scientific();
   final rulesSession = QudsSession(
     policy: basePol.copyWith(
@@ -86,22 +86,28 @@ Future<void> main() async {
       throw StateError('Pure Quds compilation/load failed: ${loadRes.error}');
     }
     final checkRes = await rulesSession.run('''
-s1 = validateMeld([12, 25, 38])
-rHi = validateMeld([11, 12, 0])
-rLo = validateMeld([13, 104, 15])
-qrUrl = buildQrConnectUrl("192.168.43.1", 41975, "Room1")
-qrParsed = parseQrConnectPayload(qrUrl)
-reord = reorderIntList([10, 20, 30, 40], 0, 2)
-[s1["valid"], s1["points"], rHi["valid"], rHi["points"], rLo["valid"], rLo["points"], qrParsed["ok"], qrParsed["ip"], qrParsed["port"], reord[2]]
+_s1 = validateMeld([12, 25, 38])
+_rHi = validateMeld([11, 12, 0])
+_rLo = validateMeld([13, 104, 15])
+_qrUrl = buildQrConnectUrl("192.168.43.1", 41975, "Room1")
+_qrParsed = parseQrConnectPayload(_qrUrl)
+_reord = reorderIntList([10, 20, 30, 40], 0, 2)
+# Auto contiguous meld detection: [K♠, K♥, K♦, 2♣, 4♥, 5♥, 6♥] => 2 groups (30 + 15 = 45 pts)
+_det = detectOrderedHandGroups([12, 25, 38, 40, 16, 17, 18], [])
+_detGroups = asList(_det["groups"])
+_firstKey = "{(_detGroups[0] as Map)['key']}"
+# Breaking the first group dissolves it leaving only the second group (15 pts)!
+_detBroken = detectOrderedHandGroups([12, 25, 38, 40, 16, 17, 18], [_firstKey])
+[_s1["valid"], _s1["points"], _rHi["valid"], _rHi["points"], _rLo["valid"], _rLo["points"], _qrParsed["ok"], _qrParsed["ip"], _qrParsed["port"], _reord[2], _detGroups.length, _det["totalPoints"], asList(_detBroken["groups"]).length, _detBroken["totalPoints"]]
 ''');
     if (!checkRes.succeeded) {
-      throw StateError('Rules/QR/Reorder check failed: ${checkRes.error}');
+      throw StateError('Rules/AutoMeld/QR check failed: ${checkRes.error}');
     }
-    final expected = [true, 30, true, 31, true, 6, true, '192.168.43.1', 41975, 10];
+    final expected = [true, 30, true, 31, true, 6, true, '192.168.43.1', 41975, 10, 2, 45, 1, 15];
     if ('${checkRes.value}' != '$expected') {
       throw StateError('Checks mismatch! Expected $expected, got ${checkRes.value}');
     }
-    stdout.writeln('  2/12 Pure-Quds 108-Card Rules, QR Parser & Hand Reorder Logic PASSED!');
+    stdout.writeln('  2/12 Pure-Quds 108-Card Rules, Auto Contiguous Meld Detection, Break Group & QR Parser PASSED!');
   } finally {
     await rulesSession.dispose();
   }
@@ -281,5 +287,5 @@ reord = reorderIntList([10, 20, 30, 40], 0, 2)
     if (tmpClientDir.existsSync()) tmpClientDir.deleteSync(recursive: true);
   }
 
-  stdout.writeln('\nALL 12/12 PURE-QUDS HAND LAN v3.0.0 E2E VERIFICATIONS PASSED!');
+  stdout.writeln('\nALL 12/12 PURE-QUDS HAND LAN v4.0.0 E2E VERIFICATIONS PASSED!');
 }
