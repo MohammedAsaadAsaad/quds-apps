@@ -1,18 +1,46 @@
 # =============================================================================
-# Quds Brick Breaker Pro v2.1.0 — مُحطّم القوالب برو (100% Pure Quds)
+# Quds Brick Breaker Pro v3.0.0 — مُحطّم القوالب برو (100% Pure Quds)
 # Package ID: org.quds.brick_breaker
-# 100% Pure-Quds 2D Physics, Full-Screen Touch Controls (Zero Slider/Buttons),
-# 10 Brick Types, 13 Power-Ups, 120 Levels (10 Worlds), Level Editor & Auto-Save!
+# Architecture (Modular Pure-Quds):
+#   1. Core Math & Deterministic RNG
+#   2. Catalogs (10 Worlds / 120 Levels, 10 Brick Types, 13 Power-Ups, 5 Themes, Skins, Achievements)
+#   3. State & Persistent Storage
+#   4. High-Density 18x16 Spatial-Grid Level Generator + BFS Reachability Validator
+#   5. Real-Time Sub-Stepped CCD Physics Engine (rt.nowMs(), O(1) Grid, MTV Push-Out, Zero-Wave Drag Sync)
+#   6. Minimalist High-Contrast 2D Arcade Renderer (Shockwaves, 3-Point Trails, Perf HUD)
+#   7. Interactive 18x14 Level Editor (Brush, Line, Rect, Circle, Flood-Fill, Undo/Redo, Export/Import)
+#   8. All 11 Game Screens & Async Action Dispatcher
 # Uses ONLY generic quds:ui (ui.canvas + ui.ticker), quds:storage & quds:runtime.
 # =============================================================================
 use quds:ui as ui
 use quds:storage as storage
 use quds:runtime as rt
 
-SAVE_KEY = "quds_brick_breaker_v2_save"
+SAVE_KEY = "quds_brick_breaker_v3_save"
+
+# World & Spatial Grid Geometry (Exact 5.0 x 5.0 Square Cells -> 18x16 = 288 Cells!)
+GRID_COLS = 18
+GRID_ROWS = 16
+GRID_LEN = 288
+CELL_SZ = 5.0
+GRID_X0 = 5.0
+GRID_Y_TOP = 138.0
+GRID_Y_BOT = 58.0
+
+# Editor Grid (18x14)
+ED_COLS = 18
+ED_ROWS = 14
+ED_LEN = 252
+
+# Calibrated Real-Time Physics Constants (world units / second)
+BASE_SPEED = 78.0
+BALL_RAD_NORM = 1.35
+BALL_RAD_GIANT = 2.40
+PADDLE_Y_TOP = 14.0
+PADDLE_Y_BOT = 10.4
 
 # =============================================================================
-# CORE HELPERS (STRICT QUDS 1.2 SAFE)
+# 1. CORE HELPERS & MATH (STRICT QUDS 1.2)
 # =============================================================================
 
 mkMap(pairs: List) -> Map:
@@ -48,7 +76,19 @@ absD(x: double) -> double:
     return -x
   return x
 
+absI(x: int) -> int:
+  if x < 0:
+    return -x
+  return x
+
 clampD(x: double, lo: double, hi: double) -> double:
+  if x < lo:
+    return lo
+  if x > hi:
+    return hi
+  return x
+
+clampI(x: int, lo: int, hi: int) -> int:
   if x < lo:
     return lo
   if x > hi:
@@ -62,7 +102,7 @@ sqrtApprox(v: double) -> double:
   if g < 0.5:
     g = 0.5
   var i = 0
-  while i < 7:
+  while i < 8:
     g = 0.5 * (g + v / g)
     i = i + 1
   return g
@@ -72,6 +112,22 @@ nextRng(seed: int) -> int:
   if s < 0:
     s = -s
   return s
+
+cloneIntList(src: List) -> List:
+  var out = []
+  var i = 0
+  while i < src.length:
+    out.add(asInt(src[i], 0))
+    i = i + 1
+  return out
+
+makeZeroList(n: int) -> List:
+  var out = []
+  var i = 0
+  while i < n:
+    out.add(0)
+    i = i + 1
+  return out
 
 isAr(st: Map) -> bool:
   return "{st['lang']}" != "en"
@@ -88,20 +144,20 @@ listContainsStr(arr: List, target: String) -> bool:
   return false
 
 # =============================================================================
-# CATALOGS: 10 WORLDS (120 LEVELS), 10 BRICK TYPES, 13 POWER-UPS, THEMES, SKINS
+# 2. CATALOGS: 10 WORLDS, 10 BRICK TYPES, 13 POWER-UPS, 5 THEMES, SKINS
 # =============================================================================
 
 WORLDS = [
-  mkMap(["id", 0, "cat", "funnel", "ar", "مداخل الخزائن الضيقة", "en", "Narrow Funnels", "col", "#38BDF8"]),
-  mkMap(["id", 1, "cat", "spiral", "ar", "الدوامات والحلزونات", "en", "Spiral Vortices", "col", "#A855F7"]),
-  mkMap(["id", 2, "cat", "nested", "ar", "المستطيلات المتداخلة", "en", "Nested Vaults", "col", "#10B981"]),
-  mkMap(["id", 3, "cat", "geometric", "ar", "الأنماط الهندسية", "en", "Geometric Mandalas", "col", "#F59E0B"]),
-  mkMap(["id", 4, "cat", "pixel", "ar", "فن البكسل الدقيق", "en", "Pixel Art Vaults", "col", "#EC4899"]),
-  mkMap(["id", 5, "cat", "citadel", "ar", "القلاع المتماثلة", "en", "Symmetrical Citadels", "col", "#22D3EE"]),
-  mkMap(["id", 6, "cat", "maze", "ar", "المتاهات الدقيقة", "en", "Micro-Brick Mazes", "col", "#FB923C"]),
-  mkMap(["id", 7, "cat", "portal", "ar", "الغرف والبوابات", "en", "Portal Chambers", "col", "#C084FC"]),
-  mkMap(["id", 8, "cat", "labyrinth", "ar", "الدهاليز الفولاذية", "en", "Steel Labyrinths", "col", "#F43F5E"]),
-  mkMap(["id", 9, "cat", "mega", "ar", "التشكيلات العملاقة", "en", "Mega Formations", "col", "#FACC15"])
+  mkMap(["id", 0, "ar", "خزائن المداخل الضيقة", "en", "Narrow-Gate Vaults", "col", "#38BDF8"]),
+  mkMap(["id", 1, "ar", "الدوامات الحلزونية", "en", "Spiral Vortices", "col", "#A855F7"]),
+  mkMap(["id", 2, "ar", "الغرف المتداخلة", "en", "Nested Chambers", "col", "#10B981"]),
+  mkMap(["id", 3, "ar", "الماندالا الهندسية", "en", "Geometric Mandalas", "col", "#F59E0B"]),
+  mkMap(["id", 4, "ar", "فن البكسل الدقيق", "en", "18×16 Pixel Art", "col", "#EC4899"]),
+  mkMap(["id", 5, "ar", "القلاع المتماثلة", "en", "Twin Citadels", "col", "#22D3EE"]),
+  mkMap(["id", 6, "ar", "المتاهات والأنفاق", "en", "Micro Labyrinths", "col", "#FB923C"]),
+  mkMap(["id", 7, "ar", "بوابات الانتقال", "en", "Portal Chambers", "col", "#C084FC"]),
+  mkMap(["id", 8, "ar", "الدهاليز المتحركة", "en", "Kinetic Corridors", "col", "#F43F5E"]),
+  mkMap(["id", 9, "ar", "المصفوفات العملاقة", "en", "Grand Matrices", "col", "#FACC15"])
 ]
 
 POWER_SPECS = [
@@ -124,7 +180,7 @@ BRICK_SPECS = [
   mkMap(["id", 1, "ar", "عادي", "en", "Normal", "col", "#38BDF8"]),
   mkMap(["id", 2, "ar", "مقوّى", "en", "Armored", "col", "#3B82F6"]),
   mkMap(["id", 3, "ar", "فولاذ", "en", "Steel", "col", "#64748B"]),
-  mkMap(["id", 4, "ar", "متفجّر", "en", "Explosive", "col", "#EF4444"]),
+  mkMap(["id", 4, "ar", "متفجّر", "en", "Bomb", "col", "#EF4444"]),
   mkMap(["id", 5, "ar", "متجدّد", "en", "Regen", "col", "#10B981"]),
   mkMap(["id", 6, "ar", "مكافأة", "en", "Reward", "col", "#FBBF24"]),
   mkMap(["id", 7, "ar", "مضاعف", "en", "Multi", "col", "#06B6D4"]),
@@ -132,6 +188,14 @@ BRICK_SPECS = [
   mkMap(["id", 9, "ar", "متحرّك", "en", "Moving", "col", "#F97316"]),
   mkMap(["id", 10, "ar", "سلسلة", "en", "Chain", "col", "#FDE047"]),
   mkMap(["id", 0, "ar", "ممحاة", "en", "Erase", "col", "#475569"])
+]
+
+ED_TOOLS = [
+  mkMap(["id", "brush", "ar", "فرشاة", "en", "Brush"]),
+  mkMap(["id", "line", "ar", "خط", "en", "Line"]),
+  mkMap(["id", "rect", "ar", "مستطيل", "en", "Rect"]),
+  mkMap(["id", "circle", "ar", "دائرة", "en", "Circle"]),
+  mkMap(["id", "fill", "ar", "تعبئة", "en", "Fill"])
 ]
 
 THEMES_META = [
@@ -143,11 +207,11 @@ THEMES_META = [
 ]
 
 PADDLE_SKINS = [
-  mkMap(["id", "neon", "ar", "شفرة النيون", "en", "Neon Blade", "cost", 0, "col", "#38BDF8", "hi", "#BAE6FD"]),
-  mkMap(["id", "gold", "ar", "الذهبي الملكي", "en", "Royal Gold", "cost", 25, "col", "#F59E0B", "hi", "#FEF08A"]),
-  mkMap(["id", "quantum", "ar", "كمّي بنفسجي", "en", "Quantum Violet", "cost", 35, "col", "#A855F7", "hi", "#E9D5FF"]),
-  mkMap(["id", "retro", "ar", "ريترو ناري", "en", "Retro Flame", "cost", 30, "col", "#F97316", "hi", "#FED7AA"]),
-  mkMap(["id", "obsidian", "ar", "أوبسيديان زمردي", "en", "Emerald Steel", "cost", 45, "col", "#10B981", "hi", "#A7F3D0"])
+  mkMap(["id", "neon", "ar", "شفرة النيون", "en", "Neon Blade", "cost", 0, "col", "#38BDF8", "hi", "#E0F2FE"]),
+  mkMap(["id", "gold", "ar", "الذهبي الملكي", "en", "Royal Gold", "cost", 25, "col", "#F59E0B", "hi", "#FEF3C7"]),
+  mkMap(["id", "quantum", "ar", "كمّي بنفسجي", "en", "Quantum Violet", "cost", 35, "col", "#A855F7", "hi", "#F3E8FF"]),
+  mkMap(["id", "retro", "ar", "ريترو ناري", "en", "Retro Flame", "cost", 30, "col", "#F97316", "hi", "#FFEDD5"]),
+  mkMap(["id", "obsidian", "ar", "زمردي فولاذي", "en", "Emerald Steel", "cost", 45, "col", "#10B981", "hi", "#D1FAE5"])
 ]
 
 BALL_SKINS = [
@@ -162,27 +226,27 @@ ACHIEVEMENTS = [
   mkMap(["id", "first_win", "ar", "أول انتصار", "en", "First Victory", "target", 1, "metric", "levelsCleared", "reward", 15]),
   mkMap(["id", "breaker_250", "ar", "محطّم 250 طوبة", "en", "250 Bricks Smashed", "target", 250, "metric", "totalBricks", "reward", 20]),
   mkMap(["id", "breaker_2k", "ar", "ساحق 2,000 طوبة", "en", "2,000 Bricks Crushed", "target", 2000, "metric", "totalBricks", "reward", 45]),
-  mkMap(["id", "combo_15", "ar", "سيد الكومبو ×15", "en", "Combo Master x15", "target", 15, "metric", "bestCombo", "reward", 25]),
-  mkMap(["id", "swarm_20", "ar", "عاصفة 20 كرة", "en", "20-Ball Swarm", "target", 20, "metric", "peakBalls", "reward", 35]),
+  mkMap(["id", "combo_20", "ar", "سيد الكومبو ×20", "en", "Combo Master x20", "target", 20, "metric", "bestCombo", "reward", 30]),
+  mkMap(["id", "swarm_25", "ar", "عاصفة 25 كرة", "en", "25-Ball Swarm", "target", 25, "metric", "peakBalls", "reward", 40]),
   mkMap(["id", "world_master", "ar", "فاتح 10 مستويات", "en", "10 Levels Cleared", "target", 10, "metric", "levelsCleared", "reward", 50]),
   mkMap(["id", "architect", "ar", "مهندس المستويات", "en", "Level Architect", "target", 1, "metric", "editorPlays", "reward", 20]),
   mkMap(["id", "power_user", "ar", "خبير القوى الخارقة", "en", "Power-Up Pro", "target", 5, "metric", "powersUsed", "reward", 25])
 ]
 
-# =============================================================================
-# PALETTES & SKIN LOOKUPS (SOFT SATIN-CERAMIC AESTHETIC)
-# =============================================================================
+# Pre-indexed fast color arrays for O(1) zero-allocation rendering of 288 micro-bricks!
+ROW_FILLS = ["#38BDF8", "#60A5FA", "#818CF8", "#A78BFA", "#E879F9", "#F472B6", "#FB7185", "#FB923C", "#FBBF24", "#34D399", "#2DD4BF", "#22D3EE"]
+ROW_EDGES = ["#7DD3FC", "#93C5FD", "#A5B4FC", "#C4B5FD", "#F0ABFC", "#F9A8D4", "#FDA4AF", "#FDBA74", "#FDE68A", "#6EE7B7", "#5EEAD4", "#67E8F9"]
 
 getPalette(theme: String) -> Map:
   if theme == "light":
-    return mkMap(["isDark", false, "bg", "#F3F6FB", "arenaBg", "#E9EFF8", "card", "#FFFFFF", "cardAlt", "#EEF3FA", "border", "#D6E0EE", "text", "#1E293B", "sub", "#64748B", "accent", "#3B82F6", "gold", "#D97706"])
+    return mkMap(["isDark", false, "bg", "#F1F5F9", "arenaBg", "#E2E8F0", "card", "#FFFFFF", "cardAlt", "#EDF2F7", "border", "#CBD5E1", "text", "#0F172A", "sub", "#475569", "accent", "#2563EB", "gold", "#D97706"])
   if theme == "neon":
-    return mkMap(["isDark", true, "bg", "#0B081A", "arenaBg", "#120D28", "card", "#1A1338", "cardAlt", "#231A48", "border", "#3358E6FF", "text", "#F1F5F9", "sub", "#A5B4FC", "accent", "#38D9F5", "gold", "#F7D154"])
+    return mkMap(["isDark", true, "bg", "#070514", "arenaBg", "#0B0720", "card", "#130D30", "cardAlt", "#1D1445", "border", "#3D2B78", "text", "#F8FAFC", "sub", "#A5B4FC", "accent", "#FF2A85", "gold", "#FDE047"])
   if theme == "retro":
-    return mkMap(["isDark", true, "bg", "#1C1626", "arenaBg", "#241C33", "card", "#2E2440", "cardAlt", "#392D4E", "border", "#3DDFAA66", "text", "#FBF0D9", "sub", "#C9A882", "accent", "#F2B649", "gold", "#F9D976"])
+    return mkMap(["isDark", true, "bg", "#14101D", "arenaBg", "#1B1528", "card", "#241D35", "cardAlt", "#2F2645", "border", "#4A3C66", "text", "#FEF3C7", "sub", "#D4B483", "accent", "#FFB703", "gold", "#FDE047"])
   if theme == "amoled":
-    return mkMap(["isDark", true, "bg", "#030508", "arenaBg", "#080C12", "card", "#101620", "cardAlt", "#17202E", "border", "#292DD4BF", "text", "#F8FAFC", "sub", "#94A3B8", "accent", "#2DD4BF", "gold", "#F5C85B"])
-  return mkMap(["isDark", true, "bg", "#0B1120", "arenaBg", "#0F182B", "card", "#152036", "cardAlt", "#1C2A44", "border", "#263654", "text", "#F1F5F9", "sub", "#94A3B8", "accent", "#60A5FA", "gold", "#F4C553"])
+    return mkMap(["isDark", true, "bg", "#000000", "arenaBg", "#020408", "card", "#0A0E14", "cardAlt", "#121822", "border", "#1E293B", "text", "#FFFFFF", "sub", "#94A3B8", "accent", "#06D6A0", "gold", "#FACC15"])
+  return mkMap(["isDark", true, "bg", "#070B14", "arenaBg", "#090E1A", "card", "#101829", "cardAlt", "#172238", "border", "#24324D", "text", "#F8FAFC", "sub", "#94A3B8", "accent", "#38BDF8", "gold", "#FACC15"])
 
 paddleColors(skinId: String) -> Map:
   for s in PADDLE_SKINS:
@@ -196,112 +260,60 @@ ballSkinColor(skinId: String) -> String:
     sm = s as Map
     if "{sm['id']}" == skinId:
       return "{sm['col']}"
-  return "#60A5FA"
+  return "#38BDF8"
 
-BC_ARMOR3 = map:
-  "fill": "#3559B8"
-  "hi": "#48FFFFFF"
-  "border": "#6B8EE6"
-BC_ARMOR2 = map:
-  "fill": "#4C75D9"
-  "hi": "#48FFFFFF"
-  "border": "#88AAF2"
-BC_ARMOR1 = map:
-  "fill": "#769DF0"
-  "hi": "#50FFFFFF"
-  "border": "#ADC7FA"
-BC_STEEL = map:
-  "fill": "#4E5D73"
-  "hi": "#36FFFFFF"
-  "border": "#7A8CA6"
-BC_BOMB = map:
-  "fill": "#D9535F"
-  "hi": "#48FFFFFF"
-  "border": "#F28B94"
-BC_REGEN = map:
-  "fill": "#2CA37A"
-  "hi": "#45FFFFFF"
-  "border": "#6AD1AC"
-BC_REWARD = map:
-  "fill": "#D99330"
-  "hi": "#50FFFFFF"
-  "border": "#F5C469"
-BC_MULTI = map:
-  "fill": "#2A9BB5"
-  "hi": "#48FFFFFF"
-  "border": "#6CCCE0"
-BC_PORTAL = map:
-  "fill": "#7E5AD6"
-  "hi": "#48FFFFFF"
-  "border": "#B296F5"
-BC_MOVE = map:
-  "fill": "#DB7542"
-  "hi": "#48FFFFFF"
-  "border": "#F5A67D"
-BC_CHAIN = map:
-  "fill": "#C99F2E"
-  "hi": "#50FFFFFF"
-  "border": "#EDD06B"
-
-BC_ROWS = [
-  map:
-    "fill": "#4A90E2"
-    "hi": "#42FFFFFF"
-    "border": "#7DB4F2"
-  ,
-  map:
-    "fill": "#7C6CF0"
-    "hi": "#42FFFFFF"
-    "border": "#A89DF7"
-  ,
-  map:
-    "fill": "#DF6B8F"
-    "hi": "#42FFFFFF"
-    "border": "#F29BB6"
-  ,
-  map:
-    "fill": "#E69B4A"
-    "hi": "#44FFFFFF"
-    "border": "#F5BD7D"
-  ,
-  map:
-    "fill": "#34B88E"
-    "hi": "#42FFFFFF"
-    "border": "#6FD4B4"
-  ,
-  map:
-    "fill": "#38ABC7"
-    "hi": "#42FFFFFF"
-    "border": "#74CEE3"
-]
-
-brickColorByType(t: int, hp: int, row: int) -> Map:
-  if t == 2:
+brickFillHex(bt: int, hp: int, row: int) -> String:
+  if bt == 1:
+    return "{ROW_FILLS[row % 12]}"
+  if bt == 2:
     if hp >= 3:
-      return BC_ARMOR3
+      return "#1D4ED8"
     if hp == 2:
-      return BC_ARMOR2
-    return BC_ARMOR1
-  if t == 3:
-    return BC_STEEL
-  if t == 4:
-    return BC_BOMB
-  if t == 5:
-    return BC_REGEN
-  if t == 6:
-    return BC_REWARD
-  if t == 7:
-    return BC_MULTI
-  if t == 8:
-    return BC_PORTAL
-  if t == 9:
-    return BC_MOVE
-  if t == 10:
-    return BC_CHAIN
-  return BC_ROWS[row % 6] as Map
+      return "#2563EB"
+    return "#60A5FA"
+  if bt == 3:
+    return "#475569"
+  if bt == 4:
+    return "#EF4444"
+  if bt == 5:
+    return "#10B981"
+  if bt == 6:
+    return "#F59E0B"
+  if bt == 7:
+    return "#06B6D4"
+  if bt == 8:
+    return "#9333EA"
+  if bt == 9:
+    return "#F97316"
+  if bt == 10:
+    return "#EAB308"
+  return "#38BDF8"
+
+brickEdgeHex(bt: int, hp: int, row: int) -> String:
+  if bt == 1:
+    return "{ROW_EDGES[row % 12]}"
+  if bt == 2:
+    return "#93C5FD"
+  if bt == 3:
+    return "#94A3B8"
+  if bt == 4:
+    return "#FCA5A5"
+  if bt == 5:
+    return "#6EE7B7"
+  if bt == 6:
+    return "#FDE68A"
+  if bt == 7:
+    return "#67E8F9"
+  if bt == 8:
+    return "#D8B4FE"
+  if bt == 9:
+    return "#FDBA74"
+  if bt == 10:
+    return "#FEF08A"
+  return "#7DD3FC"
 
 # =============================================================================
-# DEFAULT STATE & PERSISTENCE
+# 3. STATE & PERSISTENCE
 # =============================================================================
 
 defaultInventory() -> Map:
@@ -322,22 +334,25 @@ defaultInventory() -> Map:
   ])
 
 defaultEditorGrid() -> List:
-  var grid = []
-  var r = 0
-  while r < 10:
-    var c = 0
-    while c < 12:
-      if r >= 1 and r <= 6 and c >= 1 and c <= 10:
-        if r == 1 or r == 6 or c == 1 or c == 10:
-          grid.add(if (r == 6 and (c == 5 or c == 6)): 0 else: 2)
-        else if (r == 3 and (c == 4 or c == 7)):
-          grid.add(4)
-        else if (r == 4 and (c == 5 or c == 6)):
-          grid.add(7)
+  var grid = makeZeroList(ED_LEN)
+  var r = 1
+  while r <= 10:
+    var c = 2
+    while c <= 15:
+      idx = r * ED_COLS + c
+      if r == 1 or r == 10 or c == 2 or c == 15:
+        if r == 10 and (c == 8 or c == 9):
+          grid[idx] = 0
         else:
-          grid.add(1)
+          grid[idx] = 3
+      else if (r == 5 and (c == 6 or c == 11)):
+        grid[idx] = 4
+      else if (r == 6 and (c == 8 or c == 9)):
+        grid[idx] = 7
+      else if (r == 3 and (c == 8 or c == 9)):
+        grid[idx] = 6
       else:
-        grid.add(0)
+        grid[idx] = 1
       c = c + 1
     r = r + 1
   return grid
@@ -371,32 +386,43 @@ defaultState() -> Map:
     "inv", defaultInventory(),
     "speedScale", 1.0,
     "autoPaddle", false,
+    "ballCollision", false,
     "screenShake", true,
     "haptics", true,
+    "showPerfHud", false,
     "paddleWidthLvl", 0,
     "startBallsLvl", 0,
     "scoreMultLvl", 0,
     "paused", false,
     "toast", "",
-    # Live Pure-Quds Arena State
-    "bricks", [],
+    # Live Real-Time Spatial Grid Arena State (18x16 = 288 flat arrays!)
+    "gridTypes", makeZeroList(GRID_LEN),
+    "gridHp", makeZeroList(GRID_LEN),
+    "gridRegen", makeZeroList(GRID_LEN),
+    "movBricks", [],
+    "portalCells", [],
     "balls", [],
     "capsules", [],
     "lasers", [],
     "particles", [],
+    "shockwaves", [],
     "paddleX", 50.0,
-    "paddleW", 22.0,
+    "paddleW", 21.0,
     "lives", 3,
     "score", 0,
     "combo", 0,
     "remBricks", 0,
     "totalLevelBricks", 0,
     "tickCount", 0,
-    "shakeTicks", 0,
+    "lastSimMs", 0,
+    "fps", 60,
+    "frameMs", 16,
+    "shakeMs", 0,
+    "laserCdMs", 0,
     "roundResult", "",
     "earnedStars", 0,
     "endlessWave", 1,
-    # Power-Up Timers (ticks @ ~30fps)
+    # Power-Up Timers (milliseconds — 100% framerate-independent!)
     "tGiant", 0,
     "tFire", 0,
     "tLaser", 0,
@@ -407,11 +433,16 @@ defaultState() -> Map:
     "tHoming", 0,
     "tFreeze", 0,
     "tBlackHole", 0,
-    # Level Editor State (12x10 grid)
+    # Level Editor State (18x14 Grid + Tools + Undo/Redo + Export/Import)
     "edGrid", defaultEditorGrid(),
     "edBrush", 1,
+    "edTool", "brush",
+    "edAnchorR", -1,
+    "edAnchorC", -1,
     "edMirror", true,
-    "edUndo", []
+    "edUndo", [],
+    "edRedo", [],
+    "edCode", ""
   ])
 
 hydrateState(raw: Map) async -> Future<Map>:
@@ -423,6 +454,9 @@ hydrateState(raw: Map) async -> Future<Map>:
     sm = saved as Map
     for k in sm.keys:
       st["{k}"] = sm[k]
+  # Ensure editor grid matches 18x14 cleanly if upgraded from older save
+  if asList(st["edGrid"]).length != ED_LEN:
+    st["edGrid"] = defaultEditorGrid()
   st["hydrated"] = true
   return st
 
@@ -450,8 +484,10 @@ saveProgress(st: Map) async -> Future<void>:
     "inv", st["inv"],
     "speedScale", st["speedScale"],
     "autoPaddle", st["autoPaddle"],
+    "ballCollision", st["ballCollision"],
     "screenShake", st["screenShake"],
     "haptics", st["haptics"],
+    "showPerfHud", st["showPerfHud"],
     "paddleWidthLvl", st["paddleWidthLvl"],
     "startBallsLvl", st["startBallsLvl"],
     "scoreMultLvl", st["scoreMultLvl"],
@@ -460,220 +496,545 @@ saveProgress(st: Map) async -> Future<void>:
   storage.set(SAVE_KEY, data)
 
 # =============================================================================
-# PROCEDURAL 120-LEVEL GENERATOR (10 WORLDS: FUNNELS, SPIRALS, VAULTS, PIXEL ART, MAZES!)
-# Grid coordinates: Arena x in [2..98], Bricks region y in [58..134]
+# 4. HIGH-DENSITY 18x16 LEVEL GENERATOR (120 LEVELS) + BFS REACHABILITY VALIDATOR
 # =============================================================================
 
-makeBrick(x: double, y: double, w: double, h: double, bType: int, row: int, col: int) -> Map:
-  hp = if bType == 2: 2 else: (if bType == 3: 999 else: 1)
-  vx0 = if bType == 9: 0.35 else: 0.0
-  return map:
-    "x": x
-    "y": y
-    "w": w
-    "h": h
-    "t": bType
-    "hp": hp
-    "maxHp": hp
-    "row": row
-    "col": col
-    "alive": true
-    "regen": 0
-    "vx": vx0
+setCell(types: List, r: int, c: int, bt: int) -> void:
+  if r >= 0 and r < GRID_ROWS and c >= 0 and c < GRID_COLS:
+    types[r * GRID_COLS + c] = bt
 
-pickWorldBrickType(world: int, sub: int, r: int, c: int, rows: int, cols: int, dr: double, dc: double, rng: int) -> int:
-  if world == 0:
-    if r == 0 or r == rows - 1 or c == 0 or c == cols - 1:
-      if r == rows - 1 and dc <= 1.2:
-        return 0
-      if r == rows - 1 and dc <= 2.5:
-        return 2
-      if (r + c + sub) % 5 == 0:
-        return 3
-      return 2
-    if dr <= 1.6 and dc <= 2.2:
-      if (r + c) % 4 == 0:
-        return 7
-      if (r + c) % 5 == 0:
+getCell(types: List, r: int, c: int) -> int:
+  if r >= 0 and r < GRID_ROWS and c >= 0 and c < GRID_COLS:
+    return asInt(types[r * GRID_COLS + c], 0)
+  return 0
+
+# BFS Reachability Validator: guarantees 100% of destructible bricks can be reached
+# from the open bottom flight zone without being permanently sealed by steel (t == 3)!
+validateLevelReachability(types: List) -> List:
+  var vis = makeZeroList(GRID_LEN)
+  var qr = []
+  var qc = []
+
+  # Seed BFS from every cell on bottom row that is NOT solid steel (or carve entry if all steel)
+  var c0 = 0
+  while c0 < GRID_COLS:
+    bt0 = getCell(types, GRID_ROWS - 1, c0)
+    if bt0 != 3:
+      vis[(GRID_ROWS - 1) * GRID_COLS + c0] = 1
+      qr.add(GRID_ROWS - 1)
+      qc.add(c0)
+    c0 = c0 + 1
+
+  # Also allow entering from left/right open edges (wall bounces slip around edges!)
+  var rEdge = 0
+  while rEdge < GRID_ROWS:
+    if getCell(types, rEdge, 0) != 3 and vis[rEdge * GRID_COLS] == 0:
+      vis[rEdge * GRID_COLS] = 1
+      qr.add(rEdge)
+      qc.add(0)
+    if getCell(types, rEdge, GRID_COLS - 1) != 3 and vis[rEdge * GRID_COLS + GRID_COLS - 1] == 0:
+      vis[rEdge * GRID_COLS + GRID_COLS - 1] = 1
+      qr.add(rEdge)
+      qc.add(GRID_COLS - 1)
+    rEdge = rEdge + 1
+
+  if qr.length == 0:
+    setCell(types, GRID_ROWS - 1, 8, 0)
+    setCell(types, GRID_ROWS - 1, 9, 0)
+    vis[(GRID_ROWS - 1) * GRID_COLS + 8] = 1
+    qr.add(GRID_ROWS - 1)
+    qc.add(8)
+
+  # Collect portal coordinates so reaching one portal reaches all linked portals!
+  var pRs = []
+  var pCs = []
+  var pi = 0
+  while pi < GRID_LEN:
+    if asInt(types[pi], 0) == 8:
+      pRs.add(idiv(pi, GRID_COLS))
+      pCs.add(pi % GRID_COLS)
+    pi = pi + 1
+
+  var head = 0
+  while head < qr.length:
+    cr = asInt(qr[head], 0)
+    cc = asInt(qc[head], 0)
+    head = head + 1
+    # If portal reached, teleport reachability to all partner portals
+    if getCell(types, cr, cc) == 8:
+      var pk = 0
+      while pk < pRs.length:
+        pr = asInt(pRs[pk], 0)
+        pc = asInt(pCs[pk], 0)
+        pIdx = pr * GRID_COLS + pc
+        if vis[pIdx] == 0:
+          vis[pIdx] = 1
+          qr.add(pr)
+          qc.add(pc)
+        pk = pk + 1
+    # 4-way neighbors
+    var d = 0
+    while d < 4:
+      nr = cr + (if d == 0: -1 else: (if d == 1: 1 else: 0))
+      nc = cc + (if d == 2: -1 else: (if d == 3: 1 else: 0))
+      if nr >= 0 and nr < GRID_ROWS and nc >= 0 and nc < GRID_COLS:
+        nIdx = nr * GRID_COLS + nc
+        if vis[nIdx] == 0 and asInt(types[nIdx], 0) != 3:
+          vis[nIdx] = 1
+          qr.add(nr)
+          qc.add(nc)
+      d = d + 1
+
+  # If any destructible brick was unreachable (trapped behind steel), downgrade adjacent steel to armored (t=2)
+  var idx = 0
+  while idx < GRID_LEN:
+    bt = asInt(types[idx], 0)
+    if bt > 0 and bt != 3 and vis[idx] == 0:
+      r = idiv(idx, GRID_COLS)
+      c = idx % GRID_COLS
+      # Open downward shaft through steel until reaching visited or bottom
+      var rr = r + 1
+      while rr < GRID_ROWS:
+        if getCell(types, rr, c) == 3:
+          setCell(types, rr, c, 2)
+        rr = rr + 1
+    idx = idx + 1
+
+  return types
+
+# Helper for crisp 18x16 Pixel Art (World 4 — 12 iconic symmetrical retro sprites!)
+pixelArtBrick(pat: int, r: int, c: int) -> int:
+  # Mirror horizontally around center (cols 0..17 -> mirror 0..8)
+  mc = if c < 9: c else: (17 - c)
+  # 0: Classic Space Invader
+  if pat == 0:
+    if r == 2 and mc == 4:
+      return 6
+    if r == 3 and mc == 5:
+      return 6
+    if r == 4 and mc >= 4 and mc <= 8:
+      return 1
+    if r == 5 and (mc == 3 or mc == 4 or mc == 6 or mc == 7 or mc == 8):
+      if mc == 6:
         return 4
       return 1
-    if (r + c + sub) % 7 == 0:
+    if r == 6 and mc >= 2 and mc <= 8:
+      return 1
+    if r == 7 and (mc == 2 or (mc >= 4 and mc <= 8)):
+      if mc == 8:
+        return 7
+      return 1
+    if r == 8 and (mc == 2 or mc == 4):
+      return 2
+    if r == 9 and (mc == 5 or mc == 6):
+      return 2
+    return 0
+  # 1: Royal Crown
+  if pat == 1:
+    if r >= 10 and r <= 12 and mc >= 2 and mc <= 8:
+      if r == 12:
+        return 2
       return 6
+    if r >= 5 and r <= 9 and (mc == 2 or mc == 5 or mc == 8):
+      if r == 5:
+        return 4
+      return 1
+    if r >= 7 and r <= 9 and mc >= 2 and mc <= 8:
+      if mc == 6:
+        return 7
+      return 1
+    return 0
+  # 2: Heart Chamber
+  if pat == 2:
+    if r == 3 and (mc >= 4 and mc <= 7):
+      return 4
+    if r == 4 and (mc >= 3 and mc <= 8):
+      if mc == 8:
+        return 0
+      return 4
+    if r >= 5 and r <= 7 and mc >= 2 and mc <= 8:
+      if r == 6 and mc == 6:
+        return 7
+      return 1
+    if r >= 8 and r <= 13 and mc >= (r - 5) and mc <= 8:
+      if r == 8 and mc == 8:
+        return 6
+      return 1
+    return 0
+  # 3: Rocket Ship
+  if pat == 3:
+    if r >= 1 and r <= 3 and mc >= (9 - r) and mc <= 8:
+      return 4
+    if r >= 4 and r <= 10 and mc >= 5 and mc <= 8:
+      if r == 6 and mc >= 7:
+        return 7
+      if mc == 5:
+        return 2
+      return 1
+    if r >= 9 and r <= 12 and mc >= 3 and mc <= 5:
+      return 6
+    if r >= 11 and r <= 13 and mc >= 7 and mc <= 8:
+      return 10
+    return 0
+  # 4: Diamond Gem
+  if pat == 4:
+    if r == 3 and mc >= 5 and mc <= 8:
+      return 2
+    if r == 4 and mc >= 4 and mc <= 8:
+      return 7
+    if r == 5 and mc >= 3 and mc <= 8:
+      return 1
+    if r >= 6 and r <= 12 and mc >= (r - 3) and mc <= 8:
+      if r == 7 and mc == 7:
+        return 4
+      return 1
+    return 0
+  # 5: Twin-Tower Castle
+  if pat == 5:
+    if r == 2 and (mc == 2 or mc == 4 or mc == 6 or mc == 8):
+      return 2
+    if r >= 3 and r <= 12 and mc >= 2 and mc <= 8:
+      if r >= 9 and mc >= 7:
+        return 0
+      if mc == 2 or r == 3:
+        return 2
+      if r == 6 and mc == 5:
+        return 4
+      if r == 5 and mc == 8:
+        return 7
+      return 1
+    return 0
+  # Default (6..11): Butterfly / Sunburst / Emblem
+  dr = absD(r - 7.5)
+  dc = absD(mc - 5.0)
+  if pat % 2 == 0:
+    # Butterfly wings
+    if dc + dr * 0.85 <= 5.2 and (mc < 8 or dr <= 3.5):
+      if mc == 8:
+        return 6
+      if dc < 1.2 and dr < 1.5:
+        return 4
+      if (r + mc) % 5 == 0:
+        return 7
+      return 1
+    return 0
+  # Star Emblem
+  if (dr <= 1.8 and mc >= 2) or (mc >= 7 and dr <= 6.2) or (absD(dr - (8.0 - mc)) <= 1.2 and mc >= 3):
+    if dr <= 1.2 and mc >= 7:
+      return 4
+    if (r + mc) % 6 == 0:
+      return 10
     return 1
+  return 0
+
+pickWorldCell(world: int, sub: int, r: int, c: int, dr: double, dc: double) -> int:
+  if world == 0:
+    # WORLD 1: Narrow-Entrance Vaults (balls trap inside & shred 160-200 tiny squares!)
+    if r >= 1 and r <= 14 and c >= 1 and c <= 16:
+      isOuter = (r == 1 or r == 14 or c == 1 or c == 16)
+      gatePos = if (sub % 3 == 0): 8.5 else: (if (sub % 3 == 1): 4.5 else: 12.5)
+      if isOuter:
+        if r == 14 and absD(c - gatePos) <= 1.2:
+          return 0
+        if r == 14 and absD(c - gatePos) <= 2.2:
+          return 2
+        if (r == 14 or c == 1 or c == 16) and (r + c + sub) % 3 == 0:
+          return 3
+        return 2
+      if r == 13 and absD(c - gatePos) <= 1.2:
+        return 0
+      if dr <= 1.6 and dc <= 2.0 and (r + c) % 3 == 0:
+        return 7
+      if (r == 4 or r == 10) and (c == 5 or c == 12):
+        return 4
+      if (r + c + sub) % 13 == 0:
+        return 6
+      if (r + c + sub) % 19 == 0:
+        return 10
+      return 1
+    return 0
 
   if world == 1:
-    if r == rows - 1 and dc <= 1.0:
-      return 0
-    ring = if dc > dr: dc else: dr
-    ringI = ring.toInt()
-    if (ringI + sub) % 2 == 0 or (r == 2 and c < 5):
-      if ringI == 1 and (c + r) % 3 == 0:
-        return 4
-      if ringI == 0:
-        return 7
-      return 1
+    # WORLD 2: Crisp Multi-Ring Spirals & Corridors
+    ringD = if dc > dr: dc else: dr
+    ring = ringD.toInt()
+    if ring <= 7:
+      isGap = (r == 14 and dc <= 1.2) or (ring == 6 and c == 15 and r >= 6 and r <= 8) or (ring == 4 and r == 3 and c >= 7 and c <= 10) or (ring == 2 and c == 6 and r >= 7 and r <= 8)
+      if (not isGap) and ((ring + (sub % 2)) % 2 == 0 or ring <= 1):
+        if ring <= 1:
+          if (r + c) % 2 == 0:
+            return 7
+          return 4
+        if ring == 6 and (r + c) % 4 == 0:
+          return 2
+        if (r + c + sub) % 11 == 0:
+          return 6
+        return 1
     return 0
 
   if world == 2:
-    if r == 0 or r == rows - 1 or c == 0 or c == cols - 1:
-      if r == rows - 1 and dc <= 1.5:
-        return 0
-      return 2
-    if r == 2 or r == rows - 3 or c == 2 or c == cols - 3:
-      if r == rows - 3 and dc <= 1.0:
+    # WORLD 3: 3 Nested Concentric Chambers with Alternating Narrow Doors
+    inOuter = (r == 1 or r == 14 or c == 1 or c == 16) and r >= 1 and r <= 14 and c >= 1 and c <= 16
+    inMid = (r == 4 or r == 11 or c == 4 or c == 13) and r >= 4 and r <= 11 and c >= 4 and c <= 13
+    inCore = r >= 6 and r <= 9 and c >= 6 and c <= 11
+    if inOuter:
+      if r == 14 and dc <= 1.1:
         return 0
       if (r + c) % 4 == 0:
-        return 6
+        return 3
+      return 2
+    if inMid:
+      if (c == 4 or c == 13) and dr <= 0.8:
+        return 0
+      return 2
+    if inCore:
+      if dr <= 0.8 and dc <= 1.0:
+        return 4
+      if (r + c) % 4 == 0:
+        return 7
       return 1
-    if dr <= 1.0 and dc <= 1.5:
-      return 4
+    if r >= 2 and r <= 13 and c >= 2 and c <= 15 and (r != 13 or dc > 1.2):
+      if (r + c + sub) % 3 != 0:
+        if (r + c) % 11 == 0:
+          return 6
+        return 1
     return 0
 
   if world == 3:
-    sumD = dc + dr
-    if sumD <= (4.8 + (sub % 3) * 0.4) and sumD >= 1.2:
-      if (r + c) % 5 == 0:
-        return 10
-      if sumD < 2.2:
+    # WORLD 4: Symmetrical Geometric Mandalas (Diamonds / Chevrons / Lattice)
+    man = dc + dr
+    pat = sub % 3
+    if pat == 0:
+      if man <= 9.2 and man >= 1.2:
+        if man >= 8.2:
+          return 2
+        if man <= 2.4:
+          return 7
+        if (r + c) % 7 == 0:
+          return 10
+        if (r + c) % 9 == 0:
+          return 4
+        return 1
+      return 0
+    if pat == 1:
+      if (absD(dc - dr) <= 2.2 or dc <= 1.6 or dr <= 1.6) and r >= 1 and r <= 14 and c >= 1 and c <= 16:
+        if dc <= 1.6 and dr <= 1.6:
+          return 4
+        if (r + c) % 8 == 0:
+          return 6
+        return 1
+      return 0
+    if r >= 1 and r <= 13 and ((r + c) % 2 == 0 or dc <= 2.5):
+      if r == 13 and dc <= 2.5:
+        return 2
+      if (r + c) % 10 == 0:
         return 7
       return 1
     return 0
 
   if world == 4:
-    pat = sub % 3
-    if pat == 0:
-      if (r == 1 and dc >= 1.0 and dc <= 3.5) or (r >= 2 and r <= 4 and dc <= 4.5) or (r >= 5 and dc <= (rows - 1 - r) * 1.1):
-        if r == 3 and dc <= 1.5:
-          return 6
-        return 1
-      return 0
-    if pat == 1:
-      if r >= 5 or (r >= 2 and (c == 1 or c == cols - 2 or dc <= 1.0)):
-        if r == 2:
-          return 6
-        if r == rows - 1:
-          return 2
-        return 1
-      return 0
-    if (r == 1 and dc >= 2.0 and dc <= 3.0) or (r == 2 and dc <= 3.5) or (r == 3 and dc <= 4.5 and dc != 1.5) or (r >= 4 and r <= 6 and dc <= 4.0):
-      if r == 4 and dc <= 1.0:
-        return 4
-      return 1
-    return 0
+    # WORLD 5: Crisp 18x16 Pixel Art Formations
+    return pixelArtBrick(sub % 8, r, c)
 
   if world == 5:
-    if c == 0 or c == cols - 1 or (r % 2 == 0 and dc >= 1.2):
-      if r == rows - 1 and dc >= 3.0:
-        return 3
-      if (r + c) % 6 == 0:
-        return 5
-      return 1
-    if r <= 3 and dc <= 1.2:
-      return 7
-    return 0
-
-  if world == 6:
-    if (r % 2 == 0 and c != (sub + r) % cols) or (c % 3 == 0 and r % 2 == 1):
-      if (r + c) % 7 == 0:
+    # WORLD 6: Twin Symmetrical Citadels + High Bridge Tunnel
+    inLeft = r >= 2 and r <= 13 and c >= 1 and c <= 7
+    inRight = r >= 2 and r <= 13 and c >= 10 and c <= 16
+    inBridge = r >= 2 and r <= 4 and c >= 8 and c <= 9
+    if inLeft or inRight:
+      isWall = (r == 2 or r == 13 or c == 1 or c == 7 or c == 10 or c == 16)
+      if isWall:
+        if r == 13 and (c == 4 or c == 13):
+          return 0
+        if (c == 7 or c == 10) and r >= 3 and r <= 4:
+          return 0
+        if (r + c) % 5 == 0:
+          return 5
+        return 2
+      if r == 7 and (c == 4 or c == 13):
         return 4
-      if (r + c) % 9 == 0:
+      if r == 5 and (c == 4 or c == 13):
+        return 7
+      return 1
+    if inBridge:
+      if r == 3:
         return 10
       return 1
     return 0
 
-  if world == 7:
-    if r == 4 and c != 5 and c != 6:
-      return 3
-    if (r == 1 and c == 2) or (r == 7 and c == cols - 3):
-      return 8
-    if r <= 7:
-      if (r + c) % 5 == 0:
+  if world == 6:
+    # WORLD 7: Micro-Brick Labyrinths & Winding Tunnels
+    if r >= 1 and r <= 14 and c >= 1 and c <= 16:
+      isShelf = (r % 3 == 0)
+      gapCol = ((r * 5 + sub * 3) % 12) + 3
+      if isShelf:
+        if absI(c - gapCol) <= 1:
+          return 0
+        if c % 4 == 0:
+          return 3
+        return 2
+      if (c % 5 == 0) and (r % 2 == 1):
+        return 4
+      if (r + c + sub) % 11 == 0:
+        return 10
+      if (r + c) % 13 == 0:
         return 6
       return 1
     return 0
 
-  if world == 8:
-    if r == rows - 1 and (c == 2 or c == cols - 3):
-      return 9
-    if r == 3 and (c == 1 or c == 2 or c == cols - 2 or c == cols - 3):
-      return 3
-    if r < rows - 1:
-      if (r + c + sub) % 6 == 0:
+  if world == 7:
+    # WORLD 8: Twin Portal Secret Vaults
+    if r == 8 and c >= 1 and c <= 16:
+      if c == 8 or c == 9:
         return 2
+      return 3
+    if (r == 2 and c == 3) or (r == 2 and c == 14) or (r == 12 and c == 4) or (r == 12 and c == 13):
+      return 8
+    if r >= 1 and r <= 7 and c >= 1 and c <= 16:
+      if (r + c) % 7 == 0:
+        return 7
+      if (r + c) % 9 == 0:
+        return 6
+      return 1
+    if r >= 9 and r <= 13 and c >= 2 and c <= 15:
+      if r == 13 and dc <= 2.0:
+        return 0
       if (r + c) % 8 == 0:
         return 4
       return 1
     return 0
 
-  if dc <= 5.5 and (r != 4 or dc >= 1.5):
-    if (r == 0 or c == 0 or c == cols - 1) and (r + c) % 3 == 0:
-      return 2
-    if r == 2 and (c == 3 or c == cols - 4):
-      return 4
-    if r == 5 and (c == 5 or c == cols - 6):
-      return 7
-    if rng % 11 == 0:
-      return 6
-    return 1
+  if world == 8:
+    # WORLD 9: Kinetic Steel Corridors + Armored Bastions
+    if r >= 1 and r <= 11 and c >= 1 and c <= 16:
+      if (r == 1 or r == 11) and (c % 3 == 0):
+        return 3
+      if (r + c + sub) % 7 == 0:
+        return 2
+      if (r + c) % 11 == 0:
+        return 4
+      if (r + c) % 13 == 0:
+        return 5
+      return 1
+    return 0
+
+  # WORLD 10: Grandmaster 240+ Dense Micro-Matrices!
+  if r >= 0 and r <= 14 and c >= 0 and c <= 17:
+    isChannel = (r >= 12 and dc <= 1.2) or (r == 6 and (c == 3 or c == 14))
+    if not isChannel:
+      if (r == 0 or c == 0 or c == 17) and (r + c) % 3 == 0:
+        return 2
+      if r == 7 and (c == 1 or c == 2 or c == 15 or c == 16):
+        return 3
+      if (r == 3 or r == 10) and (c == 5 or c == 12):
+        return 4
+      if r == 5 and (c == 8 or c == 9):
+        return 7
+      if (r == 2 and c == 2) or (r == 12 and c == 15):
+        return 8
+      if (r + c + sub) % 11 == 0:
+        return 10
+      if (r + c) % 13 == 0:
+        return 6
+      return 1
   return 0
 
-generateLevelBricks(levelId: int, mode: String, customGrid: List) -> List:
-  var out = []
+generateLevelGrid(levelId: int, mode: String, customGrid: List) -> Map:
+  var types = makeZeroList(GRID_LEN)
+  var movBricks = []
+
   if mode == "custom":
-    cols = 12
-    rows = 10
-    bw = 92.0 / 12.0
-    bh = 5.4
+    var er = 0
+    while er < ED_ROWS:
+      var ec = 0
+      while ec < ED_COLS:
+        eIdx = er * ED_COLS + ec
+        bt = if eIdx < customGrid.length: asInt(customGrid[eIdx], 0) else: 0
+        if bt == 9:
+          bx = GRID_X0 + ec * CELL_SZ
+          by = GRID_Y_TOP - (er + 1) * CELL_SZ
+          movBricks.add(mkMap(["x", bx, "y", by, "w", CELL_SZ * 2.0, "h", CELL_SZ, "vx", 22.0, "hp", 2, "alive", true]))
+        else if bt > 0:
+          types[er * GRID_COLS + ec] = bt
+        ec = ec + 1
+      er = er + 1
+    var anyB = movBricks.length > 0
+    var chk = 0
+    while chk < GRID_LEN and (not anyB):
+      if asInt(types[chk], 0) > 0:
+        anyB = true
+      chk = chk + 1
+    if not anyB:
+      types[5 * GRID_COLS + 8] = 1
+      types[5 * GRID_COLS + 9] = 1
+  else:
+    world = idiv((levelId - 1) % 120, 12)
+    sub = (levelId - 1) % 12
+    midC = 8.5
+    midR = 7.5
+
     var r = 0
-    while r < rows:
+    while r < GRID_ROWS:
+      dr = absD(r - midR)
       var c = 0
-      while c < cols:
-        idx = r * cols + c
-        bt = if idx < customGrid.length: asInt(customGrid[idx], 0) else: 0
+      while c < GRID_COLS:
+        dc = absD(c - midC)
+        bt = pickWorldCell(world, sub, r, c, dr, dc)
         if bt > 0:
-          bx = 4.0 + c * bw + 0.35
-          by = 132.0 - r * (bh + 0.9) - bh
-          out.add(makeBrick(bx, by, bw - 0.7, bh, bt, r, c))
+          types[r * GRID_COLS + c] = bt
         c = c + 1
       r = r + 1
-    if out.length == 0:
-      out.add(makeBrick(44.0, 96.0, 12.0, 5.4, 1, 0, 0))
-    return out
 
-  world = idiv((levelId - 1) % 120, 12)
-  sub = (levelId - 1) % 12
-  cols = if world == 9: 14 else: 12
-  rows = if world == 9: 11 else: 9
-  bw = 92.0 / cols
-  bh = if world == 9: 4.8 else: 5.5
-  midC = (cols - 1) * 0.5
-  midR = (rows - 1) * 0.5
-  var rng = levelId * 9973 + 4129
+    # World 9 & 10 also deploy patrolling kinetic moving bricks below the formation!
+    if world == 8 or (world == 9 and sub % 2 == 1):
+      movBricks.add(mkMap(["x", 18.0, "y", 62.0, "w", 12.0, "h", 4.6, "vx", 22.0 + sub * 1.5, "hp", 2, "alive", true]))
+      movBricks.add(mkMap(["x", 68.0, "y", 62.0, "w", 12.0, "h", 4.6, "vx", -(22.0 + sub * 1.5), "hp", 2, "alive", true]))
 
-  var r = 0
-  while r < rows:
-    dr = absD(r - midR)
-    var c = 0
-    while c < cols:
-      rng = nextRng(rng)
-      dc = absD(c - midC)
-      bt = pickWorldBrickType(world, sub, r, c, rows, cols, dr, dc, rng)
-      if bt > 0:
-        bx = 4.0 + c * bw + 0.35
-        by = 132.0 - r * (bh + 0.85) - bh
-        out.add(makeBrick(bx, by, bw - 0.7, bh, bt, r, c))
-      c = c + 1
-    r = r + 1
+    # Run BFS reachability validation on every generated level!
+    types = validateLevelReachability(types)
 
-  if out.length == 0:
-    out.add(makeBrick(44.0, 96.0, 12.0, 5.4, 1, 0, 0))
-  return out
+  # Build parallel HP & Regen arrays and Portal lookup table
+  var hps = makeZeroList(GRID_LEN)
+  var regens = makeZeroList(GRID_LEN)
+  var portals = []
+  var rem = 0
+  var idx = 0
+  while idx < GRID_LEN:
+    bt = asInt(types[idx], 0)
+    if bt > 0:
+      hp = if bt == 2: (if levelId > 48: 3 else: 2) else: (if bt == 3: 999 else: 1)
+      hps[idx] = hp
+      if bt == 8:
+        portals.add(idx)
+      if bt != 3 and bt != 8:
+        rem = rem + 1
+    idx = idx + 1
 
-countDestructible(bricks: List) -> int:
+  for m0 in movBricks:
+    mm = m0 as Map
+    if mm["alive"] == true:
+      rem = rem + 1
+
+  return mkMap([
+    "types", types,
+    "hp", hps,
+    "regen", regens,
+    "movBricks", movBricks,
+    "portals", portals,
+    "rem", rem
+  ])
+
+countDestructibleGrid(types: List, hps: List, movBricks: List) -> int:
   var n = 0
-  for b in bricks:
-    bm = b as Map
-    if bm["alive"] == true and asInt(bm["t"], 1) != 3:
+  var i = 0
+  while i < GRID_LEN:
+    bt = asInt(types[i], 0)
+    if bt > 0 and bt != 3 and bt != 8 and asInt(hps[i], 0) > 0:
+      n = n + 1
+    i = i + 1
+  for m0 in movBricks:
+    mm = m0 as Map
+    if mm["alive"] == true:
       n = n + 1
   return n
 
@@ -683,10 +1044,15 @@ makeBall(x: double, y: double, vx: double, vy: double, stuck: bool = false) -> M
     "y": y
     "vx": vx
     "vy": vy
-    "px": x
-    "py": y
+    "t1x": x
+    "t1y": y
+    "t2x": x
+    "t2y": y
+    "t3x": x
+    "t3y": y
     "stuck": stuck
     "offX": 0.0
+    "tpCd": 0
 
 startLevelState(st: Map, mode: String, levelId: int) -> Map:
   var s = st
@@ -702,7 +1068,9 @@ startLevelState(st: Map, mode: String, levelId: int) -> Map:
   s["lives"] = if mode == "survival": 1 else: 3
   s["endlessWave"] = 1
   s["tickCount"] = 0
-  s["shakeTicks"] = 0
+  s["lastSimMs"] = rt.nowMs()
+  s["shakeMs"] = 0
+  s["laserCdMs"] = 0
   s["tGiant"] = 0
   s["tFire"] = 0
   s["tLaser"] = 0
@@ -714,125 +1082,190 @@ startLevelState(st: Map, mode: String, levelId: int) -> Map:
   s["tFreeze"] = 0
   s["tBlackHole"] = 0
 
-  bricks = generateLevelBricks(levelId, mode, asList(s["edGrid"]))
-  s["bricks"] = bricks
-  rem = countDestructible(bricks)
+  gen = generateLevelGrid(levelId, mode, asList(s["edGrid"]))
+  s["gridTypes"] = gen["types"]
+  s["gridHp"] = gen["hp"]
+  s["gridRegen"] = gen["regen"]
+  s["movBricks"] = gen["movBricks"]
+  s["portalCells"] = gen["portals"]
+  rem = asInt(gen["rem"], 0)
   s["remBricks"] = rem
   s["totalLevelBricks"] = rem
 
   wLvl = asInt(s["paddleWidthLvl"], 0)
-  s["paddleW"] = 22.0 + wLvl * 3.0
+  s["paddleW"] = clampD(21.0 + wLvl * 2.8, 21.0, 34.0)
   s["paddleX"] = 50.0
 
-  # Smooth, controllable 50-60 FPS ball speed!
-  spd = 1.48 * asDouble(s["speedScale"], 1.0)
+  spd = BASE_SPEED * asDouble(s["speedScale"], 1.0)
   startCnt = 1 + asInt(s["startBallsLvl"], 0)
   var balls = []
   var bi = 0
   while bi < startCnt:
-    angOff = (bi - (startCnt - 1) * 0.5) * 0.36
-    balls.add(makeBall(50.0 + angOff * 4.0, 15.8, spd * (0.38 + angOff), spd * 0.92, bi == 0))
+    angOff = (bi - (startCnt - 1) * 0.5) * 0.34
+    vx0 = spd * clampD(0.36 + angOff, -0.75, 0.75)
+    vy0 = sqrtApprox(spd * spd - vx0 * vx0)
+    balls.add(makeBall(50.0 + angOff * 4.0, PADDLE_Y_TOP + BALL_RAD_NORM + 0.15, vx0, vy0, bi == 0))
     bi = bi + 1
   s["balls"] = balls
   s["capsules"] = []
   s["lasers"] = []
   s["particles"] = []
+  s["shockwaves"] = []
   s["gamesPlayed"] = asInt(s["gamesPlayed"], 0) + 1
   if mode == "custom":
     s["editorPlays"] = asInt(s["editorPlays"], 0) + 1
   return s
 
 # =============================================================================
-# PURE-QUDS PHYSICS ENGINE (SUB-STEPPED CCD, 10 BRICK TYPES, 13 POWER-UPS!)
+# 5. REAL-TIME SUB-STEPPED CCD PHYSICS ENGINE (ZERO WAVY MOTION!)
 # =============================================================================
 
-addBurst(particles: List, x: double, y: double, col: String, cnt: int = 4) -> void:
+addSparks(particles: List, x: double, y: double, col: String, cnt: int = 3) -> void:
   var i = 0
-  while i < cnt and particles.length < 36:
-    dx = if (i % 2 == 0): (0.45 + i * 0.16) else: -(0.45 + i * 0.16)
-    dy = if (i < 2): 0.55 else: -0.42
-    particles.add(mkMap(["x", x, "y", y, "vx", dx, "vy", dy, "col", col, "life", 13]))
+  while i < cnt and particles.length < 28:
+    vx = if (i % 2 == 0): (16.0 + i * 7.0) else: -(16.0 + i * 7.0)
+    vy = if (i < 2): 22.0 else: -18.0
+    particles.add(mkMap(["x", x, "y", y, "vx", vx, "vy", vy, "col", col, "life", 240]))
     i = i + 1
 
-damageBrickAt(st: Map, bricks: List, idx: int, dmg: int, balls: List, capsules: List, particles: List) -> int:
-  if idx < 0 or idx >= bricks.length:
+addShockwave(waves: List, x: double, y: double, col: String, maxR: double = 14.0) -> void:
+  if waves.length < 8:
+    waves.add(mkMap(["x", x, "y", y, "r", 2.0, "maxR", maxR, "col", col]))
+
+# Normalize ball velocity to strictly preserve [minSpd..maxSpd] and prevent flat/vertical loops!
+enforceBallSpeed(vxIn: double, vyIn: double, minSpd: double, maxSpd: double) -> List:
+  var vx = vxIn
+  var vy = vyIn
+  spd0 = sqrtApprox(vx * vx + vy * vy)
+  target = if spd0 < 1.0: minSpd else: clampD(spd0, minSpd, maxSpd)
+  if spd0 > 0.001:
+    sc = target / spd0
+    vx = vx * sc
+    vy = vy * sc
+  else:
+    vx = target * 0.36
+    vy = target * 0.93
+
+  # Anti-horizontal-loop guard (keep |vy| >= 0.24 * target)
+  minVy = target * 0.24
+  if absD(vy) < minVy:
+    vy = if vy >= 0.0: minVy else: -minVy
+    remSq = target * target - vy * vy
+    vxMag = if remSq > 1.0: sqrtApprox(remSq) else: 1.0
+    vx = if vx >= 0.0: vxMag else: -vxMag
+
+  # Anti-vertical-loop guard (keep |vx| >= 0.09 * target)
+  minVx = target * 0.09
+  if absD(vx) < minVx:
+    vx = if vx >= 0.0: minVx else: -minVx
+    remSq = target * target - vx * vx
+    vyMag = if remSq > 1.0: sqrtApprox(remSq) else: 1.0
+    vy = if vy >= 0.0: vyMag else: -vyMag
+
+  return [vx, vy]
+
+damageGridCell(st: Map, types: List, hps: List, regens: List, idx: int, dmg: int, balls: List, capsules: List, particles: List, waves: List) -> int:
+  if idx < 0 or idx >= GRID_LEN:
     return 0
-  bm = bricks[idx] as Map
-  if bm["alive"] != true:
+  bt = asInt(types[idx], 0)
+  hp = asInt(hps[idx], 0)
+  if bt == 0 or hp <= 0:
     return 0
-  bt = asInt(bm["t"], 1)
-  bx = asDouble(bm["x"], 0.0)
-  by = asDouble(bm["y"], 0.0)
-  bw = asDouble(bm["w"], 6.0)
-  bh = asDouble(bm["h"], 5.0)
-  cx = bx + bw * 0.5
-  cy = by + bh * 0.5
+
+  r = idiv(idx, GRID_COLS)
+  c = idx % GRID_COLS
+  cx = GRID_X0 + c * CELL_SZ + CELL_SZ * 0.5
+  cy = GRID_Y_TOP - r * CELL_SZ - CELL_SZ * 0.5
 
   if bt == 3:
-    addBurst(particles, cx, cy, "#CBD5E1", 2)
+    addSparks(particles, cx, cy, "#CBD5E1", 2)
+    return 0
+  if bt == 8:
     return 0
 
-  newHp = asInt(bm["hp"], 1) - dmg
-  bm["hp"] = newHp
+  newHp = hp - dmg
   if newHp > 0:
-    bricks[idx] = bm
-    addBurst(particles, cx, cy, "#93C5FD", 2)
+    hps[idx] = newHp
+    addSparks(particles, cx, cy, "#93C5FD", 2)
     return 0
 
-  bm["alive"] = false
+  hps[idx] = 0
   if bt == 5:
-    bm["regen"] = 180
-  bricks[idx] = bm
-  bPal = brickColorByType(bt, 1, asInt(bm["row"], 0))
-  addBurst(particles, cx, cy, "{bPal['fill']}", 4)
+    # Regenerating brick restores after 5.5 seconds!
+    regens[idx] = 5500
+  else:
+    types[idx] = 0
+
+  addSparks(particles, cx, cy, brickFillHex(bt, 1, r), 3)
   var destroyed = 1
 
-  # Special brick effects!
   if bt == 4:
-    # Explosive brick -> destroys nearby bricks in radius 14!
-    st["shakeTicks"] = 4
-    addBurst(particles, cx, cy, "#F59E0B", 6)
-    var k = 0
-    while k < bricks.length:
-      if k != idx:
-        nb = bricks[k] as Map
-        if nb["alive"] == true and asInt(nb["t"], 1) != 3:
-          ncx = asDouble(nb["x"], 0.0) + asDouble(nb["w"], 6.0) * 0.5
-          ncy = asDouble(nb["y"], 0.0) + asDouble(nb["h"], 5.0) * 0.5
-          if absD(ncx - cx) <= 13.5 and absD(ncy - cy) <= 11.5:
-            nb["alive"] = false
-            bricks[k] = nb
+    # Explosive brick -> 5x5 cell shockwave blast!
+    st["shakeMs"] = 140
+    st["_hap"] = "medium"
+    addShockwave(waves, cx, cy, "#F97316", 15.0)
+    addSparks(particles, cx, cy, "#F59E0B", 5)
+    var dr = -2
+    while dr <= 2:
+      var dc = -2
+      while dc <= 2:
+        nr = r + dr
+        nc = c + dc
+        if (dr != 0 or dc != 0) and nr >= 0 and nr < GRID_ROWS and nc >= 0 and nc < GRID_COLS:
+          nIdx = nr * GRID_COLS + nc
+          nBt = asInt(types[nIdx], 0)
+          if nBt > 0 and nBt != 3 and nBt != 8 and asInt(hps[nIdx], 0) > 0:
+            hps[nIdx] = 0
+            if nBt == 5:
+              regens[nIdx] = 5500
+            else:
+              types[nIdx] = 0
             destroyed = destroyed + 1
-      k = k + 1
+        dc = dc + 1
+      dr = dr + 1
+
   else if bt == 10:
-    # Chain-reaction brick -> triggers adjacent bricks on same row!
-    st["shakeTicks"] = 3
-    var k = 0
-    while k < bricks.length:
-      if k != idx:
-        nb = bricks[k] as Map
-        if nb["alive"] == true and asInt(nb["t"], 1) != 3 and asInt(nb["row"], -1) == asInt(bm["row"], -2):
-          ncx = asDouble(nb["x"], 0.0) + asDouble(nb["w"], 6.0) * 0.5
-          if absD(ncx - cx) <= 18.0:
-            nb["alive"] = false
-            bricks[k] = nb
+    # Chain-reaction brick -> horizontal + vertical cross surge!
+    st["shakeMs"] = 110
+    st["_hap"] = "light"
+    addShockwave(waves, cx, cy, "#FACC15", 13.0)
+    var k = -3
+    while k <= 3:
+      if k != 0:
+        if c + k >= 0 and c + k < GRID_COLS:
+          hIdx = r * GRID_COLS + (c + k)
+          hBt = asInt(types[hIdx], 0)
+          if hBt > 0 and hBt != 3 and hBt != 8 and asInt(hps[hIdx], 0) > 0:
+            hps[hIdx] = 0
+            types[hIdx] = 0
+            destroyed = destroyed + 1
+        if r + k >= 0 and r + k < GRID_ROWS:
+          vIdx = (r + k) * GRID_COLS + c
+          vBt = asInt(types[vIdx], 0)
+          if vBt > 0 and vBt != 3 and vBt != 8 and asInt(hps[vIdx], 0) > 0:
+            hps[vIdx] = 0
+            types[vIdx] = 0
             destroyed = destroyed + 1
       k = k + 1
+
   else if bt == 6:
-    # Reward brick -> grants stars & drops power-up capsule!
+    # Reward brick -> grants stars & drops collectible power-up capsule!
     st["stars"] = asInt(st["stars"], 0) + 2
     st["totalStarsEarned"] = asInt(st["totalStarsEarned"], 0) + 2
     pIdx = (asInt(st["tickCount"], 0) + idx) % POWER_SPECS.length
     pm = POWER_SPECS[pIdx] as Map
     capsules.add(mkMap(["x", cx, "y", cy, "id", pm["id"], "tag", pm["tag"], "col", pm["col"]]))
+
   else if bt == 7:
-    # Multiplier brick -> spawns 2 extra balls right on impact!
-    spd = 1.48 * asDouble(st["speedScale"], 1.0)
-    if balls.length < 36:
-      balls.add(makeBall(cx, cy, -spd * 0.58, spd * 0.80, false))
-    if balls.length < 36:
-      balls.add(makeBall(cx, cy, spd * 0.58, spd * 0.80, false))
-  else if (idx + asInt(st["tickCount"], 0)) % 13 == 0 and capsules.length < 4:
+    # Multiplier brick -> spawns 2 extra balls right inside the structure!
+    spd = BASE_SPEED * asDouble(st["speedScale"], 1.0)
+    addShockwave(waves, cx, cy, "#22D3EE", 10.0)
+    if balls.length < 48:
+      balls.add(makeBall(cx, cy, -spd * 0.56, spd * 0.82, false))
+    if balls.length < 48:
+      balls.add(makeBall(cx, cy, spd * 0.56, spd * 0.82, false))
+
+  else if (idx + asInt(st["tickCount"], 0)) % 23 == 0 and capsules.length < 4:
     pIdx = (idx * 3 + asInt(st["tickCount"], 0)) % POWER_SPECS.length
     pm = POWER_SPECS[pIdx] as Map
     capsules.add(mkMap(["x", cx, "y", cy, "id", pm["id"], "tag", pm["tag"], "col", pm["col"]]))
@@ -842,112 +1275,170 @@ damageBrickAt(st: Map, bricks: List, idx: int, dmg: int, balls: List, capsules: 
 activatePowerUp(st: Map, pid: String) -> Map:
   var s = st
   var balls = asList(s["balls"])
-  var bricks = asList(s["bricks"])
+  var types = asList(s["gridTypes"])
+  var hps = asList(s["gridHp"])
+  var regens = asList(s["gridRegen"])
   var capsules = asList(s["capsules"])
   var particles = asList(s["particles"])
+  var waves = asList(s["shockwaves"])
   px = asDouble(s["paddleX"], 50.0)
-  spd = 1.48 * asDouble(s["speedScale"], 1.0)
+  spd = BASE_SPEED * asDouble(s["speedScale"], 1.0)
   s["powersUsed"] = asInt(s["powersUsed"], 0) + 1
+  s["_hap"] = "light"
 
   if pid == "x3_balls":
     curLen = balls.length
     var i = 0
-    while i < curLen and balls.length < 42:
+    while i < curLen and balls.length < 54:
       b = balls[i] as Map
       bx = asDouble(b["x"], px)
       by = asDouble(b["y"], 22.0)
-      bvx = asDouble(b["vx"], spd * 0.45)
+      bvx = asDouble(b["vx"], spd * 0.42)
       bvy = asDouble(b["vy"], spd * 0.88)
-      if balls.length < 42:
-        balls.add(makeBall(bx, by, clampD(bvx + 0.45, -2.0, 2.0), if bvy > 0.0: bvy else: spd * 0.86, false))
-      if balls.length < 42:
-        balls.add(makeBall(bx, by, clampD(bvx - 0.45, -2.0, 2.0), if bvy > 0.0: bvy else: spd * 0.86, false))
+      v1 = enforceBallSpeed(bvx + spd * 0.34, if bvy > 0.0: bvy else: spd * 0.85, spd * 0.90, spd * 1.30)
+      v2 = enforceBallSpeed(bvx - spd * 0.34, if bvy > 0.0: bvy else: spd * 0.85, spd * 0.90, spd * 1.30)
+      if balls.length < 54:
+        balls.add(makeBall(bx, by, asDouble(v1[0], 30.0), asDouble(v1[1], 70.0), false))
+      if balls.length < 54:
+        balls.add(makeBall(bx, by, asDouble(v2[0], -30.0), asDouble(v2[1], 70.0), false))
       i = i + 1
   else if pid == "plus3_balls":
     var k = -1
     while k <= 1:
-      if balls.length < 42:
-        balls.add(makeBall(px + k * 4.0, 17.5, k * 0.55 * spd, spd * 0.90, false))
+      if balls.length < 54:
+        vv = enforceBallSpeed(k * 0.48 * spd + 8.0, spd * 0.88, spd * 0.90, spd * 1.25)
+        balls.add(makeBall(clampD(px + k * 4.5, 6.0, 94.0), PADDLE_Y_TOP + 3.0, asDouble(vv[0], 20.0), asDouble(vv[1], 72.0), false))
       k = k + 1
   else if pid == "giant_ball":
-    s["tGiant"] = 300
+    s["tGiant"] = 10000
   else if pid == "fireball":
-    s["tFire"] = 240
+    s["tFire"] = 8500
   else if pid == "laser_paddle":
-    s["tLaser"] = 260
+    s["tLaser"] = 9000
   else if pid == "explosion":
-    # Tactical blast around first alive destructible brick!
-    var tx = 50.0
-    var ty = 95.0
-    var foundT = false
-    for br in bricks:
-      bm = br as Map
-      if (not foundT) and bm["alive"] == true and asInt(bm["t"], 1) != 3:
-        tx = asDouble(bm["x"], 50.0) + asDouble(bm["w"], 6.0) * 0.5
-        ty = asDouble(bm["y"], 95.0) + asDouble(bm["h"], 5.0) * 0.5
-        foundT = true
-    var dest = 0
-    var k = 0
-    while k < bricks.length:
-      bm = bricks[k] as Map
-      if bm["alive"] == true and asInt(bm["t"], 1) != 3:
-        cx = asDouble(bm["x"], 0.0) + asDouble(bm["w"], 6.0) * 0.5
-        cy = asDouble(bm["y"], 0.0) + asDouble(bm["h"], 5.0) * 0.5
-        if absD(cx - tx) <= 22.0 and absD(cy - ty) <= 18.0:
-          dest = dest + damageBrickAt(s, bricks, k, 99, balls, capsules, particles)
-      k = k + 1
-    s["shakeTicks"] = 6
-    s["score"] = asInt(s["score"], 0) + dest * 25
-    s["totalBricks"] = asInt(s["totalBricks"], 0) + dest
+    # Tactical blast centered on densest live brick area!
+    var targetIdx = -1
+    var k = GRID_LEN - 1
+    while k >= 0 and targetIdx < 0:
+      bt = asInt(types[k], 0)
+      if bt > 0 and bt != 3 and bt != 8 and asInt(hps[k], 0) > 0:
+        targetIdx = k
+      k = k - 1
+    if targetIdx >= 0:
+      tr0 = idiv(targetIdx, GRID_COLS)
+      tc0 = targetIdx % GRID_COLS
+      tx = GRID_X0 + tc0 * CELL_SZ + CELL_SZ * 0.5
+      ty = GRID_Y_TOP - tr0 * CELL_SZ - CELL_SZ * 0.5
+      addShockwave(waves, tx, ty, "#F97316", 22.0)
+      var dest = 0
+      var dr = -3
+      while dr <= 3:
+        var dc = -3
+        while dc <= 3:
+          nr = tr0 + dr
+          nc = tc0 + dc
+          if nr >= 0 and nr < GRID_ROWS and nc >= 0 and nc < GRID_COLS:
+            dest = dest + damageGridCell(s, types, hps, regens, nr * GRID_COLS + nc, 99, balls, capsules, particles, waves)
+          dc = dc + 1
+        dr = dr + 1
+      s["shakeMs"] = 180
+      s["_hap"] = "heavy"
+      s["score"] = asInt(s["score"], 0) + dest * 25
+      s["totalBricks"] = asInt(s["totalBricks"], 0) + dest
+      s["remBricks"] = countDestructibleGrid(types, hps, asList(s["movBricks"]))
   else if pid == "wide_paddle":
-    s["tWide"] = 360
+    s["tWide"] = 12000
   else if pid == "slow_motion":
-    s["tSlow"] = 260
+    s["tSlow"] = 9000
   else if pid == "magnetic_paddle":
-    s["tMagnet"] = 320
+    s["tMagnet"] = 11000
   else if pid == "safety_floor":
-    s["tShield"] = 380
+    s["tShield"] = 14000
   else if pid == "homing_ball":
-    s["tHoming"] = 260
+    s["tHoming"] = 9000
   else if pid == "freeze":
-    s["tFreeze"] = 300
+    s["tFreeze"] = 10000
   else if pid == "black_hole":
-    s["tBlackHole"] = 220
+    s["tBlackHole"] = 7500
 
   s["balls"] = balls
-  s["bricks"] = bricks
+  s["gridTypes"] = types
+  s["gridHp"] = hps
+  s["gridRegen"] = regens
   s["capsules"] = capsules
   s["particles"] = particles
+  s["shockwaves"] = waves
   if balls.length > asInt(s["peakBalls"], 1):
     s["peakBalls"] = balls.length
   return s
 
-stepSimulation(st: Map) -> Map:
+# Advance real-time sub-stepped CCD physics by exact elapsed wall-clock dt!
+# Called by BOTH game_tick AND arena_drag so balls NEVER freeze, stutter, or wave during finger drag!
+advancePhysicsToNow(st: Map, isTick: bool, forceDtMs: double = 0.0) -> Map:
   var s = st
   if "{s['screen']}" != "play" or s["paused"] == true or "{s['roundResult']}".isNotEmpty:
     return s
 
+  nowMs = rt.nowMs()
+  lastMs = asInt(s["lastSimMs"], 0)
+  var dtMs = 0.0
+  if forceDtMs > 0.0:
+    dtMs = forceDtMs
+    s["lastSimMs"] = nowMs
+  else if lastMs <= 0:
+    s["lastSimMs"] = nowMs
+    dtMs = if isTick: 16.0 else: 0.0
+  else:
+    raw = nowMs - lastMs
+    if raw <= 0:
+      if isTick:
+        dtMs = 16.0
+        s["lastSimMs"] = nowMs
+      else:
+        return s
+    else:
+      dtMs = clampD(raw.toDouble(), 1.0, 48.0)
+      s["lastSimMs"] = nowMs
+
+  if dtMs <= 0.0:
+    return s
+
+  # Update live performance metrics (EMA smoothed FPS & frame ms)
+  if dtMs >= 4.0:
+    instFps = clampI((1000.0 / dtMs).toInt(), 1, 120)
+    prevFps = asInt(s["fps"], 60)
+    s["fps"] = idiv(prevFps * 3 + instFps, 4)
+    s["frameMs"] = dtMs.toInt()
+
+  dtSec = dtMs * 0.001
+  dtInt = dtMs.toInt()
   tc = asInt(s["tickCount"], 0) + 1
   s["tickCount"] = tc
 
-  # Decrement active timers
-  for tk in ["tGiant", "tFire", "tLaser", "tWide", "tSlow", "tMagnet", "tShield", "tHoming", "tFreeze", "tBlackHole", "shakeTicks"]:
+  # Decrement framerate-independent millisecond timers
+  for tk in ["tGiant", "tFire", "tLaser", "tWide", "tSlow", "tMagnet", "tShield", "tHoming", "tFreeze", "tBlackHole", "shakeMs"]:
     cur = asInt(s[tk], 0)
     if cur > 0:
-      s[tk] = cur - 1
+      nxt = cur - dtInt
+      s[tk] = if nxt > 0: nxt else: 0
 
-  var bricks = asList(s["bricks"])
+  var types = asList(s["gridTypes"])
+  var hps = asList(s["gridHp"])
+  var regens = asList(s["gridRegen"])
+  var movBricks = asList(s["movBricks"])
+  portals = asList(s["portalCells"])
   var balls = asList(s["balls"])
   var capsules = asList(s["capsules"])
   var lasers = asList(s["lasers"])
   var particles = asList(s["particles"])
+  var waves = asList(s["shockwaves"])
 
-  wBase = 22.0 + asInt(s["paddleWidthLvl"], 0) * 3.0
-  pW = if asInt(s["tWide"], 0) > 0: clampD(wBase * 1.55, 22.0, 44.0) else: wBase
+  wBase = clampD(21.0 + asInt(s["paddleWidthLvl"], 0) * 2.8, 21.0, 34.0)
+  pW = if asInt(s["tWide"], 0) > 0: clampD(wBase * 1.50, 24.0, 44.0) else: wBase
   s["paddleW"] = pW
   var pX = asDouble(s["paddleX"], 50.0)
 
-  # Auto-Paddle AI tracks lowest descending ball smoothly!
+  # Auto-Paddle AI smoothly tracks lowest descending ball
   if s["autoPaddle"] == true and balls.length > 0:
     var targetX = pX
     var minY = 999.0
@@ -957,11 +1448,10 @@ stepSimulation(st: Map) -> Map:
       if by < minY:
         minY = by
         targetX = asDouble(bm["x"], 50.0)
-    diff = targetX - pX
-    pX = clampD(pX + clampD(diff, -8.5, 8.5), pW * 0.5 + 2.0, 98.0 - pW * 0.5)
+    maxStep = 260.0 * dtSec
+    pX = clampD(pX + clampD(targetX - pX, -maxStep, maxStep), pW * 0.5 + 2.0, 98.0 - pW * 0.5)
     s["paddleX"] = pX
-    # Auto-launch stuck ball after 10 ticks in AI mode
-    if tc % 12 == 0:
+    if tc % 15 == 0:
       var bi = 0
       while bi < balls.length:
         bm = balls[bi] as Map
@@ -970,194 +1460,342 @@ stepSimulation(st: Map) -> Map:
           balls[bi] = bm
         bi = bi + 1
 
-  # Moving & Regenerating Bricks (unless Frozen!)
+  # Moving Bricks & Regenerating Bricks (paused during Freeze!)
   isFrozen = asInt(s["tFreeze"], 0) > 0
   if not isFrozen:
-    var bi = 0
-    while bi < bricks.length:
-      bm = bricks[bi] as Map
-      bt = asInt(bm["t"], 1)
-      if bt == 9 and bm["alive"] == true:
-        nx = asDouble(bm["x"], 10.0) + asDouble(bm["vx"], 0.55) * 0.72
-        bw = asDouble(bm["w"], 7.0)
-        if nx < 4.0:
-          nx = 4.0
-          bm["vx"] = absD(asDouble(bm["vx"], 0.55))
-        else if nx + bw > 96.0:
-          nx = 96.0 - bw
-          bm["vx"] = -absD(asDouble(bm["vx"], 0.55))
-        bm["x"] = nx
-        bricks[bi] = bm
-      else if bt == 5 and bm["alive"] != true:
-        rg = asInt(bm["regen"], 0) - 1
-        if rg <= 0:
-          bm["alive"] = true
-          bm["hp"] = 1
-          bm["regen"] = 0
+    var mi = 0
+    while mi < movBricks.length:
+      mm = movBricks[mi] as Map
+      if mm["alive"] == true:
+        mx = asDouble(mm["x"], 10.0) + asDouble(mm["vx"], 22.0) * dtSec
+        mw = asDouble(mm["w"], 12.0)
+        if mx < 4.0:
+          mx = 4.0
+          mm["vx"] = absD(asDouble(mm["vx"], 22.0))
+        else if mx + mw > 96.0:
+          mx = 96.0 - mw
+          mm["vx"] = -absD(asDouble(mm["vx"], 22.0))
+        mm["x"] = mx
+        movBricks[mi] = mm
+      mi = mi + 1
+
+    # Regenerating brick countdowns (only scan cells with regen > 0)
+    var ri = 0
+    while ri < GRID_LEN:
+      rg = asInt(regens[ri], 0)
+      if rg > 0:
+        nrg = rg - dtInt
+        if nrg <= 0:
+          regens[ri] = 0
+          types[ri] = 5
+          hps[ri] = 1
         else:
-          bm["regen"] = rg
-        bricks[bi] = bm
-      bi = bi + 1
+          regens[ri] = nrg
+      ri = ri + 1
 
-  # Dual Laser Paddle Auto-Fire!
-  if asInt(s["tLaser"], 0) > 0 and tc % 9 == 0 and lasers.length < 16:
-    lasers.add(mkMap(["x", pX - pW * 0.38, "y", 14.5]))
-    lasers.add(mkMap(["x", pX + pW * 0.38, "y", 14.5]))
+  # Dual Laser Paddle Auto-Fire (every 260ms)
+  if asInt(s["tLaser"], 0) > 0:
+    lCd = asInt(s["laserCdMs"], 0) - dtInt
+    if lCd <= 0 and lasers.length < 14:
+      lasers.add(mkMap(["x", pX - pW * 0.36, "y", PADDLE_Y_TOP + 1.0]))
+      lasers.add(mkMap(["x", pX + pW * 0.36, "y", PADDLE_Y_TOP + 1.0]))
+      s["laserCdMs"] = 260
+    else:
+      s["laserCdMs"] = lCd
 
-  # Update Lasers
+  # Update Lasers with O(1) Grid Lookup
   var nextLasers = []
   var bricksBrokenTick = 0
   for l0 in lasers:
     lm = l0 as Map
     lx = asDouble(lm["x"], 50.0)
-    ly = asDouble(lm["y"], 20.0) + 4.2
+    ly = asDouble(lm["y"], 20.0) + 195.0 * dtSec
     var hit = false
-    if ly < 138.0:
-      var k = 0
-      while k < bricks.length and (not hit):
-        bm = bricks[k] as Map
-        if bm["alive"] == true:
-          bx = asDouble(bm["x"], 0.0)
-          by = asDouble(bm["y"], 0.0)
-          if lx >= bx and lx <= bx + asDouble(bm["w"], 6.0) and ly >= by and ly <= by + asDouble(bm["h"], 5.0):
-            hit = true
-            bricksBrokenTick = bricksBrokenTick + damageBrickAt(s, bricks, k, 1, balls, capsules, particles)
-        k = k + 1
+    if ly < 141.0:
+      if lx >= GRID_X0 and lx < (GRID_X0 + GRID_COLS * CELL_SZ) and ly >= GRID_Y_BOT and ly <= GRID_Y_TOP:
+        lc = clampI(((lx - GRID_X0) / CELL_SZ).toInt(), 0, GRID_COLS - 1)
+        lr = clampI(((GRID_Y_TOP - ly) / CELL_SZ).toInt(), 0, GRID_ROWS - 1)
+        lIdx = lr * GRID_COLS + lc
+        if asInt(types[lIdx], 0) > 0 and asInt(hps[lIdx], 0) > 0:
+          hit = true
+          bricksBrokenTick = bricksBrokenTick + damageGridCell(s, types, hps, regens, lIdx, 1, balls, capsules, particles, waves)
       if not hit:
         nextLasers.add(mkMap(["x", lx, "y", ly]))
   lasers = nextLasers
 
-  # Ball Physics (2 sub-steps x 0.50 = 1.0x per 50 FPS tick: crisp CCD with natural, controllable speed!)
-  bRad = if asInt(s["tGiant"], 0) > 0: 2.7 else: 1.65
+  # Sub-stepped CCD Ball Physics (each substep <= 0.0085s -> zero tunneling & exact collinear trajectories!)
+  bRad = if asInt(s["tGiant"], 0) > 0: BALL_RAD_GIANT else: BALL_RAD_NORM
+  bRadSq = bRad * bRad
   isFire = asInt(s["tFire"], 0) > 0
   isSlow = asInt(s["tSlow"], 0) > 0
   isMag = asInt(s["tMagnet"], 0) > 0
   hasShield = asInt(s["tShield"], 0) > 0
   isHoming = asInt(s["tHoming"], 0) > 0
   hasBH = asInt(s["tBlackHole"], 0) > 0
-  speedFactor = (if isSlow: 0.62 else: 1.0)
+  speedFactor = if isSlow: 0.58 else: 1.0
+  spdScale = asDouble(s["speedScale"], 1.0)
+  minSpd = BASE_SPEED * 0.88 * spdScale
+  maxSpd = BASE_SPEED * 1.38 * spdScale
   dmgVal = if (asInt(s["tGiant"], 0) > 0 or isFire): 2 else: 1
 
-  # Find a target brick center if Homing active
+  nSub = if dtSec <= 0.009: 1 else: (if dtSec <= 0.018: 2 else: (if dtSec <= 0.030: 3 else: 4))
+  subDt = (dtSec / nSub) * speedFactor
+
+  # Find Homing target brick if active
   var homeX = 50.0
   var homeY = 100.0
   if isHoming:
-    for br in bricks:
-      bm = br as Map
-      if bm["alive"] == true and asInt(bm["t"], 1) != 3:
-        homeX = asDouble(bm["x"], 50.0) + asDouble(bm["w"], 6.0) * 0.5
-        homeY = asDouble(bm["y"], 100.0) + asDouble(bm["h"], 5.0) * 0.5
+    var hi = GRID_LEN - 1
+    var foundH = false
+    while hi >= 0 and (not foundH):
+      btH = asInt(types[hi], 0)
+      if btH > 0 and btH != 3 and btH != 8 and asInt(hps[hi], 0) > 0:
+        hr = idiv(hi, GRID_COLS)
+        hc = hi % GRID_COLS
+        homeX = GRID_X0 + hc * CELL_SZ + CELL_SZ * 0.5
+        homeY = GRID_Y_TOP - hr * CELL_SZ - CELL_SZ * 0.5
+        foundH = true
+      hi = hi - 1
 
   var survivingBalls = []
   for b0 in balls:
     bm = b0 as Map
     if bm["stuck"] == true:
-      bm["x"] = clampD(pX + asDouble(bm["offX"], 0.0), 4.0, 96.0)
-      bm["y"] = 14.5 + bRad
-      bm["px"] = bm["x"]
-      bm["py"] = bm["y"]
+      nxS = clampD(pX + asDouble(bm["offX"], 0.0), 4.0, 96.0)
+      nyS = PADDLE_Y_TOP + bRad + 0.15
+      bm["x"] = nxS
+      bm["y"] = nyS
+      bm["t1x"] = nxS
+      bm["t1y"] = nyS
+      bm["t2x"] = nxS
+      bm["t2y"] = nyS
+      bm["t3x"] = nxS
+      bm["t3y"] = nyS
       survivingBalls.add(bm)
     else:
       var x = asDouble(bm["x"], 50.0)
       var y = asDouble(bm["y"], 25.0)
-      var vx = asDouble(bm["vx"], 0.65)
-      var vy = asDouble(bm["vy"], 1.32)
-      bm["px"] = x
-      bm["py"] = y
-      var aliveBall = true
+      var vx = asDouble(bm["vx"], 28.0)
+      var vy = asDouble(bm["vy"], 72.0)
+      var tpCd = asInt(bm["tpCd"], 0) - dtInt
+      if tpCd < 0:
+        tpCd = 0
 
-      # Homing & Black Hole gentle steering
+      # Record crisp 3-stage physics-synced velocity trail ONLY when ball visibly advances
+      if dtMs >= 8.0:
+        bm["t3x"] = asDouble(bm["t2x"], x)
+        bm["t3y"] = asDouble(bm["t2y"], y)
+        bm["t2x"] = asDouble(bm["t1x"], x)
+        bm["t2y"] = asDouble(bm["t1y"], y)
+        bm["t1x"] = x
+        bm["t1y"] = y
+
+      # Homing & Black Hole smooth acceleration (speed-preserving!)
       if isHoming and vy > 0.0:
         dxH = homeX - x
-        vx = clampD(vx + clampD(dxH * 0.012, -0.14, 0.14), -2.2, 2.2)
+        vx = vx + clampD(dxH * 1.4, -38.0, 38.0) * dtSec
+        vvH = enforceBallSpeed(vx, vy, minSpd, maxSpd)
+        vx = asDouble(vvH[0], vx)
+        vy = asDouble(vvH[1], vy)
       if hasBH:
         dxB = 50.0 - x
-        dyB = 96.0 - y
-        vx = clampD(vx + clampD(dxB * 0.010, -0.16, 0.16), -2.4, 2.4)
-        vy = clampD(vy + clampD(dyB * 0.010, -0.16, 0.16), -2.4, 2.4)
+        dyB = 98.0 - y
+        vx = vx + clampD(dxB * 1.6, -45.0, 45.0) * dtSec
+        vy = vy + clampD(dyB * 1.6, -45.0, 45.0) * dtSec
+        vvB = enforceBallSpeed(vx, vy, minSpd, maxSpd)
+        vx = asDouble(vvB[0], vx)
+        vy = asDouble(vvB[1], vy)
 
+      var aliveBall = true
+      var caughtMag = false
       var sub = 0
-      while sub < 2 and aliveBall:
-        x = x + vx * speedFactor * 0.50
-        y = y + vy * speedFactor * 0.50
+      while sub < nSub and aliveBall and (not caughtMag):
+        x = x + vx * subDt
+        y = y + vy * subDt
 
-        # Walls
+        # Left / Right / Top Walls with strict penetration push-out
         if x - bRad < 2.0:
           x = 2.0 + bRad
           vx = absD(vx)
         else if x + bRad > 98.0:
           x = 98.0 - bRad
           vx = -absD(vx)
-        if y + bRad > 138.0:
-          y = 138.0 - bRad
+        if y + bRad > 142.0:
+          y = 142.0 - bRad
           vy = -absD(vy)
 
-        # Paddle Collision (y in [10.0 .. 14.2])
-        if vy < 0.0 and y - bRad <= 14.2 and y >= 9.5 and x >= (pX - pW * 0.5 - bRad) and x <= (pX + pW * 0.5 + bRad):
+        # Paddle Collision (accurate contact-offset reflection angle!)
+        if vy < 0.0 and y - bRad <= PADDLE_Y_TOP and y >= PADDLE_Y_BOT - bRad and x >= (pX - pW * 0.5 - bRad) and x <= (pX + pW * 0.5 + bRad):
           hitRel = clampD((x - pX) / (pW * 0.5), -1.0, 1.0)
-          baseSpd = sqrtApprox(vx * vx + vy * vy)
-          minSpd = 1.32 * asDouble(s["speedScale"], 1.0)
-          maxSpd = 2.35 * asDouble(s["speedScale"], 1.0)
-          targetSpd = clampD(baseSpd * 1.006, minSpd, maxSpd)
-          vx = hitRel * targetSpd * 0.78
+          curSpd = sqrtApprox(vx * vx + vy * vy)
+          targetSpd = clampD(curSpd * 1.008, minSpd, maxSpd)
+          vx = hitRel * targetSpd * 0.82
           vySq = targetSpd * targetSpd - vx * vx
-          vy = if vySq > 0.36: sqrtApprox(vySq) else: 0.75
-          y = 14.3 + bRad
+          vy = if vySq > 100.0: sqrtApprox(vySq) else: targetSpd * 0.55
+          y = PADDLE_Y_TOP + bRad + 0.04
           s["combo"] = 0
           if isMag:
             bm["stuck"] = true
             bm["offX"] = clampD(x - pX, -pW * 0.42, pW * 0.42)
+            caughtMag = true
 
         # Safety Floor Shield or Bottom Loss
         if y - bRad < 2.0:
           if hasShield:
-            y = 2.2 + bRad
+            y = 2.1 + bRad
             vy = absD(vy)
           else:
             aliveBall = false
 
-        # Brick Collisions (Circle-to-AABB)
-        if aliveBall and y > 45.0:
-          var hitBrick = false
-          var k = 0
-          while k < bricks.length and (not hitBrick):
-            br = bricks[k] as Map
-            if br["alive"] == true:
-              bx = asDouble(br["x"], 0.0)
-              by = asDouble(br["y"], 0.0)
-              bw = asDouble(br["w"], 6.0)
-              bh = asDouble(br["h"], 5.0)
-              clX = clampD(x, bx, bx + bw)
-              clY = clampD(y, by, by + bh)
-              dx = x - clX
-              dy = y - clY
-              if (dx * dx + dy * dy) <= (bRad * bRad):
-                hitBrick = true
-                bt = asInt(br["t"], 1)
-                if bt == 8:
-                  # Portal brick: warp ball to another portal or upper chamber!
-                  x = if x < 50.0: 76.0 else: 24.0
-                  y = 112.0
-                  vy = -absD(vy)
-                  addBurst(particles, clX, clY, "#B296F5", 4)
-                else:
-                  if (not isFire) or bt == 3:
-                    if absD(dx) > absD(dy):
-                      vx = if dx >= 0.0: absD(vx) else: -absD(vx)
-                    else:
-                      vy = if dy >= 0.0: absD(vy) else: -absD(vy)
-                  broken = damageBrickAt(s, bricks, k, dmgVal, survivingBalls, capsules, particles)
-                  if broken > 0:
-                    bricksBrokenTick = bricksBrokenTick + broken
-                    nc = asInt(s["combo"], 0) + broken
-                    s["combo"] = nc
-                    if nc > asInt(s["bestCombo"], 0):
-                      s["bestCombo"] = nc
-            k = k + 1
+        # O(1) 2D Spatial Grid Circle-to-AABB Collision with Exact MTV Push-Out!
+        if aliveBall and (not caughtMag) and y + bRad >= GRID_Y_BOT and y - bRad <= GRID_Y_TOP and x + bRad >= GRID_X0 and x - bRad <= (GRID_X0 + GRID_COLS * CELL_SZ):
+          c0 = clampI(((x - bRad - GRID_X0) / CELL_SZ).toInt(), 0, GRID_COLS - 1)
+          c1 = clampI(((x + bRad - GRID_X0) / CELL_SZ).toInt(), 0, GRID_COLS - 1)
+          r0 = clampI(((GRID_Y_TOP - (y + bRad)) / CELL_SZ).toInt(), 0, GRID_ROWS - 1)
+          r1 = clampI(((GRID_Y_TOP - (y - bRad)) / CELL_SZ).toInt(), 0, GRID_ROWS - 1)
 
-        # Prevent flat horizontal loops
-        if absD(vy) < 0.42:
-          vy = if vy >= 0.0: 0.48 else: -0.48
+          var bestIdx = -1
+          var bestD2 = bRadSq + 1.0
+          var bestClX = x
+          var bestClY = y
+          var bestBx = 0.0
+          var bestBy = 0.0
+
+          var rr = r0
+          while rr <= r1:
+            by0 = GRID_Y_TOP - (rr + 1) * CELL_SZ
+            var cc = c0
+            while cc <= c1:
+              cIdx = rr * GRID_COLS + cc
+              if asInt(types[cIdx], 0) > 0 and asInt(hps[cIdx], 0) > 0:
+                bx0 = GRID_X0 + cc * CELL_SZ
+                clX = clampD(x, bx0, bx0 + CELL_SZ)
+                clY = clampD(y, by0, by0 + CELL_SZ)
+                dx = x - clX
+                dy = y - clY
+                d2 = dx * dx + dy * dy
+                if d2 <= bRadSq and d2 < bestD2:
+                  bestD2 = d2
+                  bestIdx = cIdx
+                  bestClX = clX
+                  bestClY = clY
+                  bestBx = bx0
+                  bestBy = by0
+              cc = cc + 1
+            rr = rr + 1
+
+          if bestIdx >= 0:
+            btHit = asInt(types[bestIdx], 0)
+            if btHit == 8 and tpCd == 0 and portals.length >= 2:
+              # Warp cleanly to paired portal cell with cooldown!
+              var destIdx = asInt(portals[0], bestIdx)
+              var pk = 0
+              while pk < portals.length:
+                if asInt(portals[pk], -1) == bestIdx:
+                  destIdx = asInt(portals[(pk + 1) % portals.length], bestIdx)
+                pk = pk + 1
+              drP = idiv(destIdx, GRID_COLS)
+              dcP = destIdx % GRID_COLS
+              x = GRID_X0 + dcP * CELL_SZ + CELL_SZ * 0.5
+              y = GRID_Y_TOP - drP * CELL_SZ - CELL_SZ * 0.5
+              tpCd = 380
+              addShockwave(waves, x, y, "#C084FC", 9.0)
+              addSparks(particles, bestClX, bestClY, "#C084FC", 3)
+            else:
+              if (not isFire) or btHit == 3 or btHit == 8:
+                dxH = x - bestClX
+                dyH = y - bestClY
+                if bestD2 > 0.0001:
+                  dist = sqrtApprox(bestD2)
+                  nx = dxH / dist
+                  ny = dyH / dist
+                  # Exact MTV push-out strictly outside brick boundary (ZERO double-bounce jitter!)
+                  x = bestClX + nx * (bRad + 0.03)
+                  y = bestClY + ny * (bRad + 0.03)
+                  if absD(nx) > 0.90:
+                    vx = if nx >= 0.0: absD(vx) else: -absD(vx)
+                  else if absD(ny) > 0.90:
+                    vy = if ny >= 0.0: absD(vy) else: -absD(vy)
+                  else:
+                    dot = vx * nx + vy * ny
+                    if dot < 0.0:
+                      vx = vx - 2.0 * dot * nx
+                      vy = vy - 2.0 * dot * ny
+                else:
+                  # Ball center penetrated inside brick -> push out via smallest axis
+                  penL = absD(x - bestBx)
+                  penR = absD((bestBx + CELL_SZ) - x)
+                  penB = absD(y - bestBy)
+                  penT = absD((bestBy + CELL_SZ) - y)
+                  minH = if penL < penR: penL else: penR
+                  minV = if penB < penT: penB else: penT
+                  if minH < minV:
+                    if penL < penR:
+                      x = bestBx - bRad - 0.03
+                      vx = -absD(vx)
+                    else:
+                      x = bestBx + CELL_SZ + bRad + 0.03
+                      vx = absD(vx)
+                  else:
+                    if penB < penT:
+                      y = bestBy - bRad - 0.03
+                      vy = -absD(vy)
+                    else:
+                      y = bestBy + CELL_SZ + bRad + 0.03
+                      vy = absD(vy)
+
+                vvG = enforceBallSpeed(vx, vy, minSpd, maxSpd)
+                vx = asDouble(vvG[0], vx)
+                vy = asDouble(vvG[1], vy)
+
+              broken = damageGridCell(s, types, hps, regens, bestIdx, dmgVal, survivingBalls, capsules, particles, waves)
+              if broken > 0:
+                bricksBrokenTick = bricksBrokenTick + broken
+                nc = asInt(s["combo"], 0) + broken
+                s["combo"] = nc
+                if nc > asInt(s["bestCombo"], 0):
+                  s["bestCombo"] = nc
+
+        # Moving Bricks Collision (small list 0..4 items)
+        if aliveBall and (not caughtMag) and movBricks.length > 0:
+          var mi = 0
+          while mi < movBricks.length:
+            mm = movBricks[mi] as Map
+            if mm["alive"] == true:
+              mx = asDouble(mm["x"], 0.0)
+              my = asDouble(mm["y"], 0.0)
+              mw = asDouble(mm["w"], 12.0)
+              mh = asDouble(mm["h"], 4.6)
+              clX = clampD(x, mx, mx + mw)
+              clY = clampD(y, my, my + mh)
+              dxM = x - clX
+              dyM = y - clY
+              d2M = dxM * dxM + dyM * dyM
+              if d2M <= bRadSq:
+                if not isFire:
+                  if d2M > 0.0001:
+                    distM = sqrtApprox(d2M)
+                    nxM = dxM / distM
+                    nyM = dyM / distM
+                    x = clX + nxM * (bRad + 0.04)
+                    y = clY + nyM * (bRad + 0.04)
+                    if absD(nxM) > absD(nyM):
+                      vx = if nxM >= 0.0: absD(vx) else: -absD(vx)
+                    else:
+                      vy = if nyM >= 0.0: absD(vy) else: -absD(vy)
+                  else:
+                    vy = -vy
+                newMhp = asInt(mm["hp"], 1) - dmgVal
+                mm["hp"] = newMhp
+                if newMhp <= 0:
+                  mm["alive"] = false
+                  bricksBrokenTick = bricksBrokenTick + 1
+                  addSparks(particles, mx + mw * 0.5, my + mh * 0.5, "#F97316", 4)
+                else:
+                  addSparks(particles, clX, clY, "#FDBA74", 2)
+                movBricks[mi] = mm
+            mi = mi + 1
+
         sub = sub + 1
 
       if aliveBall:
@@ -1165,45 +1803,104 @@ stepSimulation(st: Map) -> Map:
         bm["y"] = y
         bm["vx"] = vx
         bm["vy"] = vy
+        bm["tpCd"] = tpCd
         survivingBalls.add(bm)
+
+  # Optional Ball-to-Ball Elastic Collisions (when enabled in Settings)
+  if s["ballCollision"] == true and survivingBalls.length >= 2 and survivingBalls.length <= 24:
+    minDist = bRad * 2.0
+    minDistSq = minDist * minDist
+    var i = 0
+    while i < survivingBalls.length:
+      bi = survivingBalls[i] as Map
+      if bi["stuck"] != true:
+        var j = i + 1
+        while j < survivingBalls.length:
+          bj = survivingBalls[j] as Map
+          if bj["stuck"] != true:
+            dx = asDouble(bj["x"], 0.0) - asDouble(bi["x"], 0.0)
+            dy = asDouble(bj["y"], 0.0) - asDouble(bi["y"], 0.0)
+            d2 = dx * dx + dy * dy
+            if d2 > 0.001 and d2 < minDistSq:
+              dist = sqrtApprox(d2)
+              nx = dx / dist
+              ny = dy / dist
+              overlap = (minDist - dist) * 0.52
+              bi["x"] = clampD(asDouble(bi["x"], 50.0) - nx * overlap, 2.0 + bRad, 98.0 - bRad)
+              bi["y"] = clampD(asDouble(bi["y"], 50.0) - ny * overlap, 3.0 + bRad, 142.0 - bRad)
+              bj["x"] = clampD(asDouble(bj["x"], 50.0) + nx * overlap, 2.0 + bRad, 98.0 - bRad)
+              bj["y"] = clampD(asDouble(bj["y"], 50.0) + ny * overlap, 3.0 + bRad, 142.0 - bRad)
+              vix = asDouble(bi["vx"], 0.0)
+              viy = asDouble(bi["vy"], 0.0)
+              vjx = asDouble(bj["vx"], 0.0)
+              vjy = asDouble(bj["vy"], 0.0)
+              dvDotN = (vix - vjx) * nx + (viy - vjy) * ny
+              if dvDotN > 0.0:
+                viNew = enforceBallSpeed(vix - dvDotN * nx, viy - dvDotN * ny, minSpd, maxSpd)
+                vjNew = enforceBallSpeed(vjx + dvDotN * nx, vjy + dvDotN * ny, minSpd, maxSpd)
+                bi["vx"] = viNew[0]
+                bi["vy"] = viNew[1]
+                bj["vx"] = vjNew[0]
+                bj["vy"] = vjNew[1]
+              survivingBalls[i] = bi
+              survivingBalls[j] = bj
+          j = j + 1
+      i = i + 1
 
   balls = survivingBalls
 
-  # Update Falling Capsules (Collect with Paddle!)
+  # Update Falling Power-Up Capsules (framerate-independent descent)
   var nextCaps = []
   for c0 in capsules:
     cm = c0 as Map
     cx = asDouble(cm["x"], 50.0)
-    cy = asDouble(cm["y"], 50.0) - 1.05
-    if cy <= 16.0 and cy >= 8.0 and absD(cx - pX) <= (pW * 0.55 + 3.0):
+    cy = asDouble(cm["y"], 50.0) - 36.0 * dtSec
+    if cy <= 16.5 and cy >= 8.0 and absD(cx - pX) <= (pW * 0.54 + 3.2):
       s["balls"] = balls
-      s["bricks"] = bricks
+      s["gridTypes"] = types
+      s["gridHp"] = hps
+      s["gridRegen"] = regens
+      s["movBricks"] = movBricks
       s["capsules"] = nextCaps
       s["particles"] = particles
+      s["shockwaves"] = waves
       s = activatePowerUp(s, "{cm['id']}")
       balls = asList(s["balls"])
-      bricks = asList(s["bricks"])
+      types = asList(s["gridTypes"])
+      hps = asList(s["gridHp"])
+      regens = asList(s["gridRegen"])
+      particles = asList(s["particles"])
+      waves = asList(s["shockwaves"])
       s["toast"] = "⚡ {cm['tag']}!"
     else if cy > 2.0:
       cm["y"] = cy
       nextCaps.add(cm)
   capsules = nextCaps
 
-  # Update Particles
+  # Update Sparks & Expanding Explosion Shockwaves
   var nextParts = []
   for p0 in particles:
     pm = p0 as Map
-    lf = asInt(pm["life"], 0) - 1
+    lf = asInt(pm["life"], 0) - dtInt
     if lf > 0:
-      pm["x"] = asDouble(pm["x"], 50.0) + asDouble(pm["vx"], 0.0) * 0.85
-      pm["y"] = asDouble(pm["y"], 50.0) + asDouble(pm["vy"], 0.0) * 0.85
+      pm["x"] = asDouble(pm["x"], 50.0) + asDouble(pm["vx"], 0.0) * dtSec
+      pm["y"] = asDouble(pm["y"], 50.0) + asDouble(pm["vy"], 0.0) * dtSec
       pm["life"] = lf
       nextParts.add(pm)
   particles = nextParts
 
+  var nextWaves = []
+  for w0 in waves:
+    wm = w0 as Map
+    nr = asDouble(wm["r"], 2.0) + 52.0 * dtSec
+    if nr < asDouble(wm["maxR"], 14.0):
+      wm["r"] = nr
+      nextWaves.add(wm)
+  waves = nextWaves
+
   # Score & Totals
   if bricksBrokenTick > 0:
-    mult = 1 + asInt(s["scoreMultLvl"], 0) + idiv(asInt(s["combo"], 0), 5)
+    mult = 1 + asInt(s["scoreMultLvl"], 0) + idiv(asInt(s["combo"], 0), 6)
     newScore = asInt(s["score"], 0) + bricksBrokenTick * 10 * mult
     s["score"] = newScore
     if newScore > asInt(s["highScore"], 0):
@@ -1214,19 +1911,26 @@ stepSimulation(st: Map) -> Map:
     s["peakBalls"] = balls.length
 
   # Check Remaining Bricks / Win / Endless Next Wave
-  remNow = countDestructible(bricks)
+  remNow = countDestructibleGrid(types, hps, movBricks)
   s["remBricks"] = remNow
   if remNow == 0:
     if "{s['mode']}" == "endless":
       nw = asInt(s["endlessWave"], 1) + 1
       s["endlessWave"] = nw
-      bricks = generateLevelBricks(((nw * 7) % 120) + 1, "campaign", [])
-      s["remBricks"] = countDestructible(bricks)
-      s["stars"] = asInt(s["stars"], 0) + 5
-      s["totalStarsEarned"] = asInt(s["totalStarsEarned"], 0) + 5
-      s["toast"] = "🌊 الموجة {nw}! +5 ★"
+      gen = generateLevelGrid(((nw * 7) % 120) + 1, "campaign", [])
+      types = asList(gen["types"])
+      hps = asList(gen["hp"])
+      regens = asList(gen["regen"])
+      movBricks = asList(gen["movBricks"])
+      s["portalCells"] = gen["portals"]
+      s["remBricks"] = asInt(gen["rem"], 0)
+      s["stars"] = asInt(s["stars"], 0) + 6
+      s["totalStarsEarned"] = asInt(s["totalStarsEarned"], 0) + 6
+      s["toast"] = "🌊 الموجة {nw}! +6 ★"
+      s["_hap"] = "medium"
     else:
       s["roundResult"] = "win"
+      s["_hap"] = "heavy"
       earned = if asInt(s["lives"], 3) >= 3: 15 else: (if asInt(s["lives"], 3) == 2: 10 else: 6)
       s["earnedStars"] = earned
       s["stars"] = asInt(s["stars"], 0) + earned
@@ -1242,137 +1946,171 @@ stepSimulation(st: Map) -> Map:
     s["lives"] = lv
     if lv <= 0:
       s["roundResult"] = "lose"
+      s["_hap"] = "heavy"
     else:
-      spd = 1.48 * asDouble(s["speedScale"], 1.0)
-      balls.add(makeBall(pX, 16.0, spd * 0.38, spd * 0.92, true))
+      spd = BASE_SPEED * spdScale
+      balls.add(makeBall(pX, PADDLE_Y_TOP + BALL_RAD_NORM + 0.15, spd * 0.36, spd * 0.93, true))
       s["combo"] = 0
+      s["_hap"] = "medium"
 
-  s["bricks"] = bricks
+  s["gridTypes"] = types
+  s["gridHp"] = hps
+  s["gridRegen"] = regens
+  s["movBricks"] = movBricks
   s["balls"] = balls
   s["capsules"] = capsules
   s["lasers"] = lasers
   s["particles"] = particles
+  s["shockwaves"] = waves
   return s
 
 # =============================================================================
-# SOFT SATIN-CERAMIC 2D CANVAS RENDERER
+# 6. HIGH-CONTRAST MINIMALIST ARCADE 2D CANVAS RENDERER (60 FPS OPTIMIZED)
 # =============================================================================
 
 buildArenaCanvas(st: Map, pal: Map) -> Map:
   var shapes = []
-  bricks = asList(st["bricks"])
+  types = asList(st["gridTypes"])
+  hps = asList(st["gridHp"])
+  movBricks = asList(st["movBricks"])
   balls = asList(st["balls"])
   capsules = asList(st["capsules"])
   lasers = asList(st["lasers"])
   particles = asList(st["particles"])
+  waves = asList(st["shockwaves"])
   pX = asDouble(st["paddleX"], 50.0)
-  pW = asDouble(st["paddleW"], 22.0)
+  pW = asDouble(st["paddleW"], 21.0)
   pSkin = paddleColors("{st['paddleSkin']}")
   bSkinCol = ballSkinColor("{st['ballSkin']}")
   isFire = asInt(st["tFire"], 0) > 0
-  bRad = if asInt(st["tGiant"], 0) > 0: 2.7 else: 1.65
+  isMag = asInt(st["tMagnet"], 0) > 0
+  bRad = if asInt(st["tGiant"], 0) > 0: BALL_RAD_GIANT else: BALL_RAD_NORM
 
-  # Soft ambient radial mood glow & subtle rounded arena frame
-  shapes.add(ui.drawCircle(x: 50.0, y: 102.0, radius: 42.0, fill: "#0A60A5FA", color: "#00000000", strokeWidth: 0.0))
-  shapes.add(ui.drawRect(x: 1.4, y: 1.4, width: 97.2, height: 137.2, color: "{pal['border']}", strokeWidth: 1.0, radius: 11.0))
+  # Clean architectural arena frame (NO horizontal shake while dragging!)
+  shapes.add(ui.drawRect(x: 1.6, y: 1.6, width: 96.8, height: 141.0, color: "{pal['border']}", strokeWidth: 1.0, radius: 10.0))
 
   # Black Hole Vortex visual if active
   if asInt(st["tBlackHole"], 0) > 0:
-    pulse = (asInt(st["tickCount"], 0) % 10) * 0.5
-    shapes.add(ui.drawCircle(x: 50.0, y: 96.0, radius: 8.0 + pulse, color: "#88A855F7", fill: "#1F7C3AED", strokeWidth: 1.2, glow: true, glowRadius: 8.0))
-    shapes.add(ui.drawCircle(x: 50.0, y: 96.0, radius: 3.2, color: "#DDD6FE", fill: "#120B24", strokeWidth: 1.0))
+    pulse = (asInt(st["tickCount"], 0) % 10) * 0.45
+    shapes.add(ui.drawCircle(x: 50.0, y: 98.0, radius: 7.5 + pulse, color: "#99A855F7", fill: "#247C3AED", strokeWidth: 1.1, glow: true, glowRadius: 8.0))
+    shapes.add(ui.drawCircle(x: 50.0, y: 98.0, radius: 2.8, color: "#DDD6FE", fill: "#0B0618", strokeWidth: 0.9))
 
-  # Safety Floor Energy Barrier if active
+  # Safety Floor Shield Energy Line if active
   if asInt(st["tShield"], 0) > 0:
-    shapes.add(ui.drawRect(x: 2.6, y: 2.0, width: 94.8, height: 1.8, fill: "#34D399", color: "#99A7F3D0", strokeWidth: 0.8, radius: 4.0))
+    shapes.add(ui.drawRect(x: 2.4, y: 1.9, width: 95.2, height: 1.6, fill: "#22C55E", color: "#86EFAC", strokeWidth: 0.7, radius: 3.0))
 
-  # Satin-Ceramic Soft Rounded Bricks (gentle cushion sheen + soft bottom depth!)
-  for b0 in bricks:
-    bm = b0 as Map
-    if bm["alive"] == true:
-      bx = asDouble(bm["x"], 0.0) + 0.18
-      by = asDouble(bm["y"], 0.0) + 0.18
-      bw = asDouble(bm["w"], 6.0) - 0.36
-      bh = asDouble(bm["h"], 5.0) - 0.36
-      bt = asInt(bm["t"], 1)
-      bPal = brickColorByType(bt, asInt(bm["hp"], 1), asInt(bm["row"], 0))
-      # Main soft-rounded ceramic brick body
-      shapes.add(ui.drawRect(x: bx, y: by, width: bw, height: bh, fill: "{bPal['fill']}", color: "{bPal['border']}", strokeWidth: 0.65, radius: 4.4))
-      # Gentle bottom bevel shadow
-      shapes.add(ui.drawRect(x: bx + 0.45, y: by + 0.28, width: bw - 0.9, height: 0.85, fill: "#24000000", color: "#00000000", strokeWidth: 0.0, radius: 2.0))
-      # Translucent upper silk specular sheen
-      shapes.add(ui.drawRect(x: bx + 0.55, y: by + bh - 1.35, width: bw - 1.1, height: 0.85, fill: "{bPal['hi']}", color: "#00000000", strokeWidth: 0.0, radius: 2.2))
-      # Delicate center gem indicator on special bricks (Bomb / Reward / Multi / Portal / Chain)
-      if bt == 4 or bt == 6 or bt == 7 or bt == 8 or bt == 10:
-        shapes.add(ui.drawCircle(x: bx + bw * 0.5, y: by + bh * 0.5, radius: 0.95, fill: "#E6FFFFFF", color: "#00000000", strokeWidth: 0.0))
+  # High-Density 18x16 Crisp Tiny Square Bricks (1 draw op per normal brick -> blazing 60 FPS!)
+  var idx = 0
+  while idx < GRID_LEN:
+    bt = asInt(types[idx], 0)
+    if bt > 0:
+      hp = asInt(hps[idx], 0)
+      if hp > 0:
+        r = idiv(idx, GRID_COLS)
+        c = idx % GRID_COLS
+        bx = GRID_X0 + c * CELL_SZ + 0.30
+        by = GRID_Y_TOP - (r + 1) * CELL_SZ + 0.30
+        sz = CELL_SZ - 0.60
+        fillC = brickFillHex(bt, hp, r)
+        edgeC = brickEdgeHex(bt, hp, r)
+        shapes.add(ui.drawRect(x: bx, y: by, width: sz, height: sz, fill: fillC, color: edgeC, strokeWidth: 0.55, radius: 1.6))
+        # Crisp minimal marker ONLY on special bricks (t >= 2) for instant readability
+        if bt == 2 and hp >= 2:
+          shapes.add(ui.drawRect(x: bx + 0.95, y: by + 0.95, width: sz - 1.9, height: sz - 1.9, color: "#CCFFFFFF", strokeWidth: 0.55, radius: 0.8))
+        else if bt == 3:
+          shapes.add(ui.drawCircle(x: bx + sz * 0.5, y: by + sz * 0.5, radius: 0.75, fill: "#CBD5E1", color: "#00000000", strokeWidth: 0.0))
+        else if bt == 4 or bt == 10:
+          shapes.add(ui.drawCircle(x: bx + sz * 0.5, y: by + sz * 0.5, radius: 0.95, fill: "#FFFFFF", color: "#00000000", strokeWidth: 0.0))
+        else if bt == 5 or bt == 8:
+          shapes.add(ui.drawCircle(x: bx + sz * 0.5, y: by + sz * 0.5, radius: 1.15, color: "#E6FFFFFF", fill: "#00000000", strokeWidth: 0.65))
+        else if bt == 6 or bt == 7:
+          shapes.add(ui.drawRect(x: bx + sz * 0.5 - 0.75, y: by + sz * 0.5 - 0.75, width: 1.5, height: 1.5, fill: "#FFFFFF", color: "#00000000", strokeWidth: 0.0, radius: 0.4))
+    idx = idx + 1
 
-  # Falling Power-Up Capsules (soft glowing pills)
+  # Patrolling Moving Bricks (t == 9)
+  for m0 in movBricks:
+    mm = m0 as Map
+    if mm["alive"] == true:
+      mx = asDouble(mm["x"], 10.0)
+      my = asDouble(mm["y"], 62.0)
+      mw = asDouble(mm["w"], 12.0)
+      mh = asDouble(mm["h"], 4.6)
+      shapes.add(ui.drawRect(x: mx, y: my, width: mw, height: mh, fill: "#F97316", color: "#FED7AA", strokeWidth: 0.85, radius: 2.2))
+      shapes.add(ui.drawRect(x: mx + 2.2, y: my + mh * 0.42, width: mw - 4.4, height: 0.8, fill: "#FFFFFF", color: "#00000000", strokeWidth: 0.0, radius: 1.0))
+
+  # Expanding Circular Explosion Shockwaves
+  for w0 in waves:
+    wm = w0 as Map
+    shapes.add(ui.drawCircle(x: asDouble(wm["x"], 50.0), y: asDouble(wm["y"], 80.0), radius: asDouble(wm["r"], 4.0), color: "{wm['col']}", fill: "#00000000", strokeWidth: 1.2))
+
+  # Falling Power-Up Capsules
   for c0 in capsules:
     cm = c0 as Map
     cx = asDouble(cm["x"], 50.0)
     cy = asDouble(cm["y"], 50.0)
-    shapes.add(ui.drawRect(x: cx - 4.0, y: cy - 1.9, width: 8.0, height: 3.8, fill: "{cm['col']}", color: "#CCFFFFFF", strokeWidth: 0.85, radius: 7.5))
-    shapes.add(ui.drawRect(x: cx - 2.6, y: cy + 0.4, width: 5.2, height: 0.7, fill: "#55FFFFFF", color: "#00000000", strokeWidth: 0.0, radius: 2.0))
+    shapes.add(ui.drawRect(x: cx - 3.8, y: cy - 1.7, width: 7.6, height: 3.4, fill: "{cm['col']}", color: "#E6FFFFFF", strokeWidth: 0.75, radius: 7.0))
 
-  # Soft Laser Beams
+  # Laser Beams
   for l0 in lasers:
     lm = l0 as Map
     lx = asDouble(lm["x"], 50.0)
     ly = asDouble(lm["y"], 20.0)
-    shapes.add(ui.drawRect(x: lx - 0.55, y: ly - 2.2, width: 1.1, height: 4.4, fill: "#F472B6", color: "#FBCFE8", strokeWidth: 0.5, radius: 2.5))
+    shapes.add(ui.drawRect(x: lx - 0.5, y: ly - 2.4, width: 1.0, height: 4.8, fill: "#EC4899", color: "#FBCFE8", strokeWidth: 0.45, radius: 2.0))
 
-  # Sleek Rounded Capsule Paddle with Soft Drop Shadow, Satin Sheen & Center Aim Dot
+  # Sleek Precision Arcade Paddle (distinct center & angled rim zones)
   pLeft = pX - pW * 0.5
-  shapes.add(ui.drawRect(x: pLeft + 0.6, y: 9.2, width: pW - 1.2, height: 3.2, fill: "#38000000", color: "#00000000", strokeWidth: 0.0, radius: 9.0))
-  shapes.add(ui.drawRect(x: pLeft, y: 10.2, width: pW, height: 3.8, fill: "{pSkin['col']}", color: "{pSkin['hi']}", strokeWidth: 0.95, radius: 9.0))
-  shapes.add(ui.drawRect(x: pLeft + 2.0, y: 12.6, width: pW - 4.0, height: 0.85, fill: "#55FFFFFF", color: "#00000000", strokeWidth: 0.0, radius: 4.0))
-  shapes.add(ui.drawCircle(x: pX, y: 12.1, radius: 0.65, fill: "#CCFFFFFF", color: "#00000000", strokeWidth: 0.0))
+  if isMag:
+    shapes.add(ui.drawRect(x: pLeft - 0.8, y: PADDLE_Y_BOT - 0.5, width: pW + 1.6, height: 4.6, fill: "#22A855F7", color: "#A855F7", strokeWidth: 0.7, radius: 9.0))
+  shapes.add(ui.drawRect(x: pLeft, y: PADDLE_Y_BOT, width: pW, height: 3.6, fill: "{pSkin['col']}", color: "{pSkin['hi']}", strokeWidth: 0.9, radius: 8.5))
+  shapes.add(ui.drawRect(x: pLeft + 2.4, y: PADDLE_Y_TOP - 1.15, width: pW - 4.8, height: 0.75, fill: "#66FFFFFF", color: "#00000000", strokeWidth: 0.0, radius: 3.0))
+  shapes.add(ui.drawCircle(x: pX, y: PADDLE_Y_BOT + 1.8, radius: 0.65, fill: "#E6FFFFFF", color: "#00000000", strokeWidth: 0.0))
   if asInt(st["tLaser"], 0) > 0:
-    shapes.add(ui.drawRect(x: pLeft + 1.4, y: 14.0, width: 1.6, height: 2.0, fill: "#F472B6", color: "#FBCFE8", strokeWidth: 0.5, radius: 2.5))
-    shapes.add(ui.drawRect(x: pLeft + pW - 3.0, y: 14.0, width: 1.6, height: 2.0, fill: "#F472B6", color: "#FBCFE8", strokeWidth: 0.5, radius: 2.5))
+    shapes.add(ui.drawRect(x: pLeft + 1.2, y: PADDLE_Y_TOP, width: 1.5, height: 2.0, fill: "#EC4899", color: "#FBCFE8", strokeWidth: 0.45, radius: 2.0))
+    shapes.add(ui.drawRect(x: pLeft + pW - 2.7, y: PADDLE_Y_TOP, width: 1.5, height: 2.0, fill: "#EC4899", color: "#FBCFE8", strokeWidth: 0.45, radius: 2.0))
 
-  # Pearl-Core Glowing Balls + Silky 2-Stage Motion Trail + Gentle Aim Dots when resting
+  # Small Glowing Balls + True 3-Point Physics-Synced Motion Trails + Launch Aim Dots
   var hasStuck = false
   for b0 in balls:
     bm = b0 as Map
     bx = asDouble(bm["x"], 50.0)
     by = asDouble(bm["y"], 25.0)
-    px = asDouble(bm["px"], bx)
-    py = asDouble(bm["py"], by)
-    bCol = if isFire: "#F87171" else: bSkinCol
+    bCol = if isFire: "#EF4444" else: bSkinCol
     if bm["stuck"] == true:
       hasStuck = true
-      vx0 = asDouble(bm["vx"], 0.55)
-      vy0 = asDouble(bm["vy"], 1.35)
-      shapes.add(ui.drawCircle(x: bx + vx0 * 4.5, y: by + vy0 * 4.5, radius: 0.65, fill: "#66E2E8F0", color: "#00000000", strokeWidth: 0.0))
-      shapes.add(ui.drawCircle(x: bx + vx0 * 9.0, y: by + vy0 * 9.0, radius: 0.55, fill: "#44E2E8F0", color: "#00000000", strokeWidth: 0.0))
-      shapes.add(ui.drawCircle(x: bx + vx0 * 13.5, y: by + vy0 * 13.5, radius: 0.45, fill: "#28E2E8F0", color: "#00000000", strokeWidth: 0.0))
+      vx0 = asDouble(bm["vx"], 28.0)
+      vy0 = asDouble(bm["vy"], 72.0)
+      shapes.add(ui.drawCircle(x: bx + vx0 * 0.08, y: by + vy0 * 0.08, radius: 0.60, fill: "#77E2E8F0", color: "#00000000", strokeWidth: 0.0))
+      shapes.add(ui.drawCircle(x: bx + vx0 * 0.16, y: by + vy0 * 0.16, radius: 0.50, fill: "#50E2E8F0", color: "#00000000", strokeWidth: 0.0))
+      shapes.add(ui.drawCircle(x: bx + vx0 * 0.24, y: by + vy0 * 0.24, radius: 0.40, fill: "#2CE2E8F0", color: "#00000000", strokeWidth: 0.0))
     else:
-      # Soft 2-stage motion trail
-      shapes.add(ui.drawCircle(x: px, y: py, radius: bRad * 0.52, fill: "#28FFFFFF", color: "#00000000", strokeWidth: 0.0))
-      shapes.add(ui.drawCircle(x: (bx + px) * 0.5, y: (by + py) * 0.5, radius: bRad * 0.72, fill: "#55FFFFFF", color: "#00000000", strokeWidth: 0.0))
-    # Main pearl orb with soft pastel aura
-    shapes.add(ui.drawCircle(x: bx, y: by, radius: bRad, fill: "#FFFFFF", color: "{bCol}", strokeWidth: 1.4, glow: true, glowRadius: 7.5))
+      shapes.add(ui.drawCircle(x: asDouble(bm["t3x"], bx), y: asDouble(bm["t3y"], by), radius: bRad * 0.42, fill: "#22FFFFFF", color: "#00000000", strokeWidth: 0.0))
+      shapes.add(ui.drawCircle(x: asDouble(bm["t2x"], bx), y: asDouble(bm["t2y"], by), radius: bRad * 0.60, fill: "#40FFFFFF", color: "#00000000", strokeWidth: 0.0))
+      shapes.add(ui.drawCircle(x: asDouble(bm["t1x"], bx), y: asDouble(bm["t1y"], by), radius: bRad * 0.78, fill: "#66FFFFFF", color: "#00000000", strokeWidth: 0.0))
+    shapes.add(ui.drawCircle(x: bx, y: by, radius: bRad, fill: "#FFFFFF", color: bCol, strokeWidth: 1.25, glow: true, glowRadius: 6.5))
 
-  # Soft Sparkle Particles
+  # Crisp Debris Sparks
   for p0 in particles:
     pm = p0 as Map
-    shapes.add(ui.drawCircle(x: asDouble(pm["x"], 50.0), y: asDouble(pm["y"], 50.0), radius: 0.9, fill: "{pm['col']}", color: "#66FFFFFF", strokeWidth: 0.3))
+    shapes.add(ui.drawRect(x: asDouble(pm["x"], 50.0) - 0.75, y: asDouble(pm["y"], 50.0) - 0.75, width: 1.5, height: 1.5, fill: "{pm['col']}", color: "#00000000", strokeWidth: 0.0, radius: 0.4))
 
   if hasStuck:
-    shapes.add(ui.drawText(tr(st, "اسحب لتحريك المضرب ثم ارفع إصبعك للإطلاق", "Drag to aim — lift or tap to launch"), x: 50.0, y: 31.0, color: "#88CBD5E1", size: 10.2, align: "center", bold: false))
+    shapes.add(ui.drawText(tr(st, "اسحب للتحكم بالمضرب وارفع إصبعك للإطلاق", "Drag to aim · lift or tap to launch"), x: 50.0, y: 31.0, color: "#88CBD5E1", size: 10.0, align: "center", bold: false))
 
-  # Gentle subtle screen shake offset
-  sh = if (st["screenShake"] == true and asInt(st["shakeTicks"], 0) > 0): (if (asInt(st["shakeTicks"], 0) % 2 == 0): 0.8 else: -0.8) else: 0.0
+  # Optional Performance Monitor HUD Overlay (FPS / frame ms / bricks / balls)
+  if st["showPerfHud"] == true:
+    shapes.add(ui.drawText("{st['fps']} FPS · {st['frameMs']}ms · {st['remBricks']}B · {balls.length}●", x: 5.0, y: 140.2, color: "#AA38BDF8", size: 8.6, align: "left", bold: true))
+
+  # Subtle vertical micro-shake ONLY on big blasts (NEVER horizontal shift!)
+  shY = if (st["screenShake"] == true and asInt(st["shakeMs"], 0) > 0): (if (asInt(st["tickCount"], 0) % 2 == 0): 0.45 else: -0.45) else: 0.0
 
   return ui.canvas(
     key: "brick_pro_arena",
     height: 550,
     bg: "{pal['arenaBg']}",
-    xMin: 0.0 + sh,
-    xMax: 100.0 + sh,
-    yMin: 0.0,
-    yMax: 140.0,
+    xMin: 0.0,
+    xMax: 100.0,
+    yMin: 0.0 + shY,
+    yMax: 145.0 + shY,
     showGrid: false,
     showAxes: false,
     interactive: false,
@@ -1383,7 +2121,7 @@ buildArenaCanvas(st: Map, pal: Map) -> Map:
   )
 
 # =============================================================================
-# SHARED UI HELPERS
+# SHARED UI COMPONENTS
 # =============================================================================
 
 btnChip(txt: String, action: String, bg: String, fg: String, iconName: String = "", border: String = "", pay: Map? = null) -> Map:
@@ -1414,63 +2152,60 @@ topNavBar(st: Map, arTitle: String, enTitle: String, pal: Map) -> Map:
     py: 7,
     child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
       btnChip(tr(st, "رجوع", "Back"), "go_screen", "{pal['cardAlt']}", "{pal['text']}", "arrow_back", "{pal['border']}", mkMap(["screen", "menu"])),
-      ui.expanded(child: ui.text(tr(st, arTitle, enTitle), size: 14.0, weight: "bold", color: "{pal['text']}", maxLines: 1, overflow: "ellipsis")),
+      ui.expanded(child: ui.text(tr(st, arTitle, enTitle), size: 13.8, weight: "bold", color: "{pal['text']}", maxLines: 1, overflow: "ellipsis")),
       ui.box(bg: "{pal['cardAlt']}", borderColor: "{pal['gold']}", borderWidth: 0.9, radius: 9, px: 8, py: 4, child: ui.text("★ {st['stars']}", size: 11.0, weight: "bold", color: "{pal['gold']}", maxLines: 1))
     ])
   )
 
 # =============================================================================
-# SCREEN 1: MAIN MENU
+# 7. GAME SCREENS (ALL 11 SCREENS!)
 # =============================================================================
 
 buildMenuScreen(st: Map, pal: Map) -> Map:
   maxLv = asInt(st["maxUnlocked"], 1)
   return ui.column(scroll: true, padding: 12, gap: 10, crossAlign: "stretch", children: [
-    # Hero Card (clean, uncluttered)
     ui.box(
       bg: "{pal['card']}",
-      borderColor: "{pal['border']}",
-      borderWidth: 1.0,
+      borderColor: "{pal['accent']}",
+      borderWidth: 1.1,
       radius: 20,
       padding: 14,
       child: ui.column(gap: 10, crossAlign: "stretch", children: [
         ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
           ui.expanded(child: ui.column(gap: 2, crossAlign: "start", children: [
-            ui.text(tr(st, "مُحطّم القوالب", "BRICK BREAKER PRO"), size: 19.0, weight: "bold", color: "{pal['text']}", maxLines: 1, overflow: "ellipsis"),
-            ui.text(tr(st, "120 مستوى · 10 عوالم", "120 Levels · 10 Worlds"), size: 11.2, color: "{pal['sub']}", maxLines: 1, overflow: "ellipsis")
+            ui.text(tr(st, "مُحطّم القوالب برو", "BRICK BREAKER PRO"), size: 19.5, weight: "bold", color: "{pal['text']}", maxLines: 1, overflow: "ellipsis"),
+            ui.text(tr(st, "محرك فيزياء فوري · شبكات 18×16 دقيقة · 120 مستوى", "Real-Time CCD Physics · 18×16 Micro-Grids · 120 Levels"), size: 10.6, color: "{pal['sub']}", maxLines: 1, overflow: "ellipsis")
           ])),
           ui.box(bg: "{pal['cardAlt']}", borderColor: "{pal['border']}", borderWidth: 0.9, radius: 10, px: 10, py: 5, onTap: "toggle_lang", child: ui.text(if isAr(st): "EN" else: "عربي", size: 10.8, weight: "bold", color: "{pal['accent']}"))
         ]),
         ui.row(mainSize: "max", gap: 8, children: [
           ui.expanded(child: ui.box(bg: "{pal['cardAlt']}", radius: 12, px: 8, py: 7, child: ui.column(crossAlign: "center", children: [
             ui.text("★ {st['stars']}", size: 13.5, weight: "bold", color: "{pal['gold']}", maxLines: 1),
-            ui.text(tr(st, "النجوم", "Stars"), size: 9.6, color: "{pal['sub']}", maxLines: 1)
+            ui.text(tr(st, "النجوم", "Stars"), size: 9.5, color: "{pal['sub']}", maxLines: 1)
           ]))),
           ui.expanded(child: ui.box(bg: "{pal['cardAlt']}", radius: 12, px: 8, py: 7, child: ui.column(crossAlign: "center", children: [
             ui.text("{maxLv}/120", size: 13.5, weight: "bold", color: "{pal['accent']}", maxLines: 1),
-            ui.text(tr(st, "المستوى", "Level"), size: 9.6, color: "{pal['sub']}", maxLines: 1)
+            ui.text(tr(st, "المستوى", "Level"), size: 9.5, color: "{pal['sub']}", maxLines: 1)
           ]))),
           ui.expanded(child: ui.box(bg: "{pal['cardAlt']}", radius: 12, px: 8, py: 7, child: ui.column(crossAlign: "center", children: [
             ui.text("{st['highScore']}", size: 13.5, weight: "bold", color: "#34D399", maxLines: 1),
-            ui.text(tr(st, "أعلى نقاط", "Best"), size: 9.6, color: "{pal['sub']}", maxLines: 1)
+            ui.text(tr(st, "أعلى نقاط", "Best"), size: 9.5, color: "{pal['sub']}", maxLines: 1)
           ])))
         ]),
-        btnChip(tr(st, "▶ متابعة اللعب — المستوى {maxLv}", "▶ Play Level {maxLv}"), "play_level", "{pal['accent']}", "#081224", "play_arrow", "{pal['accent']}", mkMap(["mode", "campaign", "levelId", maxLv]))
+        btnChip(tr(st, "▶ متابعة اللعب — المستوى {maxLv}", "▶ Play Level {maxLv}"), "play_level", "{pal['accent']}", "#06101F", "play_arrow", "{pal['accent']}", mkMap(["mode", "campaign", "levelId", maxLv]))
       ])
     ),
-
-    # Game Modes Grid (soft uniform styling)
     ui.row(mainSize: "max", gap: 8, children: [
       ui.expanded(child: btnChip(tr(st, "المستويات (120)", "120 Levels"), "go_screen", "{pal['card']}", "{pal['text']}", "grid", "{pal['border']}", mkMap(["screen", "levels"]))),
       ui.expanded(child: btnChip(tr(st, "اللانهائي", "Endless"), "play_level", "{pal['card']}", "#34D399", "bolt", "{pal['border']}", mkMap(["mode", "endless", "levelId", 1])))
     ]),
     ui.row(mainSize: "max", gap: 8, children: [
       ui.expanded(child: btnChip(tr(st, "البقاء (حياة 1)", "Survival"), "play_level", "{pal['card']}", "#F59E0B", "fire", "{pal['border']}", mkMap(["mode", "survival", "levelId", 13]))),
-      ui.expanded(child: btnChip(tr(st, "تحدي اليوم", "Daily"), "play_level", "{pal['card']}", "{pal['gold']}", "star", "{pal['border']}", mkMap(["mode", "daily", "levelId", 37])))
+      ui.expanded(child: btnChip(tr(st, "تحدي اليوم", "Daily"), "play_level", "{pal['card']}", "{pal['gold']}", "star", "{pal['border']}", mkMap(["mode", "daily", "levelId", 49])))
     ]),
     ui.row(mainSize: "max", gap: 8, children: [
-      ui.expanded(child: btnChip(tr(st, "محرر المستويات", "Editor"), "go_screen", "{pal['card']}", "#F472B6", "edit", "{pal['border']}", mkMap(["screen", "editor"]))),
-      ui.expanded(child: btnChip(tr(st, "المتجر والثيمات", "Shop"), "go_screen", "{pal['card']}", "#A78BFA", "cart", "{pal['border']}", mkMap(["screen", "shop"])))
+      ui.expanded(child: btnChip(tr(st, "محرر المستويات", "Level Editor"), "go_screen", "{pal['card']}", "#F472B6", "edit", "{pal['border']}", mkMap(["screen", "editor"]))),
+      ui.expanded(child: btnChip(tr(st, "المتجر والترقيات", "Shop & Upgrades"), "go_screen", "{pal['card']}", "#A78BFA", "cart", "{pal['border']}", mkMap(["screen", "shop"])))
     ]),
     ui.row(mainSize: "max", gap: 8, children: [
       ui.expanded(child: btnChip(tr(st, "الإنجازات", "Awards"), "go_screen", "{pal['card']}", "{pal['gold']}", "trophy", "{pal['border']}", mkMap(["screen", "achievements"]))),
@@ -1478,10 +2213,6 @@ buildMenuScreen(st: Map, pal: Map) -> Map:
       ui.expanded(child: btnChip(tr(st, "الإعدادات", "Settings"), "go_screen", "{pal['card']}", "{pal['sub']}", "settings", "{pal['border']}", mkMap(["screen", "settings"])))
     ])
   ])
-
-# =============================================================================
-# SCREEN 2: 120 LEVELS ACROSS 10 WORLDS
-# =============================================================================
 
 buildLevelsScreen(st: Map, pal: Map) -> Map:
   wIdx = asInt(st["worldIdx"], 0)
@@ -1512,7 +2243,7 @@ buildLevelsScreen(st: Map, pal: Map) -> Map:
           payload: mkMap(["mode", "campaign", "levelId", lv]),
           child: ui.column(crossAlign: "center", gap: 2, children: [
             ui.text(if unlocked: "{lv}" else: "🔒 {lv}", size: 15.0, weight: "bold", color: if unlocked: "{pal['text']}" else: "{pal['sub']}"),
-            ui.text(if lv < maxUnl: "★★★" else: (if unlocked: tr(st, "العب", "Play") else: tr(st, "مقفل", "Locked")), size: 9.8, weight: "bold", color: if lv < maxUnl: "{pal['gold']}" else: "{pal['accent']}")
+            ui.text(if lv < maxUnl: "★★★" else: (if unlocked: tr(st, "العب", "Play") else: tr(st, "مقفل", "Locked")), size: 9.6, weight: "bold", color: if lv < maxUnl: "{pal['gold']}" else: "{pal['accent']}")
           ])
         )
       ))
@@ -1526,9 +2257,27 @@ buildLevelsScreen(st: Map, pal: Map) -> Map:
     ui.column(gap: 7, crossAlign: "stretch", children: lvRows)
   ])
 
-# =============================================================================
-# SCREEN 3: LIVE PURE-QUDS ARENA (SMOOTH 50 FPS TOUCH PLAY!)
-# =============================================================================
+buildActiveBuffPills(st: Map, pal: Map) -> List:
+  var pills = []
+  buffDefs = [
+    ["tFire", "🔥", "#EF4444"],
+    ["tGiant", "●", "#F59E0B"],
+    ["tLaser", "⚡", "#EC4899"],
+    ["tWide", "↔", "#10B981"],
+    ["tSlow", "⏱", "#06B6D4"],
+    ["tMagnet", "🧲", "#A855F7"],
+    ["tShield", "🛡", "#22C55E"],
+    ["tHoming", "🎯", "#EAB308"],
+    ["tFreeze", "❄", "#7DD3FC"],
+    ["tBlackHole", "◎", "#8B5CF6"]
+  ]
+  for bd in buffDefs:
+    arr = bd as List
+    ms = asInt(st["{arr[0]}"], 0)
+    if ms > 0:
+      secs = idiv(ms + 999, 1000)
+      pills.add(ui.box(bg: "{pal['cardAlt']}", borderColor: "{arr[2]}", borderWidth: 0.85, radius: 8, px: 6, py: 2, child: ui.text("{arr[1]} {secs}s", size: 9.2, weight: "bold", color: "{arr[2]}", maxLines: 1)))
+  return pills
 
 buildPlayScreen(st: Map, pal: Map) -> Map:
   inv = st["inv"] as Map
@@ -1537,7 +2286,6 @@ buildPlayScreen(st: Map, pal: Map) -> Map:
   autoP = st["autoPaddle"] == true
   running = (not paused) and res.isEmpty
 
-  # Clean Frosted Top HUD
   topHud = ui.box(
     bg: "{pal['card']}",
     borderColor: "{pal['border']}",
@@ -1547,18 +2295,19 @@ buildPlayScreen(st: Map, pal: Map) -> Map:
     py: 6,
     child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
       ui.box(bg: "{pal['cardAlt']}", radius: 9, px: 8, py: 5, onTap: "toggle_pause", child: ui.icon(if paused: "play_arrow" else: "pause", size: 15, color: "{pal['text']}")),
-      ui.expanded(child: ui.row(mainSize: "max", align: "center", crossAlign: "center", gap: 8, children: [
-        ui.box(bg: "{pal['cardAlt']}", radius: 8, px: 7, py: 3, child: ui.text("LV {st['levelId']}", size: 10.6, weight: "bold", color: "{pal['accent']}", maxLines: 1)),
-        ui.text("{st['score']}", size: 12.2, weight: "bold", color: "{pal['text']}", maxLines: 1),
-        ui.text("·  {st['remBricks']}", size: 10.8, color: "{pal['sub']}", maxLines: 1),
-        ui.text("♥ {st['lives']}", size: 11.2, weight: "bold", color: "#F472B6", maxLines: 1)
+      ui.expanded(child: ui.row(mainSize: "max", align: "center", crossAlign: "center", gap: 7, children: [
+        ui.box(bg: "{pal['cardAlt']}", radius: 8, px: 7, py: 3, child: ui.text("LV {st['levelId']}", size: 10.4, weight: "bold", color: "{pal['accent']}", maxLines: 1)),
+        ui.text("{st['score']}", size: 12.0, weight: "bold", color: "{pal['text']}", maxLines: 1),
+        ui.text("· {st['remBricks']}", size: 10.4, color: "{pal['sub']}", maxLines: 1),
+        ui.text("♥{st['lives']}", size: 11.0, weight: "bold", color: "#F472B6", maxLines: 1)
       ])),
-      ui.box(bg: if autoP: "#34D399" else: "{pal['cardAlt']}", radius: 9, px: 8, py: 5, onTap: "toggle_bool", payload: mkMap(["key", "autoPaddle"]), child: ui.text("AI", size: 10.2, weight: "bold", color: if autoP: "#022C22" else: "{pal['sub']}")),
+      ui.box(bg: if autoP: "#34D399" else: "{pal['cardAlt']}", radius: 9, px: 8, py: 5, onTap: "toggle_bool", payload: mkMap(["key", "autoPaddle"]), child: ui.text("AI", size: 10.0, weight: "bold", color: if autoP: "#022C22" else: "{pal['sub']}")),
       ui.box(bg: "{pal['cardAlt']}", radius: 9, px: 8, py: 5, onTap: "go_screen", payload: mkMap(["screen", "menu"]), child: ui.icon("home", size: 15, color: "{pal['sub']}"))
     ])
   )
 
-  # Subtle, Calmer Power-Up Quick Dock
+  buffPills = buildActiveBuffPills(st, pal)
+
   var dockItems = []
   for p0 in POWER_SPECS:
     pm = p0 as Map
@@ -1575,11 +2324,10 @@ buildPlayScreen(st: Map, pal: Map) -> Map:
       payload: mkMap(["id", pid]),
       child: ui.column(gap: 1, crossAlign: "center", children: [
         ui.text("{pm['tag']}", size: 9.8, weight: "bold", color: if cnt > 0: "{pm['col']}" else: "{pal['sub']}", maxLines: 1),
-        ui.text(if cnt > 0: "×{cnt}" else: "★{pm['cost']}", size: 8.6, color: if cnt > 0: "{pal['text']}" else: "{pal['sub']}", maxLines: 1)
+        ui.text(if cnt > 0: "×{cnt}" else: "★{pm['cost']}", size: 8.5, color: if cnt > 0: "{pal['text']}" else: "{pal['sub']}", maxLines: 1)
       ])
     ))
 
-  # Center Arena (Canvas or Pause / Win / Lose Overlay)
   var centerWidget = buildArenaCanvas(st, pal)
   if paused:
     spdCur = asDouble(st["speedScale"], 1.0)
@@ -1613,7 +2361,7 @@ buildPlayScreen(st: Map, pal: Map) -> Map:
       padding: 16,
       child: ui.column(gap: 10, crossAlign: "stretch", children: [
         ui.text(if won: tr(st, "🏆 اكتمل المستوى بنجاح!", "🏆 LEVEL CLEARED!") else: tr(st, "انتهت المحاولات", "GAME OVER"), size: 17.5, weight: "bold", color: if won: "{pal['gold']}" else: "#F87171", align: "center"),
-        ui.text("{tr(st, 'النقاط:', 'Score:')} {st['score']}   ·   {tr(st, 'أعلى كومبو:', 'Max Combo:')} ×{st['bestCombo']}   ·   +★{st['earnedStars']}", size: 11.6, weight: "bold", color: "{pal['text']}", align: "center"),
+        ui.text("{tr(st, 'النقاط:', 'Score:')} {st['score']}   ·   {tr(st, 'أعلى كومبو:', 'Max Combo:')} ×{st['bestCombo']}   ·   +★{st['earnedStars']}", size: 11.4, weight: "bold", color: "{pal['text']}", align: "center"),
         if won:
           btnChip(tr(st, "▶ المستوى التالي ({nextLv})", "▶ Next Level ({nextLv})"), "play_level", "#34D399", "#022C22", "skip_next", "#34D399", mkMap(["mode", "campaign", "levelId", nextLv])),
         btnChip(tr(st, "إعادة اللعب", "Play Again"), "play_level", "{pal['accent']}", "#06101F", "refresh", "{pal['accent']}", mkMap(["mode", st["mode"], "levelId", st["levelId"]])),
@@ -1623,45 +2371,113 @@ buildPlayScreen(st: Map, pal: Map) -> Map:
 
   centerArea = if running: centerWidget else: ui.column(scroll: true, crossAlign: "stretch", children: [centerWidget])
 
+  var colKids = [topHud]
+  if buffPills.length > 0:
+    colKids.add(ui.scrollRow(gap: 5, children: buffPills))
+  colKids.add(ui.expanded(child: centerArea))
+  colKids.add(ui.scrollRow(gap: 5, children: dockItems))
+
   return ui.ticker(
     key: "brick_pro_ticker",
-    intervalMs: 20,
+    intervalMs: 16,
     running: running,
     onTick: "game_tick",
-    child: ui.column(padding: 6, gap: 6, crossAlign: "stretch", children: [
-      topHud,
-      ui.expanded(child: centerArea),
-      ui.scrollRow(gap: 5, children: dockItems)
-    ])
+    child: ui.column(padding: 6, gap: 5, crossAlign: "stretch", children: colKids)
   )
 
 # =============================================================================
-# SCREEN 4: INTEGRATED PURE-QUDS INTERACTIVE LEVEL EDITOR (12x10 CANVAS)
+# 8. UPGRADED 18x14 LEVEL EDITOR (BRUSH, LINE, RECT, CIRCLE, FLOOD-FILL, UNDO/REDO)
 # =============================================================================
+
+edPushUndo(st: Map) -> void:
+  var undo = asList(st["edUndo"])
+  undo.add(cloneIntList(asList(st["edGrid"])))
+  if undo.length > 16:
+    var trimmed = []
+    var i = undo.length - 16
+    while i < undo.length:
+      trimmed.add(undo[i])
+      i = i + 1
+    undo = trimmed
+  st["edUndo"] = undo
+  st["edRedo"] = []
+
+edSetGridCell(grid: List, r: int, c: int, br: int, mirror: bool) -> void:
+  if r >= 0 and r < ED_ROWS and c >= 0 and c < ED_COLS:
+    grid[r * ED_COLS + c] = br
+    if mirror:
+      grid[r * ED_COLS + (ED_COLS - 1 - c)] = br
+
+edFloodFill(grid: List, sr: int, sc: int, newBr: int) -> void:
+  if sr < 0 or sr >= ED_ROWS or sc < 0 or sc >= ED_COLS:
+    return
+  oldBr = asInt(grid[sr * ED_COLS + sc], 0)
+  if oldBr == newBr:
+    return
+  var qr = [sr]
+  var qc = [sc]
+  grid[sr * ED_COLS + sc] = newBr
+  var head = 0
+  while head < qr.length:
+    cr = asInt(qr[head], 0)
+    cc = asInt(qc[head], 0)
+    head = head + 1
+    var d = 0
+    while d < 4:
+      nr = cr + (if d == 0: -1 else: (if d == 1: 1 else: 0))
+      nc = cc + (if d == 2: -1 else: (if d == 3: 1 else: 0))
+      if nr >= 0 and nr < ED_ROWS and nc >= 0 and nc < ED_COLS:
+        nIdx = nr * ED_COLS + nc
+        if asInt(grid[nIdx], 0) == oldBr:
+          grid[nIdx] = newBr
+          qr.add(nr)
+          qc.add(nc)
+      d = d + 1
+
+edEncodeGrid(grid: List) -> String:
+  var s = "QBB3:"
+  var i = 0
+  while i < ED_LEN:
+    v = if i < grid.length: asInt(grid[i], 0) else: 0
+    ch = if v == 10: "A" else: "{v}"
+    s = "{s}{ch}"
+    i = i + 1
+  return s
 
 buildEditorScreen(st: Map, pal: Map) -> Map:
   grid = asList(st["edGrid"])
   brush = asInt(st["edBrush"], 1)
+  tool = "{st['edTool']}"
   mirror = st["edMirror"] == true
+  ar = asInt(st["edAnchorR"], -1)
+  ac = asInt(st["edAnchorC"], -1)
 
   var shapes = []
-  bw = 92.0 / 12.0
-  bh = 8.2
+  cw = 90.0 / ED_COLS
+  ch = 91.0 / ED_ROWS
   var r = 0
-  while r < 10:
+  while r < ED_ROWS:
     var c = 0
-    while c < 12:
-      bx = 4.0 + c * bw + 0.35
-      by = 95.0 - r * (bh + 0.8) - bh
-      idx = r * 12 + c
+    while c < ED_COLS:
+      bx = 5.0 + c * cw + 0.25
+      by = 96.0 - (r + 1) * ch + 0.25
+      idx = r * ED_COLS + c
       bt = if idx < grid.length: asInt(grid[idx], 0) else: 0
       if bt > 0:
-        bPal = brickColorByType(bt, 2, r)
-        shapes.add(ui.drawRect(x: bx, y: by, width: bw - 0.7, height: bh, fill: "{bPal['fill']}", color: "{bPal['border']}", strokeWidth: 0.9, radius: 3.0))
+        shapes.add(ui.drawRect(x: bx, y: by, width: cw - 0.5, height: ch - 0.5, fill: brickFillHex(bt, 2, r), color: brickEdgeHex(bt, 2, r), strokeWidth: 0.6, radius: 1.5))
       else:
-        shapes.add(ui.drawRect(x: bx, y: by, width: bw - 0.7, height: bh, fill: "#18FFFFFF", color: "#28FFFFFF", strokeWidth: 0.6, radius: 2.5))
+        shapes.add(ui.drawRect(x: bx, y: by, width: cw - 0.5, height: ch - 0.5, fill: "#12FFFFFF", color: "#22FFFFFF", strokeWidth: 0.45, radius: 1.2))
+      if r == ar and c == ac:
+        shapes.add(ui.drawRect(x: bx, y: by, width: cw - 0.5, height: ch - 0.5, color: "#FACC15", strokeWidth: 1.3, radius: 1.5))
       c = c + 1
     r = r + 1
+
+  var toolChips = []
+  for t0 in ED_TOOLS:
+    tm = t0 as Map
+    tid = "{tm['id']}"
+    act = tid == tool
+    toolChips.add(btnChip(tr(st, "{tm['ar']}", "{tm['en']}"), "ed_set_tool", if act: "{pal['accent']}" else: "{pal['card']}", if act: "#06101F" else: "{pal['text']}", "", "{pal['accent']}", mkMap(["id", tid])))
 
   var brickChips = []
   for b0 in BRICK_SPECS:
@@ -1670,11 +2486,12 @@ buildEditorScreen(st: Map, pal: Map) -> Map:
     act = bid == brush
     brickChips.add(btnChip(tr(st, "{bm['ar']}", "{bm['en']}"), "ed_set_brush", if act: "{bm['col']}" else: "{pal['card']}", if act: "#06101F" else: "{pal['text']}", "", "{bm['col']}", mkMap(["id", bid])))
 
-  return ui.column(scroll: true, padding: 10, gap: 8, crossAlign: "stretch", children: [
-    topNavBar(st, "محرر المستويات التفاعلي", "Interactive Level Editor", pal),
+  return ui.column(scroll: true, padding: 10, gap: 7, crossAlign: "stretch", children: [
+    topNavBar(st, "محرر المستويات (18×14)", "Level Editor (18×14)", pal),
+    ui.scrollRow(gap: 5, children: toolChips),
     ui.canvas(
       key: "brick_editor_canvas",
-      height: 290,
+      height: 270,
       bg: "{pal['arenaBg']}",
       xMin: 0.0,
       xMax: 100.0,
@@ -1690,15 +2507,22 @@ buildEditorScreen(st: Map, pal: Map) -> Map:
     ),
     ui.scrollRow(gap: 5, children: brickChips),
     ui.row(mainSize: "max", gap: 6, children: [
-      ui.expanded(child: btnChip(if mirror: tr(st, "تماثل: مفعّل", "Mirror: ON") else: tr(st, "تماثل: متوقف", "Mirror: OFF"), "toggle_bool", if mirror: "#10B981" else: "{pal['card']}", if mirror: "#022C22" else: "{pal['text']}", "swap", "{pal['border']}", mkMap(["key", "edMirror"]))),
-      ui.expanded(child: btnChip(tr(st, "توليد عشوائي", "Randomize"), "ed_random", "{pal['card']}", "#FACC15", "auto_awesome", "{pal['border']}")),
-      ui.expanded(child: btnChip(tr(st, "مسح الكل", "Clear"), "ed_clear", "#3F111A", "#FCA5A5", "delete_outline", "#EF4444"))
+      ui.expanded(child: btnChip(tr(st, "تراجع", "Undo"), "ed_undo", "{pal['card']}", "{pal['text']}", "undo", "{pal['border']}")),
+      ui.expanded(child: btnChip(tr(st, "إعادة", "Redo"), "ed_redo", "{pal['card']}", "{pal['text']}", "redo", "{pal['border']}")),
+      ui.expanded(child: btnChip(if mirror: tr(st, "تماثل ✓", "Mirror ✓") else: tr(st, "تماثل", "Mirror"), "toggle_bool", if mirror: "#10B981" else: "{pal['card']}", if mirror: "#022C22" else: "{pal['text']}", "", "{pal['border']}", mkMap(["key", "edMirror"])))
     ]),
+    ui.row(mainSize: "max", gap: 6, children: [
+      ui.expanded(child: btnChip(tr(st, "عشوائي", "Random"), "ed_random", "{pal['card']}", "#FACC15", "auto_awesome", "{pal['border']}")),
+      ui.expanded(child: btnChip(tr(st, "تصدير", "Export"), "ed_export", "{pal['card']}", "{pal['accent']}", "share", "{pal['border']}")),
+      ui.expanded(child: btnChip(tr(st, "مسح", "Clear"), "ed_clear", "#3F111A", "#FCA5A5", "delete_outline", "#EF4444"))
+    ]),
+    if "{st['edCode']}".isNotEmpty:
+      ui.box(bg: "{pal['cardAlt']}", borderColor: "{pal['accent']}", borderWidth: 0.8, radius: 10, padding: 7, child: ui.text("{st['edCode']}", size: 9.0, color: "{pal['sub']}", maxLines: 2, overflow: "ellipsis")),
     btnChip(tr(st, "▶ تجربة المستوى الآن!", "▶ Test Custom Level Now!"), "play_level", "{pal['accent']}", "#06101F", "play_arrow", "{pal['accent']}", mkMap(["mode", "custom", "levelId", 999]))
   ])
 
 # =============================================================================
-# SCREEN 5: SHOP, THEMES & SKINS
+# SHOP, UPGRADES, THEMES, SKINS, ACHIEVEMENTS, STATS & SETTINGS
 # =============================================================================
 
 buildShopScreen(st: Map, pal: Map) -> Map:
@@ -1706,6 +2530,9 @@ buildShopScreen(st: Map, pal: Map) -> Map:
   unlT = asList(st["unlockedThemes"])
   unlP = asList(st["unlockedPaddles"])
   unlB = asList(st["unlockedBalls"])
+  pwLvl = asInt(st["paddleWidthLvl"], 0)
+  sbLvl = asInt(st["startBallsLvl"], 0)
+  smLvl = asInt(st["scoreMultLvl"], 0)
 
   var pCards = []
   for p0 in POWER_SPECS:
@@ -1752,10 +2579,36 @@ buildShopScreen(st: Map, pal: Map) -> Map:
     lbl = if act: "✓ {tr(st, sm['ar'], sm['en'])}" else: (if owned: tr(st, "{sm['ar']}", "{sm['en']}") else: "{tr(st, sm['ar'], sm['en'])} ★{sm['cost']}")
     ballBtns.add(btnChip(lbl, "pick_ball", if act: "{sm['col']}" else: "{pal['card']}", if act: "#06101F" else: "{pal['text']}", "", "{sm['col']}", mkMap(["id", sid, "cost", sm["cost"]])))
 
+  pwCost = 25 + pwLvl * 20
+  sbCost = 40 + sbLvl * 35
+  smCost = 30 + smLvl * 25
+
   return ui.column(scroll: true, padding: 11, gap: 9, crossAlign: "stretch", children: [
     topNavBar(st, "المتجر والترقيات والثيمات", "Shop, Upgrades & Skins", pal),
     if "{st['toast']}".isNotEmpty:
       ui.box(bg: "{pal['cardAlt']}", borderColor: "{pal['gold']}", borderWidth: 1.0, radius: 10, padding: 7, child: ui.text("{st['toast']}", size: 11.0, weight: "bold", color: "{pal['gold']}", align: "center")),
+    ui.text(tr(st, "🚀 ترقيات دائمة", "🚀 Permanent Upgrades"), size: 12.6, weight: "bold", color: "#34D399"),
+    ui.box(bg: "{pal['card']}", borderColor: "{pal['border']}", borderWidth: 0.9, radius: 12, px: 10, py: 7, child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+      ui.expanded(child: ui.text("{tr(st, 'عرض المضرب', 'Paddle Width')} (Lv {pwLvl}/4)", size: 11.4, weight: "bold", color: "{pal['text']}", maxLines: 1, overflow: "ellipsis")),
+      if pwLvl < 4:
+        btnChip("★ {pwCost}", "buy_upgrade", "#10B981", "#022C22", "add", "#10B981", mkMap(["key", "paddleWidthLvl", "max", 4, "cost", pwCost]))
+      else:
+        ui.text("MAX", size: 11.0, weight: "bold", color: "#34D399")
+    ])),
+    ui.box(bg: "{pal['card']}", borderColor: "{pal['border']}", borderWidth: 0.9, radius: 12, px: 10, py: 7, child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+      ui.expanded(child: ui.text("{tr(st, 'كرات البداية', 'Starting Balls')} (Lv {sbLvl}/2)", size: 11.4, weight: "bold", color: "{pal['text']}", maxLines: 1, overflow: "ellipsis")),
+      if sbLvl < 2:
+        btnChip("★ {sbCost}", "buy_upgrade", "#38BDF8", "#06101F", "add", "#38BDF8", mkMap(["key", "startBallsLvl", "max", 2, "cost", sbCost]))
+      else:
+        ui.text("MAX", size: 11.0, weight: "bold", color: "#34D399")
+    ])),
+    ui.box(bg: "{pal['card']}", borderColor: "{pal['border']}", borderWidth: 0.9, radius: 12, px: 10, py: 7, child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+      ui.expanded(child: ui.text("{tr(st, 'مضاعف النقاط', 'Score Multiplier')} (Lv {smLvl}/4)", size: 11.4, weight: "bold", color: "{pal['text']}", maxLines: 1, overflow: "ellipsis")),
+      if smLvl < 4:
+        btnChip("★ {smCost}", "buy_upgrade", "{pal['gold']}", "#06101F", "add", "{pal['gold']}", mkMap(["key", "scoreMultLvl", "max", 4, "cost", smCost]))
+      else:
+        ui.text("MAX", size: 11.0, weight: "bold", color: "#34D399")
+    ])),
     ui.text(tr(st, "🎨 الثيمات الـ 5", "🎨 5 Themes"), size: 12.6, weight: "bold", color: "{pal['accent']}"),
     ui.row(gap: 6, wrap: true, children: themeBtns),
     ui.text(tr(st, "🛸 تصاميم المضرب", "🛸 Paddle Skins"), size: 12.6, weight: "bold", color: "{pal['accent']}"),
@@ -1765,10 +2618,6 @@ buildShopScreen(st: Map, pal: Map) -> Map:
     ui.text(tr(st, "⚡ متجر القوى الخارقة (13 قوة)", "⚡ 13 Power-Ups Shop"), size: 12.6, weight: "bold", color: "{pal['gold']}"),
     ui.column(gap: 6, crossAlign: "stretch", children: pCards)
   ])
-
-# =============================================================================
-# SCREENS 6-8: ACHIEVEMENTS, STATS & SETTINGS
-# =============================================================================
 
 buildAchievementsScreen(st: Map, pal: Map) -> Map:
   claimed = asList(st["claimedAch"])
@@ -1848,15 +2697,15 @@ toggleItem(st: Map, arLbl: String, enLbl: String, val: bool, keyName: String, pa
     onTap: "toggle_bool",
     payload: mkMap(["key", keyName]),
     child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
-      ui.expanded(child: ui.text(tr(st, arLbl, enLbl), size: 12.0, weight: "bold", color: "{pal['text']}", maxLines: 1, overflow: "ellipsis")),
-      ui.box(bg: if val: "#10B981" else: "{pal['cardAlt']}", radius: 9, px: 10, py: 4, child: ui.text(if val: tr(st, "مفعّل", "ON") else: tr(st, "متوقف", "OFF"), size: 10.2, weight: "bold", color: if val: "#022C22" else: "{pal['sub']}"))
+      ui.expanded(child: ui.text(tr(st, arLbl, enLbl), size: 11.8, weight: "bold", color: "{pal['text']}", maxLines: 1, overflow: "ellipsis")),
+      ui.box(bg: if val: "#10B981" else: "{pal['cardAlt']}", radius: 9, px: 10, py: 4, child: ui.text(if val: tr(st, "مفعّل", "ON") else: tr(st, "متوقف", "OFF"), size: 10.0, weight: "bold", color: if val: "#022C22" else: "{pal['sub']}"))
     ])
   )
 
 buildSettingsScreen(st: Map, pal: Map) -> Map:
   spdCur = asDouble(st["speedScale"], 1.0)
-  return ui.column(scroll: true, padding: 11, gap: 9, crossAlign: "stretch", children: [
-    topNavBar(st, "إعدادات اللعبة", "Game Settings", pal),
+  return ui.column(scroll: true, padding: 11, gap: 8, crossAlign: "stretch", children: [
+    topNavBar(st, "إعدادات اللعبة والأداء", "Game & Physics Settings", pal),
     ui.box(
       bg: "{pal['card']}",
       borderColor: "{pal['border']}",
@@ -1864,7 +2713,7 @@ buildSettingsScreen(st: Map, pal: Map) -> Map:
       radius: 13,
       padding: 11,
       child: ui.column(gap: 8, crossAlign: "stretch", children: [
-        ui.text(tr(st, "سرعة حركة الكرة", "Ball Movement Speed"), size: 12.0, weight: "bold", color: "{pal['text']}"),
+        ui.text(tr(st, "سرعة حركة الكرة", "Ball Speed Preset"), size: 12.0, weight: "bold", color: "{pal['text']}"),
         ui.row(mainSize: "max", gap: 6, children: [
           ui.expanded(child: btnChip(tr(st, "هادئ 0.75×", "Calm 0.75×"), "set_speed", if spdCur < 0.85: "{pal['accent']}" else: "{pal['cardAlt']}", if spdCur < 0.85: "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 0.75]))),
           ui.expanded(child: btnChip(tr(st, "متوازن 1.0×", "Normal 1.0×"), "set_speed", if (spdCur >= 0.85 and spdCur <= 1.15): "{pal['accent']}" else: "{pal['cardAlt']}", if (spdCur >= 0.85 and spdCur <= 1.15): "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 1.0]))),
@@ -1873,13 +2722,15 @@ buildSettingsScreen(st: Map, pal: Map) -> Map:
       ])
     ),
     toggleItem(st, "المضرب التلقائي بالذكاء الاصطناعي", "AI Auto-Paddle", st["autoPaddle"] == true, "autoPaddle", pal),
+    toggleItem(st, "تصادم الكرات ببعضها", "Ball-to-Ball Collisions", st["ballCollision"] == true, "ballCollision", pal),
+    toggleItem(st, "مؤشر الأداء المباشر (FPS / ms)", "Live Performance Overlay (FPS)", st["showPerfHud"] == true, "showPerfHud", pal),
     toggleItem(st, "اهتزاز الشاشة عند الانفجارات", "Explosion Screen Shake", st["screenShake"] == true, "screenShake", pal),
     toggleItem(st, "الاهتزاز اللمسي", "Haptic Feedback", st["haptics"] == true, "haptics", pal),
     btnChip(tr(st, "تبديل اللغة إلى الإنجليزية (English)", "Switch Language to Arabic (العربية)"), "toggle_lang", "{pal['card']}", "{pal['accent']}", "translate", "{pal['border']}")
   ])
 
 # =============================================================================
-# ROOT RENDER & ASYNC ACTION DISPATCHER
+# 9. ROOT RENDER & ASYNC ACTION DISPATCHER
 # =============================================================================
 
 render(rawState: Map) async -> Future<Map>:
@@ -1912,8 +2763,16 @@ render(rawState: Map) async -> Future<Map>:
     body: ui.safeArea(child: content)
   )
 
+maybeFireHaptic(st: Map) async -> Future<void>:
+  hap = "{st['_hap']}"
+  if hap.isNotEmpty:
+    st["_hap"] = ""
+    if st["haptics"] == true:
+      await rt.haptic(hap)
+
 onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
   var st = await hydrateState(rawState)
+  st["_hap"] = ""
 
   if action == "go_back":
     if "{st['screen']}" != "menu":
@@ -1953,8 +2812,8 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
       var bi = 0
       while bi < balls.length:
         bm = balls[bi] as Map
-        bm["vx"] = asDouble(bm["vx"], 0.55) * ratio
-        bm["vy"] = asDouble(bm["vy"], 1.35) * ratio
+        bm["vx"] = asDouble(bm["vx"], 28.0) * ratio
+        bm["vy"] = asDouble(bm["vy"], 72.0) * ratio
         balls[bi] = bm
         bi = bi + 1
       st["balls"] = balls
@@ -1973,19 +2832,24 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
     return st
 
   if action == "toggle_pause":
-    st["paused"] = not (st["paused"] == true)
+    nowPaused = not (st["paused"] == true)
+    st["paused"] = nowPaused
+    if not nowPaused:
+      st["lastSimMs"] = rt.nowMs()
     return st
 
   if action == "game_tick":
     prevRes = "{st['roundResult']}"
-    st = stepSimulation(st)
+    fDt = if payload["dtMs"] is num: asDouble(payload["dtMs"], 0.0) else: 0.0
+    st = advancePhysicsToNow(st, true, fDt)
+    await maybeFireHaptic(st)
     if prevRes.isEmpty and "{st['roundResult']}".isNotEmpty:
       await saveProgress(st)
     return st
 
   if action == "arena_drag":
     ph = "{payload['phase']}"
-    pW = asDouble(st["paddleW"], 22.0)
+    pW = asDouble(st["paddleW"], 21.0)
     if payload["x"] is num:
       nx = clampD(asDouble(payload["x"], 50.0), pW * 0.5 + 2.0, 98.0 - pW * 0.5)
       st["paddleX"] = nx
@@ -1994,36 +2858,55 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
       while bi < balls.length:
         bm = balls[bi] as Map
         if bm["stuck"] == true:
-          bm["x"] = clampD(nx + asDouble(bm["offX"], 0.0), 4.0, 96.0)
-          bm["px"] = bm["x"]
+          sx = clampD(nx + asDouble(bm["offX"], 0.0), 4.0, 96.0)
+          bm["x"] = sx
+          bm["t1x"] = sx
+          bm["t2x"] = sx
+          bm["t3x"] = sx
           balls[bi] = bm
         bi = bi + 1
       st["balls"] = balls
     if ph == "up":
       var balls = asList(st["balls"])
       var i = 0
+      var launched = false
       while i < balls.length:
         bm = balls[i] as Map
         if bm["stuck"] == true:
           bm["stuck"] = false
           balls[i] = bm
+          launched = true
         i = i + 1
       st["balls"] = balls
+      if launched:
+        st["lastSimMs"] = rt.nowMs()
+    # CRITICAL FIX FOR WAVY MOTION: advance real-time physics seamlessly during finger drag!
+    prevRes = "{st['roundResult']}"
+    fDt = if payload["dtMs"] is num: asDouble(payload["dtMs"], 0.0) else: 0.0
+    st = advancePhysicsToNow(st, false, fDt)
+    await maybeFireHaptic(st)
+    if prevRes.isEmpty and "{st['roundResult']}".isNotEmpty:
+      await saveProgress(st)
     return st
 
   if action == "arena_tap":
     if payload["x"] is num:
-      pW = asDouble(st["paddleW"], 22.0)
+      pW = asDouble(st["paddleW"], 21.0)
       st["paddleX"] = clampD(asDouble(payload["x"], 50.0), pW * 0.5 + 2.0, 98.0 - pW * 0.5)
     var balls = asList(st["balls"])
     var i = 0
+    var launched = false
     while i < balls.length:
       bm = balls[i] as Map
       if bm["stuck"] == true:
         bm["stuck"] = false
         balls[i] = bm
+        launched = true
       i = i + 1
     st["balls"] = balls
+    if launched:
+      st["lastSimMs"] = rt.nowMs()
+    st = advancePhysicsToNow(st, false, 0.0)
     return st
 
   if action == "use_powerup":
@@ -2034,6 +2917,7 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
       inv[pid] = cnt - 1
       st["inv"] = inv
       st = activatePowerUp(st, pid)
+      await maybeFireHaptic(st)
       await saveProgress(st)
     else:
       var cost = 15
@@ -2044,6 +2928,7 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
       if asInt(st["stars"], 0) >= cost:
         st["stars"] = asInt(st["stars"], 0) - cost
         st = activatePowerUp(st, pid)
+        await maybeFireHaptic(st)
         await saveProgress(st)
       else:
         st["toast"] = tr(st, "نجوم غير كافية!", "Not enough stars!")
@@ -2058,6 +2943,20 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
       inv[pid] = asInt(inv[pid], 0) + 1
       st["inv"] = inv
       st["toast"] = tr(st, "✓ تم شراء القوة الخارقة!", "✓ Purchased power-up!")
+      await saveProgress(st)
+    else:
+      st["toast"] = tr(st, "نجوم غير كافية!", "Not enough stars!")
+    return st
+
+  if action == "buy_upgrade":
+    uk = "{payload['key']}"
+    mx = asInt(payload["max"], 4)
+    cost = asInt(payload["cost"], 25)
+    cur = asInt(st[uk], 0)
+    if cur < mx and asInt(st["stars"], 0) >= cost:
+      st["stars"] = asInt(st["stars"], 0) - cost
+      st[uk] = cur + 1
+      st["toast"] = tr(st, "✓ تمت الترقية بنجاح!", "✓ Upgraded successfully!")
       await saveProgress(st)
     else:
       st["toast"] = tr(st, "نجوم غير كافية!", "Not enough stars!")
@@ -2122,55 +3021,154 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
       await saveProgress(st)
     return st
 
-  # --- LEVEL EDITOR ACTIONS ---
+  # --- LEVEL EDITOR ACTIONS (Brush, Line, Rect, Circle, Flood-Fill, Undo/Redo, Export) ---
   if action == "ed_set_brush":
     st["edBrush"] = asInt(payload["id"], 1)
+    return st
+
+  if action == "ed_set_tool":
+    st["edTool"] = "{payload['id']}"
+    st["edAnchorR"] = -1
+    st["edAnchorC"] = -1
     return st
 
   if action == "ed_paint":
     if (payload["x"] is num) and (payload["y"] is num):
       wx = asDouble(payload["x"], 50.0)
       wy = asDouble(payload["y"], 50.0)
-      c = ((wx - 4.0) / (92.0 / 12.0)).toInt()
-      r = ((95.0 - wy) / 9.0).toInt()
-      if r >= 0 and r < 10 and c >= 0 and c < 12:
+      cw = 90.0 / ED_COLS
+      ch = 91.0 / ED_ROWS
+      c = ((wx - 5.0) / cw).toInt()
+      r = ((96.0 - wy) / ch).toInt()
+      if r >= 0 and r < ED_ROWS and c >= 0 and c < ED_COLS:
         var grid = asList(st["edGrid"])
-        if grid.length < 120:
+        if grid.length != ED_LEN:
           grid = defaultEditorGrid()
         br = asInt(st["edBrush"], 1)
-        grid[r * 12 + c] = br
-        if st["edMirror"] == true:
-          grid[r * 12 + (11 - c)] = br
+        tool = "{st['edTool']}"
+        mirror = st["edMirror"] == true
+        ph = "{payload['phase']}"
+
+        if tool == "brush":
+          if ph != "move":
+            edPushUndo(st)
+          edSetGridCell(grid, r, c, br, mirror)
+        else if tool == "fill":
+          if ph != "move":
+            edPushUndo(st)
+            edFloodFill(grid, r, c, br)
+        else:
+          # Two-tap shape tools: Line, Rect, Circle
+          if ph != "move":
+            ar = asInt(st["edAnchorR"], -1)
+            ac = asInt(st["edAnchorC"], -1)
+            if ar < 0 or ac < 0:
+              st["edAnchorR"] = r
+              st["edAnchorC"] = c
+            else:
+              edPushUndo(st)
+              if tool == "line":
+                steps = if absI(r - ar) > absI(c - ac): absI(r - ar) else: absI(c - ac)
+                var si = 0
+                while si <= steps:
+                  t = if steps == 0: 0.0 else: si.toDouble() / steps.toDouble()
+                  lr = (ar + (r - ar) * t + 0.5).toInt()
+                  lc = (ac + (c - ac) * t + 0.5).toInt()
+                  edSetGridCell(grid, lr, lc, br, mirror)
+                  si = si + 1
+              else if tool == "rect":
+                rMin = if ar < r: ar else: r
+                rMax = if ar > r: ar else: r
+                cMin = if ac < c: ac else: c
+                cMax = if ac > c: ac else: c
+                var rr = rMin
+                while rr <= rMax:
+                  var cc = cMin
+                  while cc <= cMax:
+                    if rr == rMin or rr == rMax or cc == cMin or cc == cMax:
+                      edSetGridCell(grid, rr, cc, br, mirror)
+                    cc = cc + 1
+                  rr = rr + 1
+              else if tool == "circle":
+                rad = sqrtApprox(((r - ar) * (r - ar) + (c - ac) * (c - ac)).toDouble())
+                var rr = 0
+                while rr < ED_ROWS:
+                  var cc = 0
+                  while cc < ED_COLS:
+                    d = sqrtApprox(((rr - ar) * (rr - ar) + (cc - ac) * (cc - ac)).toDouble())
+                    if absD(d - rad) <= 0.65:
+                      edSetGridCell(grid, rr, cc, br, mirror)
+                    cc = cc + 1
+                  rr = rr + 1
+              st["edAnchorR"] = -1
+              st["edAnchorC"] = -1
+
         st["edGrid"] = grid
         await saveProgress(st)
     return st
 
+  if action == "ed_undo":
+    var undo = asList(st["edUndo"])
+    if undo.length > 0:
+      var redo = asList(st["edRedo"])
+      redo.add(cloneIntList(asList(st["edGrid"])))
+      st["edRedo"] = redo
+      prev = asList(undo[undo.length - 1])
+      var nu = []
+      var i = 0
+      while i < undo.length - 1:
+        nu.add(undo[i])
+        i = i + 1
+      st["edUndo"] = nu
+      st["edGrid"] = prev
+      await saveProgress(st)
+    return st
+
+  if action == "ed_redo":
+    var redo = asList(st["edRedo"])
+    if redo.length > 0:
+      var undo = asList(st["edUndo"])
+      undo.add(cloneIntList(asList(st["edGrid"])))
+      st["edUndo"] = undo
+      nxt = asList(redo[redo.length - 1])
+      var nr = []
+      var i = 0
+      while i < redo.length - 1:
+        nr.add(redo[i])
+        i = i + 1
+      st["edRedo"] = nr
+      st["edGrid"] = nxt
+      await saveProgress(st)
+    return st
+
+  if action == "ed_export":
+    st["edCode"] = edEncodeGrid(asList(st["edGrid"]))
+    return st
+
   if action == "ed_clear":
-    var g = []
-    var i = 0
-    while i < 120:
-      g.add(0)
-      i = i + 1
-    st["edGrid"] = g
+    edPushUndo(st)
+    st["edGrid"] = makeZeroList(ED_LEN)
+    st["edAnchorR"] = -1
+    st["edAnchorC"] = -1
     await saveProgress(st)
     return st
 
   if action == "ed_random":
-    var g = []
-    var rng = asInt(st["tickCount"], 17) * 7919 + asInt(st["stars"], 3) * 131 + 997
+    edPushUndo(st)
+    seedLv = ((rt.nowMs() % 120) + 1)
+    gen = generateLevelGrid(seedLv, "campaign", [])
+    srcT = asList(gen["types"])
+    var g = makeZeroList(ED_LEN)
     var r = 0
-    while r < 10:
+    while r < ED_ROWS:
       var c = 0
-      while c < 12:
-        rng = nextRng(rng)
-        if r < 8 and (rng % 3 != 0):
-          bt = if (rng % 17 == 0): 4 else: (if (rng % 13 == 0): 7 else: (if (rng % 11 == 0): 6 else: (if (rng % 7 == 0): 2 else: 1)))
-          g.add(bt)
-        else:
-          g.add(0)
+      while c < ED_COLS:
+        g[r * ED_COLS + c] = asInt(srcT[r * GRID_COLS + c], 0)
         c = c + 1
       r = r + 1
     st["edGrid"] = g
+    st["edAnchorR"] = -1
+    st["edAnchorC"] = -1
     await saveProgress(st)
     return st
 

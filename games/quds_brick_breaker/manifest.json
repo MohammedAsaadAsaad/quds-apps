@@ -3,10 +3,10 @@
   "id": "org.quds.brick_breaker",
   "name": "Quds Brick Breaker Pro",
   "nameAr": "مُحطّم القوالب برو (100% Pure Quds)",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "author": "Quds Runtime Studio",
-  "description": "100% pure-Quds 2D arcade Brick Breaker with a refined, soft satin-ceramic visual design and calibrated 50-60 FPS ball physics! Full-screen direct touch & drag paddle control, aim guide dots, smooth speed presets (Calm 0.75x / Normal 1.0x / Fast 1.3x), 10 brick types, 13 power-ups, 120 levels across 10 worlds, Endless/Survival/Daily modes, interactive Level Editor, 5 soft themes, skins, achievements, shop, and auto-save.",
-  "descriptionAr": "لعبة محطّم القوالب الاحترافية بتصميم هادئ وأنيق (ألوان ساتان-سيراميك لطيفة على العين) وسرعة كرة مضبوطة وسلسة على 50-60 إطار/ثانية! تحكم كامل باللمس والسحب المباشر مع نقاط توجيه للإطلاق، خيارات سرعة فورية (هادئ / متوازن / سريع)، 10 أنواع طوب، 13 قوة خارقة، 120 مستوى عبر 10 عوالم، محرر مستويات تفاعلي، 5 ثيمات هادئة، متجر وإنجازات وحفظ تلقائي.",
+  "description": "100% pure-Quds high-performance 2D arcade Brick Breaker with real-time monotonic sub-stepped CCD physics (rt.nowMs synced across drag & tick for razor-straight zero-wave trajectories), O(1) 18x16 spatial brick grid (up to 288 tiny square bricks), exact MTV collision push-out, BFS reachability-validated 120 levels across 10 worlds, 10 brick types, 13 power-ups with active buff HUD, upgraded 18x14 Level Editor (Brush/Line/Rect/Circle/Flood-Fill/Undo/Redo/Export), permanent upgrades, optional ball-to-ball collisions, live FPS monitor overlay, 5 themes, skins, achievements, and auto-save.",
+  "descriptionAr": "لعبة محطّم القوالب الاحترافية بنسخة v3.0 — محرك فيزياء فوري بالزمن الحقيقي (بدون أي تموّج أو تقطّع أثناء سحب المضرب!)، شبكة مكانية O(1) بدقة 18×16 (حتى 288 قالب مربع صغير في كل مستوى)، تصادمات CCD دقيقة مع فصل فوري، 120 مستوى عبر 10 عوالم محقّقة الوصول، 10 أنواع طوب، 13 قوة خارقة مع عدادات وقت، محرر مستويات 18×14 (فرشاة/خط/مستطيل/دائرة/تعبئة/تراجع/تصدير)، ترقيات دائمة، ومؤشر أداء FPS مباشر.",
   "category": "game",
   "tags": [
     "game",
@@ -17,7 +17,7 @@
     "offline",
     "pure-quds"
   ],
-  "accentColor": "#60A5FA",
+  "accentColor": "#38BDF8",
   "entryPoint": "main.quds",
   "runtimeType": "ui",
   "profile": "ui",

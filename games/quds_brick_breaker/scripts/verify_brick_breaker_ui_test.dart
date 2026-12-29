@@ -8,13 +8,13 @@ import 'package:quds_codepush_flutter/quds_codepush_flutter.dart';
 
 void main() {
   testWidgets(
-    'Quds Brick Breaker Pro v2.2.0 (Soft Satin-Ceramic + Calibrated Speed) renders ALL screens with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR & EN)',
+    'Quds Brick Breaker Pro v3.0.0 (Real-Time CCD + 18x16 Spatial Grid) renders ALL screens with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR & EN)',
     (tester) async {
       const qappPath =
-          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_brick_breaker/dist/quds_brick_breaker_v2.2.0.qapp';
+          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_brick_breaker/dist/quds_brick_breaker_v3.0.0.qapp';
       final raw = File(qappPath).readAsBytesSync();
       final decoded = QappCodec.decode(raw);
-      final tmpWork = Directory.systemTemp.createTempSync('brick_v22_ui_');
+      final tmpWork = Directory.systemTemp.createTempSync('brick_v30_ui_');
 
       final flutterErrors = <String>[];
       var curStep = 'init';
@@ -69,9 +69,13 @@ void main() {
             await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_${scr}_ar', true);
           }
 
-          // Live Pure-Quds Arena + Power-Up Particles
+          // Live Pure-Quds 18x16 Arena + Active Power-Up Buff HUD + FPS Overlay
           var r = await tester.runAsync(
             () => runner!.dispatchAction('play_level', st, {'mode': 'campaign', 'levelId': 1}),
+          );
+          st = r!.state ?? st;
+          r = await tester.runAsync(
+            () => runner!.dispatchAction('use_powerup', st, {'id': 'fireball'}),
           );
           st = r!.state ?? st;
           await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_play_ar', true);
@@ -101,7 +105,7 @@ void main() {
         await pumpTree(r.uiTree as Map<Object?, Object?>, '360x640_menu_en', false);
 
         r = await tester.runAsync(
-          () => runner!.dispatchAction('play_level', st, {'mode': 'campaign', 'levelId': 5}),
+          () => runner!.dispatchAction('play_level', st, {'mode': 'campaign', 'levelId': 49}),
         );
         st = r!.state ?? st;
         await pumpTree(r.uiTree as Map<Object?, Object?>, '360x640_play_en', false);

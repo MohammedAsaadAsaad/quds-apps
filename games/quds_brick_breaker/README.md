@@ -1,43 +1,31 @@
-# مُحطّم القوالب برو 10K — Quds Brick Breaker Pro
+# Quds Brick Breaker Pro (`v3.0.0`) — مُحطّم القوالب برو
 
-- **Package ID:** `org.quds.brick_breaker`
-- **Version:** `v1.1.0`
-- **Requires:** Quds Player `v2.29.1+` (Android, iOS, Web, Windows, macOS, Linux)
-- **Offline Gameplay:** 100% offline — zero network dependencies
-- **Capabilities:** Required: `storage` | Optional: `clipboard_write`
+A 100% pure-Quds high-performance 2D arcade Brick Breaker package (`org.quds.brick_breaker`) running offline across Android, iOS, Web, Windows, macOS, and Linux via Quds Player (`quds:ui`, `quds:storage`, `quds:runtime`).
 
-## Overview
-A production-ready, high-performance 2D arcade Brick Breaker built for **60/120 FPS** gameplay with **10,000+ micro-bricks per level** and **500+ simultaneously active balls** powered by swept Continuous Collision Detection (CCD), O(1) spatial grid indexing, cached `ui.Picture` static brick layers, zero-allocation typed entity pools, calm warm-start speed curve (`0.84× -> 1.00× -> 1.12×`), and live Ball Speed presets (`0.75×` / `1.0×` / `1.3×`).
+## Highlights in `v3.0.0`
 
-## Key Features
-- **10 Brick Types:** Normal, Reinforced (multi-hit), Steel (indestructible), Explosive (radial blast), Regenerating, Reward (stars + drops), Multiplier (+2 balls on break), Teleporter (paired portals A↔B), Moving (patrol paths), and Chain-Reaction (cascading destruction).
-- **13 Power-Ups:** `x3 Balls`, `+3 Balls`, `Giant Ball`, `Fireball`, `Laser Paddle`, `Explosion`, `Wide Paddle`, `Slow Motion`, `Magnetic Paddle`, `Safety Floor`, `Homing Ball`, `Freeze`, and `Black Hole` — with configurable star costs, durations, cooldowns, and stacking caps.
-- **120 Deterministic Playable Levels (10 Worlds):** Narrow Funnels, Spiral Vortices, Nested Vaults, Geometric Mandalas, Pixel Art Vaults, Symmetrical Citadels, Micro-Brick Mazes, Portal Chambers, Steel Labyrinths, and Mega 10K Formations — all validated via BFS reachability.
-- **Extra Game Modes:** Daily Challenge (date-seeded), Endless Waves, Survival Siege, and 10,000-Brick / 500-Ball Stress Arena.
-- **Integrated Level Editor:** Brush, Line, Rectangle, Circle, Polygon, Flood-Fill, Entrance Carve, Eraser, Horizontal/4-Way Symmetry, 50-step Undo/Redo, Live BFS Reachability Badge, JSON Export/Import, Random Generator, and 1-Tap Playtest.
-- **5 Visual Themes & Cosmetics:** Dark, Light, Neon, Retro, AMOLED + 5 unlockable Paddle Skins + 5 unlockable Ball Skins.
-- **Procedural Audio & Haptics:** Original 16-bit PCM synthesized SFX (ascending combo pitch) + ambient synth BGM + configurable haptics.
-- **All 11 Screens:** Main Menu, Level Selection, Gameplay, Pause, Level Complete, Game Over, Power-Up & Upgrade Shop, Achievements, Statistics & Real-Device Benchmark, Settings, and Level Editor.
+- **Real-Time Zero-Wave Physics (`rt.nowMs()` Drag-Synced CCD)**:
+  - Sub-stepped continuous collision detection (`subDt <= 8.5ms`, `1..4` substeps per frame) driven by true wall-clock elapsed time (`rt.nowMs()`).
+  - Physics advances seamlessly on **both** `game_tick` (`16ms` ticker) **and** `arena_drag`, completely eliminating wavy/stuttering ball trajectories during rapid paddle dragging (`maxDev = 0.0000` across interleaved drag/tick linearity tests).
+  - Exact circle-to-AABB **Minimum Translation Vector (MTV) push-out** on brick impacts, strict speed conservation, paddle contact-offset reflection angles, anti-horizontal/vertical loop guards, and optional **Ball-to-Ball elastic collisions**.
+- **High-Density `18×16` Spatial Brick Grid (`288` Tiny Square Cells)**:
+  - Flat parallel arrays (`gridTypes`, `gridHp`, `gridRegen`) enable **O(1)** collision checks (`1..4` cells per ball) and **60+ FPS** rendering (`~11.6ms` tick / `~13.0ms` drag on 208 micro-bricks).
+  - **120 Deterministic Levels across 10 Worlds** with **BFS Reachability Validation** guaranteeing every destructible brick is reachable:
+    1. Narrow-Gate Vaults · 2. Spiral Vortices · 3. Nested Chambers · 4. Geometric Mandalas · 5. `18×16` Pixel Art · 6. Twin Citadels · 7. Micro Labyrinths · 8. Portal Chambers · 9. Kinetic Corridors · 10. Grand Matrices.
+- **10 Brick Types & 13 Power-Ups**:
+  - Bricks: Normal, Armored (multi-HP), Indestructible Steel, Explosive (5×5 shockwave), Regenerating, Reward, Multiplier, Linked Portal Pairs, Kinetic Moving Bricks, and Chain-Reaction Cross Surge.
+  - Power-Ups (collectible capsules + quick dock + active countdown pills): `x3 Balls`, `+3 Balls`, `Giant Ball`, `Fireball`, `Laser Paddle`, `Blast`, `Wide Paddle`, `Slow-Mo`, `Magnet`, `Safety Floor`, `Homing Ball`, `Freeze`, and `Black Hole`.
+- **Upgraded `18×14` Interactive Level Editor**:
+  - Brush, Line, Rectangle, Circle, and **BFS Flood-Fill** tools, Mirror symmetry, Undo/Redo stacks, Random generator, `QBB3:` export code, and instant playtesting.
+- **Full Progression & Customization**:
+  - All 11 screens (Main Menu, 120 Levels, Gameplay, Pause, Victory, Game Over, Shop & Permanent Upgrades, Achievements, Statistics, Settings, Level Editor), 5 themes (Dark, Neon, Light, Retro, AMOLED), 5 paddle skins, 5 ball skins, Live FPS/ms Performance Overlay toggle, Haptic feedback, and Arabic (RTL) + English (LTR).
 
-## Measured Performance Benchmark (10,400 Bricks · 528 Peak Balls)
-Verified by automated Dart/Flutter test suite (`packages/quds_codepush_flutter/test/arcade_engine_test.dart`):
-- **Initial Bricks:** `10,400`
-- **Peak Simultaneous Balls:** `528` (CCD swept substeps enabled)
-- **Simulated Frames:** `120` (`2.0 s` continuous combat)
-- **Average Physics Time / Frame:** **`0.931 ms`** (`< 16.67 ms` 60-FPS budget and `< 8.33 ms` 120-FPS budget!)
-- **Static Brick Render Strategy:** Single GPU `Canvas.drawPicture` call when brick grid is unchanged; dirty re-bake only on hit/break.
+## Build & Verification
 
-## Build & Verification Commands
 ```bash
-# 1. Run Engine Unit, CCD, BFS-120, Power-Up & 10K/500-Ball Benchmark Tests
-cd quds_lang/packages/quds_codepush_flutter
-flutter test test/arcade_engine_test.dart
+# Build signed .qapp + run 10/10 E2E, linearity, reachability & 60-FPS benchmark
+dart --packages=.dart_tool/package_config.json run /home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_brick_breaker/scripts/build_brick_breaker_qapp.dart
 
-# 2. Build, Ed25519-Sign & Run 10/10 E2E Tests for .qapp
-cd quds_lang
-dart --packages=.dart_tool/package_config.json ../quds-apps/games/quds_brick_breaker/scripts/build_brick_breaker_qapp.dart
-
-# 3. Run Flutter Zero-Overflow UI Tests Across All 11 Screens & 5 Themes
-cd quds_lang/packages/quds_codepush_flutter
-flutter test ../../quds-apps/games/quds_brick_breaker/scripts/verify_brick_breaker_ui_test.dart
+# Verify 0 Flutter overflow across 412x860, 360x640, 840x420 (AR & EN)
+flutter test /home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_brick_breaker/scripts/verify_brick_breaker_ui_test.dart
 ```
