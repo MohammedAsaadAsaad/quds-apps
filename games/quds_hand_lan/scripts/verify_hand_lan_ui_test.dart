@@ -8,10 +8,10 @@ import 'package:quds_codepush_flutter/quds_codepush_flutter.dart';
 
 void main() {
   testWidgets(
-    'Quds Hand LAN v2.0.0 (100% Pure Quds) renders Menu, Host Lobby, Join Lobby, Live Royal Felt Table, Rules, Stats & Settings with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR & EN)',
+    'Quds Hand LAN v3.0.0 (Pure Quds + QR/Hotspot + Full-Screen Drag/Flick Table) renders ALL screens with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR & EN)',
     (tester) async {
       const qappPath =
-          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_hand_lan/dist/quds_hand_lan_v2.0.0.qapp';
+          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_hand_lan/dist/quds_hand_lan_v3.0.0.qapp';
       final raw = File(qappPath).readAsBytesSync();
       final decoded = QappCodec.decode(raw);
       final tmpWork = Directory.systemTemp.createTempSync('hand_lan_v2_ui_');

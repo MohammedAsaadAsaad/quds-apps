@@ -2,11 +2,11 @@
   "format": "qapp",
   "id": "org.quds.hand_lan",
   "name": "Quds Hand LAN",
-  "nameAr": "هاند قدس — شبكة محلية وهوتسبوت",
-  "version": "2.0.0",
+  "nameAr": "هاند قدس — QR وهوتسبوت",
+  "version": "3.0.0",
   "author": "Quds Runtime Studio",
-  "description": "100% pure-Quds Arab/Levantine 108-card Hand (Rummy) game for offline Wi-Fi LAN & Mobile Hotspot multiplayer (2-4 players + Smart AI Bot backfill + Solo vs AI). Powered solely by generic quds:lan, quds:storage, and quds:ui — zero native game engines! Features auto LAN room discovery, 1-tap Hotspot gateway quick-connect, anti-cheat private hands, classic 51/30/0 opening thresholds, Pure Hand x2, Joker swap on table melds, multi-meld staging, smart hints, 3 royal felt themes, quick LAN emotes, and full Arabic RTL / English LTR UI.",
-  "descriptionAr": "لعبة الهاند العربية الأصلية (108 أوراق مع الجوكر) مكتوبة 100% بلغة قدس الخالصة للعب الجماعي عبر الشبكة المحلية أو الهوتسبوت بدون إنترنت (2 إلى 4 لاعبين + إكمال تلقائي ببوتات ذكية + وضع فردي). تعتمد بالكامل على مكتبات اللغة العامة quds:lan و quds:storage و quds:ui بدون أي كود مخصص في المشغل! تدعم اكتشاف الغرف تلقائياً، اتصال سريع بالهوتسبوت بضغطة زر، أوراق سرية لكل جهاز، قواعد النزول 51/30/0، هاند صافي ×2، تبديل الجوكر من الأرض، تجهيز عدة مجموعات للنزول، تلميح ذكي، 3 طاولات فاخرة، وإيموجي تفاعلي مباشر.",
+  "description": "100% pure-Quds Arab/Levantine 108-card Hand (Rummy) game for effortless offline Mobile Hotspot & Wi-Fi LAN play via instant QR code pairing! Features a crystal-clear full-screen felt table with center discard drop zone, table melds canvas, smooth drag-left/right card grouping, upward flick-to-discard, 1-tap Hotspot/Wi-Fi settings, offline camera QR scanner, anti-cheat private hands, classic 51/30/0 opening, Pure Hand x2, Joker swap, Smart AI bots, and full Arabic RTL / English LTR UI.",
+  "descriptionAr": "لعبة الهاند العربية الأصلية (108 أوراق مع الجوكر) مكتوبة 100% بلغة قدس الخالصة للعب السلس بدون إنترنت عبر الهوتسبوت ورمز QR! تصميم طاولة واضح بملء الشاشة مع رمي الكروت في الوسط، تحريك وتجميع الكروت بالسحب يميناً ويساراً، رمي الكرت بالسحب للأعلى، فتح إعدادات الهوتسبوت والواي فاي بضغطة زر، مسح QR فوري بالكاميرا بدون إنترنت، أوراق سرية لكل جهاز، قواعد النزول 51/30/0، هاند صافي ×2، وتبديل الجوكر.",
   "category": "game",
   "tags": [
     "game",
@@ -15,6 +15,7 @@
     "rummy",
     "lan",
     "hotspot",
+    "qr",
     "multiplayer",
     "offline",
     "arabic",
@@ -33,7 +34,9 @@
     "storage",
     "network.lan"
   ],
-  "optionalCapabilities": [],
+  "optionalCapabilities": [
+    "camera"
+  ],
   "supportedPlatforms": [
     "android",
     "ios",
