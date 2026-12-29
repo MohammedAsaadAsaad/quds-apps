@@ -14,11 +14,11 @@ Future<void> main() async {
     id: 'org.quds.brick_breaker',
     name: 'Quds Brick Breaker Pro',
     nameAr: 'مُحطّم القوالب برو 10K',
-    version: '1.0.0',
+    version: '1.1.0',
     description:
-        'High-performance 60/120 FPS 2D arcade Brick Breaker supporting 10,000+ micro-bricks per level, 500+ simultaneous balls with swept Continuous Collision Detection (CCD), 10 brick types, 13 power-ups, 120 deterministic BFS-validated levels across 10 formation worlds, integrated interactive level editor, 5 themes (Dark, Light, Neon, Retro, AMOLED), procedural audio & haptics, shop, achievements, Endless/Survival/Daily modes, and live performance benchmarks.',
+        'High-performance 60/120 FPS 2D arcade Brick Breaker supporting 10,000+ micro-bricks per level, 500+ simultaneous balls with swept Continuous Collision Detection (CCD), 10 brick types, 13 power-ups, 120 deterministic BFS-validated levels across 10 formation worlds, integrated interactive level editor, 5 themes (Dark, Light, Neon, Retro, AMOLED), procedural audio & haptics, shop, achievements, Endless/Survival/Daily modes, live ball speed selector, and performance benchmarks.',
     descriptionAr:
-        'لعبة أركيد عالية الأداء (60/120 إطار/ث) تدعم أكثر من 10,000 طوبة في المستوى و500 كرة متزامنة بكشف تصادم مستمر (CCD)، 10 أنواع طوب، 13 قوة خارقة، 120 مستوى مصنّفاً ومفحوصاً بـ BFS، محرر مستويات تفاعلي متكامل، 5 ثيمات، صوت واهتزاز إجرائي، متجر، إنجازات، وأوضاع اللانهائي والبقاء والتحدي اليومي.',
+        'لعبة أركيد عالية الأداء (60/120 إطار/ث) تدعم أكثر من 10,000 طوبة في المستوى و500 كرة متزامنة بكشف تصادم مستمر (CCD)، 10 أنواع طوب، 13 قوة خارقة، 120 مستوى مصنّفاً ومفحوصاً بـ BFS، محرر مستويات تفاعلي متكامل، 5 ثيمات، صوت واهتزاز إجرائي، متجر، إنجازات، تحكم حي بسرعة الكرة، وأوضاع اللانهائي والبقاء والتحدي اليومي.',
     author: 'Quds Runtime Studio',
     category: 'game',
     accentColor: '#00F5FF',
@@ -43,14 +43,14 @@ Future<void> main() async {
     List<int>.generate(32, (i) => (i * 53 + 0xB7) & 0xFF),
   );
 
-  stdout.writeln('Packing org.quds.brick_breaker v1.0.0...');
+  stdout.writeln('Packing org.quds.brick_breaker v1.1.0...');
   final pkg = QappPackage.build(
     manifest: manifest,
     files: {'main.quds': mainSrc},
     iconPng: iconPng,
   );
   final rawQapp = QappCodec.encode(pkg, signingSeed: seed);
-  final outPath = '$projectRoot/dist/quds_brick_breaker_v1.0.0.qapp';
+  final outPath = '$projectRoot/dist/quds_brick_breaker_v1.1.0.qapp';
   File(outPath).writeAsBytesSync(rawQapp, flush: true);
   final kb = (rawQapp.length / 1024.0).toStringAsFixed(1);
   stdout.writeln('Built $outPath (${rawQapp.length} bytes / $kb KB)');
@@ -196,7 +196,12 @@ Future<void> main() async {
           throw StateError('Theme $th switch failed: ${r.error}');
         }
       }
-      stdout.writeln('  8/10 Screens 9 & 10 (Stats/Benchmark + Settings & 5 Themes) PASSED!');
+      r = await runner.dispatchAction('set_speed_scale', st, {'scale': 0.75});
+      st = r.state ?? st;
+      if (!r.ok || ((st['speedScale'] as num?)?.toDouble() ?? 0.0) != 0.75) {
+        throw StateError('set_speed_scale 0.75 failed: ${r.error}');
+      }
+      stdout.writeln('  8/10 Screens 9 & 10 (Stats/Benchmark + Settings, Speed Control & 5 Themes) PASSED!');
 
       // Level Editor (tools, brick types, symmetry, export, instant playtest)
       r = await runner.dispatchAction('go_screen', st, {'screen': 'editor'});
@@ -232,11 +237,12 @@ Future<void> main() async {
       final cold = await runner.dispatchAction('clear_toast', const <String, Object?>{}, const <String, Object?>{});
       final coldSt = cold.state ?? const <String, Object?>{};
       if ((coldSt['highScore'] as num? ?? 0).toInt() != 4250 ||
-          (coldSt['paddleSpeedLvl'] as num? ?? 0).toInt() != 1) {
+          (coldSt['paddleSpeedLvl'] as num? ?? 0).toInt() != 1 ||
+          ((coldSt['speedScale'] as num?)?.toDouble() ?? 0.0) != 0.75) {
         throw StateError('Auto-save persistence verification failed: $coldSt');
       }
       stdout.writeln('  10/10 Auto-Save & Cold-Restart Persistence PASSED!');
-      stdout.writeln('ALL 10/10 E2E VERIFICATIONS PASSED FOR org.quds.brick_breaker v1.0.0 ($kb KB)!');
+      stdout.writeln('ALL 10/10 E2E VERIFICATIONS PASSED FOR org.quds.brick_breaker v1.1.0 ($kb KB)!');
     } finally {
       await runner.terminate();
     }

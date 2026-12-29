@@ -3,7 +3,7 @@
   "id": "org.quds.brick_breaker",
   "name": "Quds Brick Breaker Pro",
   "nameAr": "مُحطّم القوالب برو 10K",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Quds Runtime Studio",
   "description": "High-performance 60/120 FPS 2D arcade Brick Breaker supporting 10,000+ micro-bricks per level, 500+ simultaneous balls with swept Continuous Collision Detection (CCD), 10 brick types, 13 power-ups, 120 deterministic BFS-validated levels across 10 formation worlds, integrated interactive level editor, 5 themes (Dark, Light, Neon, Retro, AMOLED), procedural audio & haptics, shop, achievements, Endless/Survival/Daily modes, and live performance benchmarks.",
   "descriptionAr": "لعبة أركيد عالية الأداء (60/120 إطار/ث) تدعم أكثر من 10,000 طوبة في المستوى و500 كرة متزامنة بكشف تصادم مستمر (CCD)، 10 أنواع طوب، 13 قوة خارقة، 120 مستوى مصنّفاً ومفحوصاً بخوارزمية BFS، محرر مستويات تفاعلي متكامل، 5 ثيمات، صوت واهتزاز إجرائي، متجر ترقيات، إنجازات، أوضاع اللانهائي والبقاء والتحدي اليومي، واختبار أداء حي.",

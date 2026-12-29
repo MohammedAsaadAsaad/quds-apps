@@ -1,13 +1,13 @@
 # مُحطّم القوالب برو 10K — Quds Brick Breaker Pro
 
 - **Package ID:** `org.quds.brick_breaker`
-- **Version:** `v1.0.0`
-- **Requires:** Quds Player `v2.29.0+` (Android, iOS, Web, Windows, macOS, Linux)
+- **Version:** `v1.1.0`
+- **Requires:** Quds Player `v2.29.1+` (Android, iOS, Web, Windows, macOS, Linux)
 - **Offline Gameplay:** 100% offline — zero network dependencies
 - **Capabilities:** Required: `storage` | Optional: `clipboard_write`
 
 ## Overview
-A production-ready, high-performance 2D arcade Brick Breaker built for **60/120 FPS** gameplay with **10,000+ micro-bricks per level** and **500+ simultaneously active balls** powered by swept Continuous Collision Detection (CCD), O(1) spatial grid indexing, cached `ui.Picture` static brick layers, and zero-allocation typed entity pools.
+A production-ready, high-performance 2D arcade Brick Breaker built for **60/120 FPS** gameplay with **10,000+ micro-bricks per level** and **500+ simultaneously active balls** powered by swept Continuous Collision Detection (CCD), O(1) spatial grid indexing, cached `ui.Picture` static brick layers, zero-allocation typed entity pools, calm warm-start speed curve (`0.84× -> 1.00× -> 1.12×`), and live Ball Speed presets (`0.75×` / `1.0×` / `1.3×`).
 
 ## Key Features
 - **10 Brick Types:** Normal, Reinforced (multi-hit), Steel (indestructible), Explosive (radial blast), Regenerating, Reward (stars + drops), Multiplier (+2 balls on break), Teleporter (paired portals A↔B), Moving (patrol paths), and Chain-Reaction (cascading destruction).

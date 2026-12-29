@@ -54,7 +54,7 @@
 ## 5. الألعاب عالية الأداء (`games/`)
 | المشروع | الاسم | الإصدار | الحجم | الحزمة الجاهزة |
 |---|---|---|---|---|
-| [`quds_brick_breaker`](games/quds_brick_breaker/) | **مُحطّم القوالب برو 10K** | `v1.0.0` | `451.6 KB` | [`.qapp`](games/quds_brick_breaker/dist/quds_brick_breaker_v1.0.0.qapp) |
+| [`quds_brick_breaker`](games/quds_brick_breaker/) | **مُحطّم القوالب برو 10K** | `v1.1.0` | `453.5 KB` | [`.qapp`](games/quds_brick_breaker/dist/quds_brick_breaker_v1.1.0.qapp) |
 
 ---
 

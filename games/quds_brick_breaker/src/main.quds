@@ -308,6 +308,7 @@ defaultState() -> Map:
     "music", false,
     "haptics", true,
     "screenShake", true,
+    "speedScale", 1.0,
     "ballToBall", false,
     "autoPaddle", false,
     "showPerfOverlay", false,
@@ -405,6 +406,7 @@ saveProgress(st: Map) async -> Future<void>:
     "music", st["music"],
     "haptics", st["haptics"],
     "screenShake", st["screenShake"],
+    "speedScale", st["speedScale"],
     "ballToBall", st["ballToBall"],
     "autoPaddle", st["autoPaddle"],
     "showPerfOverlay", st["showPerfOverlay"],
@@ -869,6 +871,7 @@ buildGameplayScreen(st: Map, pal: Map) -> Map:
       autoPaddle: autoP,
       ballToBall: st["ballToBall"] == true,
       screenShake: st["screenShake"] != false,
+      speedScale: (st["speedScale"] as num? ?? 1.0).toDouble(),
       showPerfOverlay: perfOn,
       sfx: st["sfx"] != false,
       music: st["music"] == true,
@@ -894,6 +897,42 @@ buildGameplayScreen(st: Map, pal: Map) -> Map:
     ui.scrollRow(gap: 6, children: dockItems)
   ])
 
+speedScaleChip(txt: String, val: double, cur: double, pal: Map) -> Map:
+  diff = cur - val
+  active = diff >= -0.06 and diff <= 0.06
+  return ui.expanded(
+    child: ui.box(
+      bg: if active: "{pal['accent']}" else: "{pal['surface']}",
+      borderColor: if active: "{pal['accent']}" else: "{pal['border']}",
+      borderWidth: 1.0,
+      radius: 10,
+      px: 6,
+      py: 6,
+      onTap: "set_speed_scale",
+      payload: mkMap(["scale", val]),
+      child: ui.text(txt, size: 10.8, weight: "bold", color: if active: "#06101F" else: "{pal['text']}", align: "center", maxLines: 1)
+    )
+  )
+
+speedScaleRow(st: Map, pal: Map) -> Map:
+  cur = (st["speedScale"] as num? ?? 1.0).toDouble()
+  return ui.box(
+    bg: "{pal['surfaceAlt']}",
+    borderColor: "{pal['border']}",
+    borderWidth: 0.8,
+    radius: 12,
+    px: 10,
+    py: 8,
+    child: ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.text("سرعة الكرة (Ball Speed)", size: 12.0, weight: "bold", color: "{pal['text']}", maxLines: 1),
+      ui.row(mainSize: "max", gap: 6, children: [
+        speedScaleChip("هادئة 0.75×", 0.75, cur, pal),
+        speedScaleChip("متوازنة 1.0×", 1.0, cur, pal),
+        speedScaleChip("سريعة 1.3×", 1.3, cur, pal)
+      ])
+    ])
+  )
+
 # =============================================================================
 # SCREEN 4: PAUSE DIALOG
 # =============================================================================
@@ -908,6 +947,7 @@ buildPauseDialog(st: Map, pal: Map) -> Map?:
     radius: 20,
     onDismiss: "toggle_pause",
     content: ui.column(gap: 7, crossAlign: "stretch", children: [
+      speedScaleRow(st, pal),
       arcadeToggleRow("المضرب التلقائي (Auto-Paddle)", st["autoPaddle"] == true, "toggle_auto_paddle", pal),
       arcadeToggleRow("المؤثرات الصوتية (SFX)", st["sfx"] != false, "toggle_sfx", pal),
       arcadeToggleRow("مؤشر الأداء (FPS / Physics)", st["showPerfOverlay"] == true, "toggle_perf_overlay", pal),
@@ -1275,6 +1315,7 @@ buildSettingsScreen(st: Map, pal: Map) -> Map:
     glassCard(
       ui.column(gap: 8, crossAlign: "stretch", children: [
         ui.text("الفيزياء والأداء", size: 13.5, weight: "bold", color: "{pal['accent']}"),
+        speedScaleRow(st, pal),
         settingRow("اهتزاز الشاشة عند الانفجارات", st["screenShake"] != false, "toggle_shake", pal),
         settingRow("تصادم الكرات ببعضها (Ball-to-Ball)", st["ballToBall"] == true, "toggle_b2b", pal),
         settingRow("تفعيل المضرب التلقائي افتراضياً", st["autoPaddle"] == true, "toggle_auto_paddle", pal),
@@ -1768,6 +1809,15 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
   # Settings toggles
   if action == "set_theme_direct":
     st["theme"] = "{payload['theme'] ?? 'dark'}"
+    await saveProgress(st)
+    return st
+  if action == "set_speed_scale":
+    var sc = (payload["scale"] as num? ?? 1.0).toDouble()
+    if sc < 0.55:
+      sc = 0.55
+    if sc > 1.6:
+      sc = 1.6
+    st["speedScale"] = sc
     await saveProgress(st)
     return st
   if action == "toggle_sfx":

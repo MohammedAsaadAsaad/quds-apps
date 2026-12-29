@@ -8,10 +8,10 @@ import 'package:quds_codepush_flutter/quds_codepush_flutter.dart';
 
 void main() {
   testWidgets(
-    'Quds Brick Breaker Pro v1.0.0 renders all 11 screens & 5 themes with ZERO Flutter overflow on 412x860 & 360x640',
+    'Quds Brick Breaker Pro v1.1.0 renders all 11 screens & 5 themes with ZERO Flutter overflow on 412x860 & 360x640',
     (tester) async {
       const qappPath =
-          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_brick_breaker/dist/quds_brick_breaker_v1.0.0.qapp';
+          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_brick_breaker/dist/quds_brick_breaker_v1.1.0.qapp';
       final raw = File(qappPath).readAsBytesSync();
       final decoded = QappCodec.decode(raw);
       final tmpWork = Directory.systemTemp.createTempSync('brick_ui_verify_');
