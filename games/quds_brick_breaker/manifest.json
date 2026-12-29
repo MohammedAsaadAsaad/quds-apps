@@ -3,10 +3,10 @@
   "id": "org.quds.brick_breaker",
   "name": "Quds Brick Breaker Pro",
   "nameAr": "مُحطّم القوالب برو (100% Pure Quds)",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "author": "Quds Runtime Studio",
-  "description": "100% pure-Quds 2D arcade Brick Breaker built exclusively on generic quds:ui (ui.canvas + ui.ticker)! Features fast, snappy 3-substep CCD physics, 100% direct full-screen touch & drag paddle control + tap/release launch (no bulky slider or launch button), 3D beveled metallic bricks across 10 brick types, all 13 power-ups, 120 procedural levels across 10 themed worlds, Endless/Survival/Daily modes, interactive touch Level Editor, 5 themes, skins, achievements, shop, and auto-save.",
-  "descriptionAr": "لعبة تكسير الطوب الاحترافية مبنية بالكامل 100% بلغة قدس الخالصة على لوحة الرسم العامة ui.canvas! حركة سريعة وسلسة بفيزياء تصادم مستمر، تحكم كامل 100% باللمس والسحب المباشر على ساحة اللعب (بدون شريط تمرير أو زر إطلاق سفلي) ومساحة لعب أوسع تملأ الشاشة، 10 أنواع طوب معدني ثلاثي الأبعاد، 13 قوة خارقة، 120 مستوى عبر 10 عوالم، محرر مستويات تفاعلي باللمس، 5 ثيمات وتصاميم مضارب وكرات، متجر وإنجازات وحفظ تلقائي.",
+  "description": "100% pure-Quds 2D arcade Brick Breaker with a refined, soft satin-ceramic visual design and calibrated 50-60 FPS ball physics! Full-screen direct touch & drag paddle control, aim guide dots, smooth speed presets (Calm 0.75x / Normal 1.0x / Fast 1.3x), 10 brick types, 13 power-ups, 120 levels across 10 worlds, Endless/Survival/Daily modes, interactive Level Editor, 5 soft themes, skins, achievements, shop, and auto-save.",
+  "descriptionAr": "لعبة محطّم القوالب الاحترافية بتصميم هادئ وأنيق (ألوان ساتان-سيراميك لطيفة على العين) وسرعة كرة مضبوطة وسلسة على 50-60 إطار/ثانية! تحكم كامل باللمس والسحب المباشر مع نقاط توجيه للإطلاق، خيارات سرعة فورية (هادئ / متوازن / سريع)، 10 أنواع طوب، 13 قوة خارقة، 120 مستوى عبر 10 عوالم، محرر مستويات تفاعلي، 5 ثيمات هادئة، متجر وإنجازات وحفظ تلقائي.",
   "category": "game",
   "tags": [
     "game",
@@ -17,7 +17,7 @@
     "offline",
     "pure-quds"
   ],
-  "accentColor": "#38BDF8",
+  "accentColor": "#60A5FA",
   "entryPoint": "main.quds",
   "runtimeType": "ui",
   "profile": "ui",

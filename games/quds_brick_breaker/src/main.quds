@@ -170,19 +170,19 @@ ACHIEVEMENTS = [
 ]
 
 # =============================================================================
-# PALETTES & SKIN LOOKUPS
+# PALETTES & SKIN LOOKUPS (SOFT SATIN-CERAMIC AESTHETIC)
 # =============================================================================
 
 getPalette(theme: String) -> Map:
   if theme == "light":
-    return mkMap(["isDark", false, "bg", "#EEF4FA", "arenaBg", "#DCE7F5", "card", "#FFFFFF", "cardAlt", "#E2ECF8", "border", "#CBD5E1", "text", "#0F172A", "sub", "#475569", "accent", "#2563EB", "gold", "#D97706"])
+    return mkMap(["isDark", false, "bg", "#F3F6FB", "arenaBg", "#E9EFF8", "card", "#FFFFFF", "cardAlt", "#EEF3FA", "border", "#D6E0EE", "text", "#1E293B", "sub", "#64748B", "accent", "#3B82F6", "gold", "#D97706"])
   if theme == "neon":
-    return mkMap(["isDark", true, "bg", "#080416", "arenaBg", "#0E0624", "card", "#160A36", "cardAlt", "#210F4A", "border", "#6600F5FF", "text", "#F8FAFC", "sub", "#A5B4FC", "accent", "#00F5FF", "gold", "#FFE600"])
+    return mkMap(["isDark", true, "bg", "#0B081A", "arenaBg", "#120D28", "card", "#1A1338", "cardAlt", "#231A48", "border", "#3358E6FF", "text", "#F1F5F9", "sub", "#A5B4FC", "accent", "#38D9F5", "gold", "#F7D154"])
   if theme == "retro":
-    return mkMap(["isDark", true, "bg", "#191323", "arenaBg", "#231932", "card", "#2C2040", "cardAlt", "#382952", "border", "#66E09F3E", "text", "#FFF3B0", "sub", "#D4A373", "accent", "#FFB703", "gold", "#FFE066"])
+    return mkMap(["isDark", true, "bg", "#1C1626", "arenaBg", "#241C33", "card", "#2E2440", "cardAlt", "#392D4E", "border", "#3DDFAA66", "text", "#FBF0D9", "sub", "#C9A882", "accent", "#F2B649", "gold", "#F9D976"])
   if theme == "amoled":
-    return mkMap(["isDark", true, "bg", "#000000", "arenaBg", "#05070B", "card", "#0D1119", "cardAlt", "#161D2B", "border", "#4406D6A0", "text", "#FFFFFF", "sub", "#94A3B8", "accent", "#06D6A0", "gold", "#FFD166"])
-  return mkMap(["isDark", true, "bg", "#070D1C", "arenaBg", "#0A1328", "card", "#111D38", "cardAlt", "#19294C", "border", "#4438BDF8", "text", "#F8FAFC", "sub", "#94A3B8", "accent", "#38BDF8", "gold", "#FACC15"])
+    return mkMap(["isDark", true, "bg", "#030508", "arenaBg", "#080C12", "card", "#101620", "cardAlt", "#17202E", "border", "#292DD4BF", "text", "#F8FAFC", "sub", "#94A3B8", "accent", "#2DD4BF", "gold", "#F5C85B"])
+  return mkMap(["isDark", true, "bg", "#0B1120", "arenaBg", "#0F182B", "card", "#152036", "cardAlt", "#1C2A44", "border", "#263654", "text", "#F1F5F9", "sub", "#94A3B8", "accent", "#60A5FA", "gold", "#F4C553"])
 
 paddleColors(skinId: String) -> Map:
   for s in PADDLE_SKINS:
@@ -196,83 +196,83 @@ ballSkinColor(skinId: String) -> String:
     sm = s as Map
     if "{sm['id']}" == skinId:
       return "{sm['col']}"
-  return "#38BDF8"
+  return "#60A5FA"
 
 BC_ARMOR3 = map:
-  "fill": "#1D4ED8"
-  "hi": "#93C5FD"
-  "border": "#60A5FA"
+  "fill": "#3559B8"
+  "hi": "#48FFFFFF"
+  "border": "#6B8EE6"
 BC_ARMOR2 = map:
-  "fill": "#2563EB"
-  "hi": "#BFDBFE"
-  "border": "#93C5FD"
+  "fill": "#4C75D9"
+  "hi": "#48FFFFFF"
+  "border": "#88AAF2"
 BC_ARMOR1 = map:
-  "fill": "#60A5FA"
-  "hi": "#EFF6FF"
-  "border": "#BAE6FD"
+  "fill": "#769DF0"
+  "hi": "#50FFFFFF"
+  "border": "#ADC7FA"
 BC_STEEL = map:
-  "fill": "#475569"
-  "hi": "#CBD5E1"
-  "border": "#94A3B8"
+  "fill": "#4E5D73"
+  "hi": "#36FFFFFF"
+  "border": "#7A8CA6"
 BC_BOMB = map:
-  "fill": "#DC2626"
-  "hi": "#FCA5A5"
-  "border": "#F87171"
+  "fill": "#D9535F"
+  "hi": "#48FFFFFF"
+  "border": "#F28B94"
 BC_REGEN = map:
-  "fill": "#059669"
-  "hi": "#A7F3D0"
-  "border": "#34D399"
+  "fill": "#2CA37A"
+  "hi": "#45FFFFFF"
+  "border": "#6AD1AC"
 BC_REWARD = map:
-  "fill": "#D97706"
-  "hi": "#FEF08A"
-  "border": "#FACC15"
+  "fill": "#D99330"
+  "hi": "#50FFFFFF"
+  "border": "#F5C469"
 BC_MULTI = map:
-  "fill": "#0891B2"
-  "hi": "#A5F3FC"
-  "border": "#22D3EE"
+  "fill": "#2A9BB5"
+  "hi": "#48FFFFFF"
+  "border": "#6CCCE0"
 BC_PORTAL = map:
-  "fill": "#7C3AED"
-  "hi": "#E9D5FF"
-  "border": "#C084FC"
+  "fill": "#7E5AD6"
+  "hi": "#48FFFFFF"
+  "border": "#B296F5"
 BC_MOVE = map:
-  "fill": "#EA580C"
-  "hi": "#FED7AA"
-  "border": "#FB923C"
+  "fill": "#DB7542"
+  "hi": "#48FFFFFF"
+  "border": "#F5A67D"
 BC_CHAIN = map:
-  "fill": "#CA8A04"
-  "hi": "#FEF9C3"
-  "border": "#FDE047"
+  "fill": "#C99F2E"
+  "hi": "#50FFFFFF"
+  "border": "#EDD06B"
 
 BC_ROWS = [
   map:
-    "fill": "#0EA5E9"
-    "hi": "#BAE6FD"
-    "border": "#38BDF8"
+    "fill": "#4A90E2"
+    "hi": "#42FFFFFF"
+    "border": "#7DB4F2"
   ,
   map:
-    "fill": "#8B5CF6"
-    "hi": "#DDD6FE"
-    "border": "#A78BFA"
+    "fill": "#7C6CF0"
+    "hi": "#42FFFFFF"
+    "border": "#A89DF7"
   ,
   map:
-    "fill": "#EC4899"
-    "hi": "#FBCFE8"
-    "border": "#F472B6"
+    "fill": "#DF6B8F"
+    "hi": "#42FFFFFF"
+    "border": "#F29BB6"
   ,
   map:
-    "fill": "#F59E0B"
-    "hi": "#FEF3C7"
-    "border": "#FBBF24"
+    "fill": "#E69B4A"
+    "hi": "#44FFFFFF"
+    "border": "#F5BD7D"
   ,
   map:
-    "fill": "#10B981"
-    "hi": "#A7F3D0"
-    "border": "#34D399"
+    "fill": "#34B88E"
+    "hi": "#42FFFFFF"
+    "border": "#6FD4B4"
   ,
   map:
-    "fill": "#06B6D4"
-    "hi": "#CFFAFE"
-    "border": "#22D3EE"
+    "fill": "#38ABC7"
+    "hi": "#42FFFFFF"
+    "border": "#74CEE3"
 ]
 
 brickColorByType(t: int, hp: int, row: int) -> Map:
@@ -724,14 +724,14 @@ startLevelState(st: Map, mode: String, levelId: int) -> Map:
   s["paddleW"] = 22.0 + wLvl * 3.0
   s["paddleX"] = 50.0
 
-  # Crisp, lively arcade ball speed!
-  spd = 2.85 * asDouble(s["speedScale"], 1.0)
+  # Smooth, controllable 50-60 FPS ball speed!
+  spd = 1.48 * asDouble(s["speedScale"], 1.0)
   startCnt = 1 + asInt(s["startBallsLvl"], 0)
   var balls = []
   var bi = 0
   while bi < startCnt:
-    angOff = (bi - (startCnt - 1) * 0.5) * 0.42
-    balls.add(makeBall(50.0 + angOff * 4.0, 15.5, spd * (0.42 + angOff), spd * 0.94, bi == 0))
+    angOff = (bi - (startCnt - 1) * 0.5) * 0.36
+    balls.add(makeBall(50.0 + angOff * 4.0, 15.8, spd * (0.38 + angOff), spd * 0.92, bi == 0))
     bi = bi + 1
   s["balls"] = balls
   s["capsules"] = []
@@ -749,9 +749,9 @@ startLevelState(st: Map, mode: String, levelId: int) -> Map:
 addBurst(particles: List, x: double, y: double, col: String, cnt: int = 4) -> void:
   var i = 0
   while i < cnt and particles.length < 36:
-    dx = if (i % 2 == 0): (0.7 + i * 0.25) else: -(0.7 + i * 0.25)
-    dy = if (i < 2): 0.85 else: -0.65
-    particles.add(mkMap(["x", x, "y", y, "vx", dx, "vy", dy, "col", col, "life", 9]))
+    dx = if (i % 2 == 0): (0.45 + i * 0.16) else: -(0.45 + i * 0.16)
+    dy = if (i < 2): 0.55 else: -0.42
+    particles.add(mkMap(["x", x, "y", y, "vx", dx, "vy", dy, "col", col, "life", 13]))
     i = i + 1
 
 damageBrickAt(st: Map, bricks: List, idx: int, dmg: int, balls: List, capsules: List, particles: List) -> int:
@@ -790,8 +790,8 @@ damageBrickAt(st: Map, bricks: List, idx: int, dmg: int, balls: List, capsules: 
   # Special brick effects!
   if bt == 4:
     # Explosive brick -> destroys nearby bricks in radius 14!
-    st["shakeTicks"] = 5
-    addBurst(particles, cx, cy, "#F97316", 6)
+    st["shakeTicks"] = 4
+    addBurst(particles, cx, cy, "#F59E0B", 6)
     var k = 0
     while k < bricks.length:
       if k != idx:
@@ -806,7 +806,7 @@ damageBrickAt(st: Map, bricks: List, idx: int, dmg: int, balls: List, capsules: 
       k = k + 1
   else if bt == 10:
     # Chain-reaction brick -> triggers adjacent bricks on same row!
-    st["shakeTicks"] = 4
+    st["shakeTicks"] = 3
     var k = 0
     while k < bricks.length:
       if k != idx:
@@ -827,11 +827,11 @@ damageBrickAt(st: Map, bricks: List, idx: int, dmg: int, balls: List, capsules: 
     capsules.add(mkMap(["x", cx, "y", cy, "id", pm["id"], "tag", pm["tag"], "col", pm["col"]]))
   else if bt == 7:
     # Multiplier brick -> spawns 2 extra balls right on impact!
-    spd = 2.85 * asDouble(st["speedScale"], 1.0)
+    spd = 1.48 * asDouble(st["speedScale"], 1.0)
     if balls.length < 36:
-      balls.add(makeBall(cx, cy, -spd * 0.72, spd * 0.82, false))
+      balls.add(makeBall(cx, cy, -spd * 0.58, spd * 0.80, false))
     if balls.length < 36:
-      balls.add(makeBall(cx, cy, spd * 0.72, spd * 0.82, false))
+      balls.add(makeBall(cx, cy, spd * 0.58, spd * 0.80, false))
   else if (idx + asInt(st["tickCount"], 0)) % 13 == 0 and capsules.length < 4:
     pIdx = (idx * 3 + asInt(st["tickCount"], 0)) % POWER_SPECS.length
     pm = POWER_SPECS[pIdx] as Map
@@ -846,7 +846,7 @@ activatePowerUp(st: Map, pid: String) -> Map:
   var capsules = asList(s["capsules"])
   var particles = asList(s["particles"])
   px = asDouble(s["paddleX"], 50.0)
-  spd = 2.85 * asDouble(s["speedScale"], 1.0)
+  spd = 1.48 * asDouble(s["speedScale"], 1.0)
   s["powersUsed"] = asInt(s["powersUsed"], 0) + 1
 
   if pid == "x3_balls":
@@ -856,18 +856,18 @@ activatePowerUp(st: Map, pid: String) -> Map:
       b = balls[i] as Map
       bx = asDouble(b["x"], px)
       by = asDouble(b["y"], 22.0)
-      bvx = asDouble(b["vx"], spd * 0.5)
-      bvy = asDouble(b["vy"], spd * 0.9)
+      bvx = asDouble(b["vx"], spd * 0.45)
+      bvy = asDouble(b["vy"], spd * 0.88)
       if balls.length < 42:
-        balls.add(makeBall(bx, by, clampD(bvx + 0.85, -3.6, 3.6), if bvy > 0.0: bvy else: spd * 0.88, false))
+        balls.add(makeBall(bx, by, clampD(bvx + 0.45, -2.0, 2.0), if bvy > 0.0: bvy else: spd * 0.86, false))
       if balls.length < 42:
-        balls.add(makeBall(bx, by, clampD(bvx - 0.85, -3.6, 3.6), if bvy > 0.0: bvy else: spd * 0.88, false))
+        balls.add(makeBall(bx, by, clampD(bvx - 0.45, -2.0, 2.0), if bvy > 0.0: bvy else: spd * 0.86, false))
       i = i + 1
   else if pid == "plus3_balls":
     var k = -1
     while k <= 1:
       if balls.length < 42:
-        balls.add(makeBall(px + k * 4.0, 17.5, k * 0.72 * spd, spd * 0.95, false))
+        balls.add(makeBall(px + k * 4.0, 17.5, k * 0.55 * spd, spd * 0.90, false))
       k = k + 1
   else if pid == "giant_ball":
     s["tGiant"] = 300
@@ -978,7 +978,7 @@ stepSimulation(st: Map) -> Map:
       bm = bricks[bi] as Map
       bt = asInt(bm["t"], 1)
       if bt == 9 and bm["alive"] == true:
-        nx = asDouble(bm["x"], 10.0) + asDouble(bm["vx"], 0.55) * 1.45
+        nx = asDouble(bm["x"], 10.0) + asDouble(bm["vx"], 0.55) * 0.72
         bw = asDouble(bm["w"], 7.0)
         if nx < 4.0:
           nx = 4.0
@@ -1000,7 +1000,7 @@ stepSimulation(st: Map) -> Map:
       bi = bi + 1
 
   # Dual Laser Paddle Auto-Fire!
-  if asInt(s["tLaser"], 0) > 0 and tc % 6 == 0 and lasers.length < 16:
+  if asInt(s["tLaser"], 0) > 0 and tc % 9 == 0 and lasers.length < 16:
     lasers.add(mkMap(["x", pX - pW * 0.38, "y", 14.5]))
     lasers.add(mkMap(["x", pX + pW * 0.38, "y", 14.5]))
 
@@ -1010,7 +1010,7 @@ stepSimulation(st: Map) -> Map:
   for l0 in lasers:
     lm = l0 as Map
     lx = asDouble(lm["x"], 50.0)
-    ly = asDouble(lm["y"], 20.0) + 7.2
+    ly = asDouble(lm["y"], 20.0) + 4.2
     var hit = false
     if ly < 138.0:
       var k = 0
@@ -1027,15 +1027,15 @@ stepSimulation(st: Map) -> Map:
         nextLasers.add(mkMap(["x", lx, "y", ly]))
   lasers = nextLasers
 
-  # Ball Physics (3 sub-steps per tick for snappy arcade motion & rock-solid CCD with zero tunneling!)
-  bRad = if asInt(s["tGiant"], 0) > 0: 2.8 else: 1.65
+  # Ball Physics (2 sub-steps x 0.50 = 1.0x per 50 FPS tick: crisp CCD with natural, controllable speed!)
+  bRad = if asInt(s["tGiant"], 0) > 0: 2.7 else: 1.65
   isFire = asInt(s["tFire"], 0) > 0
   isSlow = asInt(s["tSlow"], 0) > 0
   isMag = asInt(s["tMagnet"], 0) > 0
   hasShield = asInt(s["tShield"], 0) > 0
   isHoming = asInt(s["tHoming"], 0) > 0
   hasBH = asInt(s["tBlackHole"], 0) > 0
-  speedFactor = (if isSlow: 0.56 else: 1.0)
+  speedFactor = (if isSlow: 0.62 else: 1.0)
   dmgVal = if (asInt(s["tGiant"], 0) > 0 or isFire): 2 else: 1
 
   # Find a target brick center if Homing active
@@ -1060,8 +1060,8 @@ stepSimulation(st: Map) -> Map:
     else:
       var x = asDouble(bm["x"], 50.0)
       var y = asDouble(bm["y"], 25.0)
-      var vx = asDouble(bm["vx"], 1.4)
-      var vy = asDouble(bm["vy"], 2.4)
+      var vx = asDouble(bm["vx"], 0.65)
+      var vy = asDouble(bm["vy"], 1.32)
       bm["px"] = x
       bm["py"] = y
       var aliveBall = true
@@ -1069,17 +1069,17 @@ stepSimulation(st: Map) -> Map:
       # Homing & Black Hole gentle steering
       if isHoming and vy > 0.0:
         dxH = homeX - x
-        vx = clampD(vx + clampD(dxH * 0.018, -0.22, 0.22), -3.6, 3.6)
+        vx = clampD(vx + clampD(dxH * 0.012, -0.14, 0.14), -2.2, 2.2)
       if hasBH:
         dxB = 50.0 - x
         dyB = 96.0 - y
-        vx = clampD(vx + clampD(dxB * 0.014, -0.24, 0.24), -3.8, 3.8)
-        vy = clampD(vy + clampD(dyB * 0.014, -0.24, 0.24), -3.8, 3.8)
+        vx = clampD(vx + clampD(dxB * 0.010, -0.16, 0.16), -2.4, 2.4)
+        vy = clampD(vy + clampD(dyB * 0.010, -0.16, 0.16), -2.4, 2.4)
 
       var sub = 0
-      while sub < 3 and aliveBall:
-        x = x + vx * speedFactor * 0.62
-        y = y + vy * speedFactor * 0.62
+      while sub < 2 and aliveBall:
+        x = x + vx * speedFactor * 0.50
+        y = y + vy * speedFactor * 0.50
 
         # Walls
         if x - bRad < 2.0:
@@ -1096,12 +1096,12 @@ stepSimulation(st: Map) -> Map:
         if vy < 0.0 and y - bRad <= 14.2 and y >= 9.5 and x >= (pX - pW * 0.5 - bRad) and x <= (pX + pW * 0.5 + bRad):
           hitRel = clampD((x - pX) / (pW * 0.5), -1.0, 1.0)
           baseSpd = sqrtApprox(vx * vx + vy * vy)
-          minSpd = 2.45 * asDouble(s["speedScale"], 1.0)
-          maxSpd = 4.25 * asDouble(s["speedScale"], 1.0)
-          targetSpd = clampD(baseSpd * 1.015, minSpd, maxSpd)
-          vx = hitRel * targetSpd * 0.80
+          minSpd = 1.32 * asDouble(s["speedScale"], 1.0)
+          maxSpd = 2.35 * asDouble(s["speedScale"], 1.0)
+          targetSpd = clampD(baseSpd * 1.006, minSpd, maxSpd)
+          vx = hitRel * targetSpd * 0.78
           vySq = targetSpd * targetSpd - vx * vx
-          vy = if vySq > 0.64: sqrtApprox(vySq) else: 1.15
+          vy = if vySq > 0.36: sqrtApprox(vySq) else: 0.75
           y = 14.3 + bRad
           s["combo"] = 0
           if isMag:
@@ -1139,7 +1139,7 @@ stepSimulation(st: Map) -> Map:
                   x = if x < 50.0: 76.0 else: 24.0
                   y = 112.0
                   vy = -absD(vy)
-                  addBurst(particles, clX, clY, "#C084FC", 4)
+                  addBurst(particles, clX, clY, "#B296F5", 4)
                 else:
                   if (not isFire) or bt == 3:
                     if absD(dx) > absD(dy):
@@ -1156,8 +1156,8 @@ stepSimulation(st: Map) -> Map:
             k = k + 1
 
         # Prevent flat horizontal loops
-        if absD(vy) < 0.72:
-          vy = if vy >= 0.0: 0.82 else: -0.82
+        if absD(vy) < 0.42:
+          vy = if vy >= 0.0: 0.48 else: -0.48
         sub = sub + 1
 
       if aliveBall:
@@ -1174,7 +1174,7 @@ stepSimulation(st: Map) -> Map:
   for c0 in capsules:
     cm = c0 as Map
     cx = asDouble(cm["x"], 50.0)
-    cy = asDouble(cm["y"], 50.0) - 2.25
+    cy = asDouble(cm["y"], 50.0) - 1.05
     if cy <= 16.0 and cy >= 8.0 and absD(cx - pX) <= (pW * 0.55 + 3.0):
       s["balls"] = balls
       s["bricks"] = bricks
@@ -1195,8 +1195,8 @@ stepSimulation(st: Map) -> Map:
     pm = p0 as Map
     lf = asInt(pm["life"], 0) - 1
     if lf > 0:
-      pm["x"] = asDouble(pm["x"], 50.0) + asDouble(pm["vx"], 0.0) * 1.4
-      pm["y"] = asDouble(pm["y"], 50.0) + asDouble(pm["vy"], 0.0) * 1.4
+      pm["x"] = asDouble(pm["x"], 50.0) + asDouble(pm["vx"], 0.0) * 0.85
+      pm["y"] = asDouble(pm["y"], 50.0) + asDouble(pm["vy"], 0.0) * 0.85
       pm["life"] = lf
       nextParts.add(pm)
   particles = nextParts
@@ -1243,8 +1243,8 @@ stepSimulation(st: Map) -> Map:
     if lv <= 0:
       s["roundResult"] = "lose"
     else:
-      spd = 2.85 * asDouble(s["speedScale"], 1.0)
-      balls.add(makeBall(pX, 16.0, spd * 0.42, spd * 0.94, true))
+      spd = 1.48 * asDouble(s["speedScale"], 1.0)
+      balls.add(makeBall(pX, 16.0, spd * 0.38, spd * 0.92, true))
       s["combo"] = 0
 
   s["bricks"] = bricks
@@ -1255,7 +1255,7 @@ stepSimulation(st: Map) -> Map:
   return s
 
 # =============================================================================
-# REALISTIC 2D CANVAS RENDERER (METALLIC BEVELS, GLOWING ORBS, SHOCKWAVES!)
+# SOFT SATIN-CERAMIC 2D CANVAS RENDERER
 # =============================================================================
 
 buildArenaCanvas(st: Map, pal: Map) -> Map:
@@ -1270,89 +1270,100 @@ buildArenaCanvas(st: Map, pal: Map) -> Map:
   pSkin = paddleColors("{st['paddleSkin']}")
   bSkinCol = ballSkinColor("{st['ballSkin']}")
   isFire = asInt(st["tFire"], 0) > 0
-  bRad = if asInt(st["tGiant"], 0) > 0: 2.8 else: 1.65
+  bRad = if asInt(st["tGiant"], 0) > 0: 2.7 else: 1.65
 
-  # Subtle metallic arena inner rail border
-  shapes.add(ui.drawRect(x: 1.5, y: 1.5, width: 97.0, height: 137.0, color: "{pal['border']}", strokeWidth: 1.4, radius: 8.0))
+  # Soft ambient radial mood glow & subtle rounded arena frame
+  shapes.add(ui.drawCircle(x: 50.0, y: 102.0, radius: 42.0, fill: "#0A60A5FA", color: "#00000000", strokeWidth: 0.0))
+  shapes.add(ui.drawRect(x: 1.4, y: 1.4, width: 97.2, height: 137.2, color: "{pal['border']}", strokeWidth: 1.0, radius: 11.0))
 
   # Black Hole Vortex visual if active
   if asInt(st["tBlackHole"], 0) > 0:
-    pulse = (asInt(st["tickCount"], 0) % 8) * 0.7
-    shapes.add(ui.drawCircle(x: 50.0, y: 96.0, radius: 8.5 + pulse, color: "#A855F7", fill: "#287C3AED", strokeWidth: 1.6, glow: true))
-    shapes.add(ui.drawCircle(x: 50.0, y: 96.0, radius: 3.4, color: "#E9D5FF", fill: "#090416", strokeWidth: 1.4))
+    pulse = (asInt(st["tickCount"], 0) % 10) * 0.5
+    shapes.add(ui.drawCircle(x: 50.0, y: 96.0, radius: 8.0 + pulse, color: "#88A855F7", fill: "#1F7C3AED", strokeWidth: 1.2, glow: true, glowRadius: 8.0))
+    shapes.add(ui.drawCircle(x: 50.0, y: 96.0, radius: 3.2, color: "#DDD6FE", fill: "#120B24", strokeWidth: 1.0))
 
   # Safety Floor Energy Barrier if active
   if asInt(st["tShield"], 0) > 0:
-    shapes.add(ui.drawRect(x: 2.0, y: 1.8, width: 96.0, height: 2.0, fill: "#22C55E", color: "#BBF7D0", strokeWidth: 1.2, radius: 3.0))
+    shapes.add(ui.drawRect(x: 2.6, y: 2.0, width: 94.8, height: 1.8, fill: "#34D399", color: "#99A7F3D0", strokeWidth: 0.8, radius: 4.0))
 
-  # 3D Beveled Metallic Bricks!
+  # Satin-Ceramic Soft Rounded Bricks (gentle cushion sheen + soft bottom depth!)
   for b0 in bricks:
     bm = b0 as Map
     if bm["alive"] == true:
-      bx = asDouble(bm["x"], 0.0)
-      by = asDouble(bm["y"], 0.0)
-      bw = asDouble(bm["w"], 6.0)
-      bh = asDouble(bm["h"], 5.0)
+      bx = asDouble(bm["x"], 0.0) + 0.18
+      by = asDouble(bm["y"], 0.0) + 0.18
+      bw = asDouble(bm["w"], 6.0) - 0.36
+      bh = asDouble(bm["h"], 5.0) - 0.36
       bt = asInt(bm["t"], 1)
       bPal = brickColorByType(bt, asInt(bm["hp"], 1), asInt(bm["row"], 0))
-      # Main beveled brick body
-      shapes.add(ui.drawRect(x: bx, y: by, width: bw, height: bh, fill: "{bPal['fill']}", color: "{bPal['border']}", strokeWidth: 0.9, radius: 3.2))
-      # Glossy upper specular highlight bar (3D metallic sheen!)
-      shapes.add(ui.drawRect(x: bx + 0.5, y: by + bh - 1.35, width: bw - 1.0, height: 0.95, fill: "{bPal['hi']}", color: "{bPal['hi']}", strokeWidth: 0.0, radius: 1.5))
-      # Subtle special indicator dot on Explosive/Multiplier/Portal/Reward bricks
+      # Main soft-rounded ceramic brick body
+      shapes.add(ui.drawRect(x: bx, y: by, width: bw, height: bh, fill: "{bPal['fill']}", color: "{bPal['border']}", strokeWidth: 0.65, radius: 4.4))
+      # Gentle bottom bevel shadow
+      shapes.add(ui.drawRect(x: bx + 0.45, y: by + 0.28, width: bw - 0.9, height: 0.85, fill: "#24000000", color: "#00000000", strokeWidth: 0.0, radius: 2.0))
+      # Translucent upper silk specular sheen
+      shapes.add(ui.drawRect(x: bx + 0.55, y: by + bh - 1.35, width: bw - 1.1, height: 0.85, fill: "{bPal['hi']}", color: "#00000000", strokeWidth: 0.0, radius: 2.2))
+      # Delicate center gem indicator on special bricks (Bomb / Reward / Multi / Portal / Chain)
       if bt == 4 or bt == 6 or bt == 7 or bt == 8 or bt == 10:
-        shapes.add(ui.drawCircle(x: bx + bw * 0.5, y: by + bh * 0.48, radius: 1.05, fill: "#FFFFFF", color: "{bPal['hi']}", strokeWidth: 0.6))
+        shapes.add(ui.drawCircle(x: bx + bw * 0.5, y: by + bh * 0.5, radius: 0.95, fill: "#E6FFFFFF", color: "#00000000", strokeWidth: 0.0))
 
-  # Falling Power-Up Capsules
+  # Falling Power-Up Capsules (soft glowing pills)
   for c0 in capsules:
     cm = c0 as Map
     cx = asDouble(cm["x"], 50.0)
     cy = asDouble(cm["y"], 50.0)
-    shapes.add(ui.drawRect(x: cx - 4.2, y: cy - 2.0, width: 8.4, height: 4.0, fill: "{cm['col']}", color: "#FFFFFF", strokeWidth: 1.0, radius: 6.0))
+    shapes.add(ui.drawRect(x: cx - 4.0, y: cy - 1.9, width: 8.0, height: 3.8, fill: "{cm['col']}", color: "#CCFFFFFF", strokeWidth: 0.85, radius: 7.5))
+    shapes.add(ui.drawRect(x: cx - 2.6, y: cy + 0.4, width: 5.2, height: 0.7, fill: "#55FFFFFF", color: "#00000000", strokeWidth: 0.0, radius: 2.0))
 
-  # Laser Beams
+  # Soft Laser Beams
   for l0 in lasers:
     lm = l0 as Map
     lx = asDouble(lm["x"], 50.0)
     ly = asDouble(lm["y"], 20.0)
-    shapes.add(ui.drawRect(x: lx - 0.6, y: ly - 2.5, width: 1.2, height: 5.0, fill: "#EC4899", color: "#FBCFE8", strokeWidth: 0.7, radius: 2.0))
+    shapes.add(ui.drawRect(x: lx - 0.55, y: ly - 2.2, width: 1.1, height: 4.4, fill: "#F472B6", color: "#FBCFE8", strokeWidth: 0.5, radius: 2.5))
 
-  # Metallic Sci-Fi Paddle with Core Specular Sheen & Laser Turrets
+  # Sleek Rounded Capsule Paddle with Soft Drop Shadow, Satin Sheen & Center Aim Dot
   pLeft = pX - pW * 0.5
-  shapes.add(ui.drawRect(x: pLeft, y: 10.2, width: pW, height: 3.8, fill: "{pSkin['col']}", color: "{pSkin['hi']}", strokeWidth: 1.3, radius: 7.0))
-  shapes.add(ui.drawRect(x: pLeft + 1.8, y: 12.6, width: pW - 3.6, height: 0.9, fill: "{pSkin['hi']}", color: "{pSkin['hi']}", strokeWidth: 0.0, radius: 3.0))
+  shapes.add(ui.drawRect(x: pLeft + 0.6, y: 9.2, width: pW - 1.2, height: 3.2, fill: "#38000000", color: "#00000000", strokeWidth: 0.0, radius: 9.0))
+  shapes.add(ui.drawRect(x: pLeft, y: 10.2, width: pW, height: 3.8, fill: "{pSkin['col']}", color: "{pSkin['hi']}", strokeWidth: 0.95, radius: 9.0))
+  shapes.add(ui.drawRect(x: pLeft + 2.0, y: 12.6, width: pW - 4.0, height: 0.85, fill: "#55FFFFFF", color: "#00000000", strokeWidth: 0.0, radius: 4.0))
+  shapes.add(ui.drawCircle(x: pX, y: 12.1, radius: 0.65, fill: "#CCFFFFFF", color: "#00000000", strokeWidth: 0.0))
   if asInt(st["tLaser"], 0) > 0:
-    shapes.add(ui.drawRect(x: pLeft + 1.2, y: 14.0, width: 1.8, height: 2.2, fill: "#EC4899", color: "#FBCFE8", strokeWidth: 0.7, radius: 2.0))
-    shapes.add(ui.drawRect(x: pLeft + pW - 3.0, y: 14.0, width: 1.8, height: 2.2, fill: "#EC4899", color: "#FBCFE8", strokeWidth: 0.7, radius: 2.0))
+    shapes.add(ui.drawRect(x: pLeft + 1.4, y: 14.0, width: 1.6, height: 2.0, fill: "#F472B6", color: "#FBCFE8", strokeWidth: 0.5, radius: 2.5))
+    shapes.add(ui.drawRect(x: pLeft + pW - 3.0, y: 14.0, width: 1.6, height: 2.0, fill: "#F472B6", color: "#FBCFE8", strokeWidth: 0.5, radius: 2.5))
 
-  # Glowing Plasma Balls + Velocity Trails!
+  # Pearl-Core Glowing Balls + Silky 2-Stage Motion Trail + Gentle Aim Dots when resting
+  var hasStuck = false
   for b0 in balls:
     bm = b0 as Map
     bx = asDouble(bm["x"], 50.0)
     by = asDouble(bm["y"], 25.0)
     px = asDouble(bm["px"], bx)
     py = asDouble(bm["py"], by)
-    bCol = if isFire: "#EF4444" else: bSkinCol
-    # Soft motion trail
-    shapes.add(ui.drawCircle(x: (bx + px) * 0.5, y: (by + py) * 0.5, radius: bRad * 0.72, fill: "{bCol}", color: "{bCol}", strokeWidth: 0.0))
-    # Main glowing plasma orb
-    shapes.add(ui.drawCircle(x: bx, y: by, radius: bRad, fill: "#FFFFFF", color: "{bCol}", strokeWidth: 1.8, glow: true, glowRadius: 11.0))
+    bCol = if isFire: "#F87171" else: bSkinCol
+    if bm["stuck"] == true:
+      hasStuck = true
+      vx0 = asDouble(bm["vx"], 0.55)
+      vy0 = asDouble(bm["vy"], 1.35)
+      shapes.add(ui.drawCircle(x: bx + vx0 * 4.5, y: by + vy0 * 4.5, radius: 0.65, fill: "#66E2E8F0", color: "#00000000", strokeWidth: 0.0))
+      shapes.add(ui.drawCircle(x: bx + vx0 * 9.0, y: by + vy0 * 9.0, radius: 0.55, fill: "#44E2E8F0", color: "#00000000", strokeWidth: 0.0))
+      shapes.add(ui.drawCircle(x: bx + vx0 * 13.5, y: by + vy0 * 13.5, radius: 0.45, fill: "#28E2E8F0", color: "#00000000", strokeWidth: 0.0))
+    else:
+      # Soft 2-stage motion trail
+      shapes.add(ui.drawCircle(x: px, y: py, radius: bRad * 0.52, fill: "#28FFFFFF", color: "#00000000", strokeWidth: 0.0))
+      shapes.add(ui.drawCircle(x: (bx + px) * 0.5, y: (by + py) * 0.5, radius: bRad * 0.72, fill: "#55FFFFFF", color: "#00000000", strokeWidth: 0.0))
+    # Main pearl orb with soft pastel aura
+    shapes.add(ui.drawCircle(x: bx, y: by, radius: bRad, fill: "#FFFFFF", color: "{bCol}", strokeWidth: 1.4, glow: true, glowRadius: 7.5))
 
-  # Explosion Particle Sparks
+  # Soft Sparkle Particles
   for p0 in particles:
     pm = p0 as Map
-    shapes.add(ui.drawCircle(x: asDouble(pm["x"], 50.0), y: asDouble(pm["y"], 50.0), radius: 1.05, fill: "{pm['col']}", color: "#FFFFFF", strokeWidth: 0.4))
+    shapes.add(ui.drawCircle(x: asDouble(pm["x"], 50.0), y: asDouble(pm["y"], 50.0), radius: 0.9, fill: "{pm['col']}", color: "#66FFFFFF", strokeWidth: 0.3))
 
-  # Subtle touch-to-launch cue ONLY while a ball is resting on the paddle
-  var hasStuck = false
-  for b0 in balls:
-    if (b0 as Map)["stuck"] == true:
-      hasStuck = true
   if hasStuck:
-    shapes.add(ui.drawText(tr(st, "المس واسحب لتحريك المضرب وإطلاق الكرة", "Touch & drag to aim — release or tap to launch"), x: 50.0, y: 34.0, color: "#99E2E8F0", size: 10.5, align: "center", bold: true))
+    shapes.add(ui.drawText(tr(st, "اسحب لتحريك المضرب ثم ارفع إصبعك للإطلاق", "Drag to aim — lift or tap to launch"), x: 50.0, y: 31.0, color: "#88CBD5E1", size: 10.2, align: "center", bold: false))
 
-  # Optional subtle screen shake offset
-  sh = if (st["screenShake"] == true and asInt(st["shakeTicks"], 0) > 0): (if (asInt(st["shakeTicks"], 0) % 2 == 0): 1.2 else: -1.2) else: 0.0
+  # Gentle subtle screen shake offset
+  sh = if (st["screenShake"] == true and asInt(st["shakeTicks"], 0) > 0): (if (asInt(st["shakeTicks"], 0) % 2 == 0): 0.8 else: -0.8) else: 0.0
 
   return ui.canvas(
     key: "brick_pro_arena",
@@ -1414,56 +1425,56 @@ topNavBar(st: Map, arTitle: String, enTitle: String, pal: Map) -> Map:
 
 buildMenuScreen(st: Map, pal: Map) -> Map:
   maxLv = asInt(st["maxUnlocked"], 1)
-  return ui.column(scroll: true, padding: 11, gap: 10, crossAlign: "stretch", children: [
-    # Hero Card
+  return ui.column(scroll: true, padding: 12, gap: 10, crossAlign: "stretch", children: [
+    # Hero Card (clean, uncluttered)
     ui.box(
       bg: "{pal['card']}",
       borderColor: "{pal['border']}",
-      borderWidth: 1.2,
-      radius: 18,
-      padding: 12,
-      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+      borderWidth: 1.0,
+      radius: 20,
+      padding: 14,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
         ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
           ui.expanded(child: ui.column(gap: 2, crossAlign: "start", children: [
-            ui.text(tr(st, "مُحطّم القوالب برو 2.0", "BRICK BREAKER PRO 2.0"), size: 17.5, weight: "bold", color: "{pal['accent']}", maxLines: 1, overflow: "ellipsis"),
-            ui.text(tr(st, "100% بلغة قدس الخالصة · 120 مستوى · 10 أنواع طوب · 13 قوة خارقة", "100% Pure Quds · 120 Levels · 10 Brick Types · 13 Power-Ups"), size: 10.6, color: "{pal['sub']}", maxLines: 2, overflow: "ellipsis")
+            ui.text(tr(st, "مُحطّم القوالب", "BRICK BREAKER PRO"), size: 19.0, weight: "bold", color: "{pal['text']}", maxLines: 1, overflow: "ellipsis"),
+            ui.text(tr(st, "120 مستوى · 10 عوالم", "120 Levels · 10 Worlds"), size: 11.2, color: "{pal['sub']}", maxLines: 1, overflow: "ellipsis")
           ])),
-          ui.box(bg: "{pal['cardAlt']}", borderColor: "{pal['accent']}", borderWidth: 0.9, radius: 9, px: 8, py: 4, onTap: "toggle_lang", child: ui.text(if isAr(st): "EN" else: "عربي", size: 10.5, weight: "bold", color: "{pal['accent']}"))
+          ui.box(bg: "{pal['cardAlt']}", borderColor: "{pal['border']}", borderWidth: 0.9, radius: 10, px: 10, py: 5, onTap: "toggle_lang", child: ui.text(if isAr(st): "EN" else: "عربي", size: 10.8, weight: "bold", color: "{pal['accent']}"))
         ]),
-        ui.row(mainSize: "max", gap: 6, children: [
-          ui.expanded(child: ui.box(bg: "{pal['cardAlt']}", radius: 10, px: 7, py: 6, child: ui.column(crossAlign: "center", children: [
-            ui.text("★ {st['stars']}", size: 13.0, weight: "bold", color: "{pal['gold']}", maxLines: 1),
-            ui.text(tr(st, "النجوم", "Stars"), size: 9.4, color: "{pal['sub']}", maxLines: 1)
+        ui.row(mainSize: "max", gap: 8, children: [
+          ui.expanded(child: ui.box(bg: "{pal['cardAlt']}", radius: 12, px: 8, py: 7, child: ui.column(crossAlign: "center", children: [
+            ui.text("★ {st['stars']}", size: 13.5, weight: "bold", color: "{pal['gold']}", maxLines: 1),
+            ui.text(tr(st, "النجوم", "Stars"), size: 9.6, color: "{pal['sub']}", maxLines: 1)
           ]))),
-          ui.expanded(child: ui.box(bg: "{pal['cardAlt']}", radius: 10, px: 7, py: 6, child: ui.column(crossAlign: "center", children: [
-            ui.text("{maxLv}/120", size: 13.0, weight: "bold", color: "{pal['accent']}", maxLines: 1),
-            ui.text(tr(st, "المستوى", "Level"), size: 9.4, color: "{pal['sub']}", maxLines: 1)
+          ui.expanded(child: ui.box(bg: "{pal['cardAlt']}", radius: 12, px: 8, py: 7, child: ui.column(crossAlign: "center", children: [
+            ui.text("{maxLv}/120", size: 13.5, weight: "bold", color: "{pal['accent']}", maxLines: 1),
+            ui.text(tr(st, "المستوى", "Level"), size: 9.6, color: "{pal['sub']}", maxLines: 1)
           ]))),
-          ui.expanded(child: ui.box(bg: "{pal['cardAlt']}", radius: 10, px: 7, py: 6, child: ui.column(crossAlign: "center", children: [
-            ui.text("{st['highScore']}", size: 13.0, weight: "bold", color: "#34D399", maxLines: 1),
-            ui.text(tr(st, "أعلى نقاط", "Best"), size: 9.4, color: "{pal['sub']}", maxLines: 1)
+          ui.expanded(child: ui.box(bg: "{pal['cardAlt']}", radius: 12, px: 8, py: 7, child: ui.column(crossAlign: "center", children: [
+            ui.text("{st['highScore']}", size: 13.5, weight: "bold", color: "#34D399", maxLines: 1),
+            ui.text(tr(st, "أعلى نقاط", "Best"), size: 9.6, color: "{pal['sub']}", maxLines: 1)
           ])))
         ]),
-        btnChip(tr(st, "▶ متابعة الحملة — المستوى {maxLv}", "▶ Play Campaign — Level {maxLv}"), "play_level", "{pal['accent']}", "#06101F", "play_arrow", "{pal['accent']}", mkMap(["mode", "campaign", "levelId", maxLv]))
+        btnChip(tr(st, "▶ متابعة اللعب — المستوى {maxLv}", "▶ Play Level {maxLv}"), "play_level", "{pal['accent']}", "#081224", "play_arrow", "{pal['accent']}", mkMap(["mode", "campaign", "levelId", maxLv]))
       ])
     ),
 
-    # Game Modes Grid
+    # Game Modes Grid (soft uniform styling)
     ui.row(mainSize: "max", gap: 8, children: [
       ui.expanded(child: btnChip(tr(st, "المستويات (120)", "120 Levels"), "go_screen", "{pal['card']}", "{pal['text']}", "grid", "{pal['border']}", mkMap(["screen", "levels"]))),
-      ui.expanded(child: btnChip(tr(st, "الوضع اللانهائي", "Endless"), "play_level", "{pal['card']}", "#34D399", "bolt", "#4410B981", mkMap(["mode", "endless", "levelId", 1])))
+      ui.expanded(child: btnChip(tr(st, "اللانهائي", "Endless"), "play_level", "{pal['card']}", "#34D399", "bolt", "{pal['border']}", mkMap(["mode", "endless", "levelId", 1])))
     ]),
     ui.row(mainSize: "max", gap: 8, children: [
-      ui.expanded(child: btnChip(tr(st, "وضع البقاء (حياة 1)", "Survival (1 Life)"), "play_level", "{pal['card']}", "#FB923C", "fire", "#44F97316", mkMap(["mode", "survival", "levelId", 13]))),
-      ui.expanded(child: btnChip(tr(st, "تحدي اليوم", "Daily Challenge"), "play_level", "{pal['card']}", "#FACC15", "star", "#44EAB308", mkMap(["mode", "daily", "levelId", 37])))
+      ui.expanded(child: btnChip(tr(st, "البقاء (حياة 1)", "Survival"), "play_level", "{pal['card']}", "#F59E0B", "fire", "{pal['border']}", mkMap(["mode", "survival", "levelId", 13]))),
+      ui.expanded(child: btnChip(tr(st, "تحدي اليوم", "Daily"), "play_level", "{pal['card']}", "{pal['gold']}", "star", "{pal['border']}", mkMap(["mode", "daily", "levelId", 37])))
     ]),
     ui.row(mainSize: "max", gap: 8, children: [
-      ui.expanded(child: btnChip(tr(st, "محرر المستويات", "Level Editor"), "go_screen", "{pal['card']}", "#F472B6", "edit", "#44EC4899", mkMap(["screen", "editor"]))),
-      ui.expanded(child: btnChip(tr(st, "المتجر والثيمات", "Shop & Skins"), "go_screen", "{pal['card']}", "#A78BFA", "cart", "#448B5CF6", mkMap(["screen", "shop"])))
+      ui.expanded(child: btnChip(tr(st, "محرر المستويات", "Editor"), "go_screen", "{pal['card']}", "#F472B6", "edit", "{pal['border']}", mkMap(["screen", "editor"]))),
+      ui.expanded(child: btnChip(tr(st, "المتجر والثيمات", "Shop"), "go_screen", "{pal['card']}", "#A78BFA", "cart", "{pal['border']}", mkMap(["screen", "shop"])))
     ]),
     ui.row(mainSize: "max", gap: 8, children: [
-      ui.expanded(child: btnChip(tr(st, "الإنجازات", "Achievements"), "go_screen", "{pal['card']}", "{pal['gold']}", "trophy", "{pal['border']}", mkMap(["screen", "achievements"]))),
-      ui.expanded(child: btnChip(tr(st, "الإحصائيات", "Statistics"), "go_screen", "{pal['card']}", "#38BDF8", "analytics", "{pal['border']}", mkMap(["screen", "stats"]))),
+      ui.expanded(child: btnChip(tr(st, "الإنجازات", "Awards"), "go_screen", "{pal['card']}", "{pal['gold']}", "trophy", "{pal['border']}", mkMap(["screen", "achievements"]))),
+      ui.expanded(child: btnChip(tr(st, "الإحصائيات", "Stats"), "go_screen", "{pal['card']}", "{pal['accent']}", "analytics", "{pal['border']}", mkMap(["screen", "stats"]))),
       ui.expanded(child: btnChip(tr(st, "الإعدادات", "Settings"), "go_screen", "{pal['card']}", "{pal['sub']}", "settings", "{pal['border']}", mkMap(["screen", "settings"])))
     ])
   ])
@@ -1494,8 +1505,8 @@ buildLevelsScreen(st: Map, pal: Map) -> Map:
         child: ui.box(
           bg: if unlocked: "{pal['card']}" else: "{pal['cardAlt']}",
           borderColor: if unlocked: "{pal['accent']}" else: "{pal['border']}",
-          borderWidth: if unlocked: 1.2 else: 0.7,
-          radius: 12,
+          borderWidth: if unlocked: 1.0 else: 0.7,
+          radius: 13,
           padding: 10,
           onTap: if unlocked: "play_level" else: null,
           payload: mkMap(["mode", "campaign", "levelId", lv]),
@@ -1516,7 +1527,7 @@ buildLevelsScreen(st: Map, pal: Map) -> Map:
   ])
 
 # =============================================================================
-# SCREEN 3: LIVE PURE-QUDS ARENA (60/30 FPS TICKER + DRAG & SLIDER PADDLE!)
+# SCREEN 3: LIVE PURE-QUDS ARENA (SMOOTH 50 FPS TOUCH PLAY!)
 # =============================================================================
 
 buildPlayScreen(st: Map, pal: Map) -> Map:
@@ -1526,31 +1537,28 @@ buildPlayScreen(st: Map, pal: Map) -> Map:
   autoP = st["autoPaddle"] == true
   running = (not paused) and res.isEmpty
 
-  # Top HUD
+  # Clean Frosted Top HUD
   topHud = ui.box(
     bg: "{pal['card']}",
     borderColor: "{pal['border']}",
     borderWidth: 0.9,
-    radius: 12,
+    radius: 14,
     px: 8,
-    py: 5,
+    py: 6,
     child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
-      ui.box(bg: "{pal['cardAlt']}", radius: 8, px: 7, py: 4, onTap: "toggle_pause", child: ui.icon(if paused: "play_arrow" else: "pause", size: 15, color: "{pal['text']}")),
-      ui.expanded(child: ui.text(
-        "LV {st['levelId']} · {st['score']} · 🧱{st['remBricks']} · ♥{st['lives']}",
-        size: 11.0,
-        weight: "bold",
-        color: "{pal['text']}",
-        align: "center",
-        maxLines: 1,
-        overflow: "ellipsis"
-      )),
-      ui.box(bg: if autoP: "#10B981" else: "{pal['cardAlt']}", radius: 8, px: 7, py: 4, onTap: "toggle_bool", payload: mkMap(["key", "autoPaddle"]), child: ui.text("AI", size: 10.2, weight: "bold", color: if autoP: "#022C22" else: "{pal['text']}")),
-      ui.box(bg: "{pal['cardAlt']}", radius: 8, px: 7, py: 4, onTap: "go_screen", payload: mkMap(["screen", "menu"]), child: ui.icon("home", size: 15, color: "{pal['text']}"))
+      ui.box(bg: "{pal['cardAlt']}", radius: 9, px: 8, py: 5, onTap: "toggle_pause", child: ui.icon(if paused: "play_arrow" else: "pause", size: 15, color: "{pal['text']}")),
+      ui.expanded(child: ui.row(mainSize: "max", align: "center", crossAlign: "center", gap: 8, children: [
+        ui.box(bg: "{pal['cardAlt']}", radius: 8, px: 7, py: 3, child: ui.text("LV {st['levelId']}", size: 10.6, weight: "bold", color: "{pal['accent']}", maxLines: 1)),
+        ui.text("{st['score']}", size: 12.2, weight: "bold", color: "{pal['text']}", maxLines: 1),
+        ui.text("·  {st['remBricks']}", size: 10.8, color: "{pal['sub']}", maxLines: 1),
+        ui.text("♥ {st['lives']}", size: 11.2, weight: "bold", color: "#F472B6", maxLines: 1)
+      ])),
+      ui.box(bg: if autoP: "#34D399" else: "{pal['cardAlt']}", radius: 9, px: 8, py: 5, onTap: "toggle_bool", payload: mkMap(["key", "autoPaddle"]), child: ui.text("AI", size: 10.2, weight: "bold", color: if autoP: "#022C22" else: "{pal['sub']}")),
+      ui.box(bg: "{pal['cardAlt']}", radius: 9, px: 8, py: 5, onTap: "go_screen", payload: mkMap(["screen", "menu"]), child: ui.icon("home", size: 15, color: "{pal['sub']}"))
     ])
   )
 
-  # 13 Power-Up Quick Dock
+  # Subtle, Calmer Power-Up Quick Dock
   var dockItems = []
   for p0 in POWER_SPECS:
     pm = p0 as Map
@@ -1558,38 +1566,40 @@ buildPlayScreen(st: Map, pal: Map) -> Map:
     cnt = asInt(inv[pid], 0)
     dockItems.add(ui.box(
       bg: if cnt > 0: "{pal['card']}" else: "{pal['cardAlt']}",
-      borderColor: "{pm['col']}",
-      borderWidth: if cnt > 0: 1.2 else: 0.6,
-      radius: 10,
+      borderColor: if cnt > 0: "{pm['col']}" else: "{pal['border']}",
+      borderWidth: if cnt > 0: 0.95 else: 0.55,
+      radius: 11,
       px: 8,
-      py: 4,
+      py: 5,
       onTap: "use_powerup",
       payload: mkMap(["id", pid]),
       child: ui.column(gap: 1, crossAlign: "center", children: [
-        ui.text("{pm['tag']}", size: 10.0, weight: "bold", color: "{pm['col']}", maxLines: 1),
-        ui.text(if cnt > 0: "×{cnt}" else: "★{pm['cost']}", size: 8.8, weight: "bold", color: "{pal['text']}", maxLines: 1)
+        ui.text("{pm['tag']}", size: 9.8, weight: "bold", color: if cnt > 0: "{pm['col']}" else: "{pal['sub']}", maxLines: 1),
+        ui.text(if cnt > 0: "×{cnt}" else: "★{pm['cost']}", size: 8.6, color: if cnt > 0: "{pal['text']}" else: "{pal['sub']}", maxLines: 1)
       ])
     ))
 
   # Center Arena (Canvas or Pause / Win / Lose Overlay)
   var centerWidget = buildArenaCanvas(st, pal)
   if paused:
+    spdCur = asDouble(st["speedScale"], 1.0)
     centerWidget = ui.box(
       bg: "{pal['card']}",
-      borderColor: "{pal['accent']}",
-      borderWidth: 1.4,
-      radius: 16,
-      padding: 14,
-      child: ui.column(gap: 9, crossAlign: "stretch", children: [
-        ui.text(tr(st, "⏸ إيقاف مؤقت", "⏸ PAUSED"), size: 16.0, weight: "bold", color: "{pal['accent']}", align: "center"),
+      borderColor: "{pal['border']}",
+      borderWidth: 1.1,
+      radius: 18,
+      padding: 16,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text(tr(st, "إيقاف مؤقت", "PAUSED"), size: 16.5, weight: "bold", color: "{pal['text']}", align: "center"),
+        ui.text(tr(st, "سرعة الكرة", "Ball Speed"), size: 11.0, color: "{pal['sub']}", align: "center"),
         ui.row(mainSize: "max", gap: 6, children: [
-          ui.expanded(child: btnChip("0.75×", "set_speed", if asDouble(st["speedScale"], 1.0) < 0.85: "{pal['accent']}" else: "{pal['cardAlt']}", if asDouble(st["speedScale"], 1.0) < 0.85: "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 0.75]))),
-          ui.expanded(child: btnChip("1.0×", "set_speed", if (asDouble(st["speedScale"], 1.0) >= 0.85 and asDouble(st["speedScale"], 1.0) <= 1.15): "{pal['accent']}" else: "{pal['cardAlt']}", if (asDouble(st["speedScale"], 1.0) >= 0.85 and asDouble(st["speedScale"], 1.0) <= 1.15): "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 1.0]))),
-          ui.expanded(child: btnChip("1.35×", "set_speed", if asDouble(st["speedScale"], 1.0) > 1.15: "{pal['accent']}" else: "{pal['cardAlt']}", if asDouble(st["speedScale"], 1.0) > 1.15: "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 1.35])))
+          ui.expanded(child: btnChip(tr(st, "هادئ 0.75×", "Calm 0.75×"), "set_speed", if spdCur < 0.85: "{pal['accent']}" else: "{pal['cardAlt']}", if spdCur < 0.85: "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 0.75]))),
+          ui.expanded(child: btnChip(tr(st, "متوازن 1.0×", "Normal 1.0×"), "set_speed", if (spdCur >= 0.85 and spdCur <= 1.15): "{pal['accent']}" else: "{pal['cardAlt']}", if (spdCur >= 0.85 and spdCur <= 1.15): "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 1.0]))),
+          ui.expanded(child: btnChip(tr(st, "سريع 1.3×", "Fast 1.3×"), "set_speed", if spdCur > 1.15: "{pal['accent']}" else: "{pal['cardAlt']}", if spdCur > 1.15: "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 1.30])))
         ]),
         btnChip(tr(st, "▶ استئناف اللعب", "▶ Resume"), "toggle_pause", "{pal['accent']}", "#06101F", "play_arrow", "{pal['accent']}"),
         btnChip(tr(st, "إعادة المستوى", "Restart Level"), "play_level", "{pal['cardAlt']}", "{pal['text']}", "refresh", "{pal['border']}", mkMap(["mode", st["mode"], "levelId", st["levelId"]])),
-        btnChip(tr(st, "العودة للقائمة", "Main Menu"), "go_screen", "#3F111A", "#FCA5A5", "home", "#EF4444", mkMap(["screen", "menu"]))
+        btnChip(tr(st, "العودة للقائمة", "Main Menu"), "go_screen", "#331622", "#FCA5A5", "home", "#66EF4444", mkMap(["screen", "menu"]))
       ])
     )
   else if res == "win" or res == "lose":
@@ -1597,15 +1607,15 @@ buildPlayScreen(st: Map, pal: Map) -> Map:
     nextLv = if asInt(st["levelId"], 1) < 120: asInt(st["levelId"], 1) + 1 else: 1
     centerWidget = ui.box(
       bg: "{pal['card']}",
-      borderColor: if won: "#10B981" else: "#EF4444",
-      borderWidth: 1.6,
-      radius: 16,
-      padding: 14,
-      child: ui.column(gap: 9, crossAlign: "stretch", children: [
-        ui.text(if won: tr(st, "🏆 اكتمل المستوى بنجاح!", "🏆 LEVEL CLEARED!") else: tr(st, "💥 انتهت المحاولات!", "💥 GAME OVER"), size: 17.0, weight: "bold", color: if won: "{pal['gold']}" else: "#F87171", align: "center"),
+      borderColor: if won: "#34D399" else: "#F87171",
+      borderWidth: 1.2,
+      radius: 18,
+      padding: 16,
+      child: ui.column(gap: 10, crossAlign: "stretch", children: [
+        ui.text(if won: tr(st, "🏆 اكتمل المستوى بنجاح!", "🏆 LEVEL CLEARED!") else: tr(st, "انتهت المحاولات", "GAME OVER"), size: 17.5, weight: "bold", color: if won: "{pal['gold']}" else: "#F87171", align: "center"),
         ui.text("{tr(st, 'النقاط:', 'Score:')} {st['score']}   ·   {tr(st, 'أعلى كومبو:', 'Max Combo:')} ×{st['bestCombo']}   ·   +★{st['earnedStars']}", size: 11.6, weight: "bold", color: "{pal['text']}", align: "center"),
         if won:
-          btnChip(tr(st, "▶ المستوى التالي ({nextLv})", "▶ Next Level ({nextLv})"), "play_level", "#10B981", "#022C22", "skip_next", "#34D399", mkMap(["mode", "campaign", "levelId", nextLv])),
+          btnChip(tr(st, "▶ المستوى التالي ({nextLv})", "▶ Next Level ({nextLv})"), "play_level", "#34D399", "#022C22", "skip_next", "#34D399", mkMap(["mode", "campaign", "levelId", nextLv])),
         btnChip(tr(st, "إعادة اللعب", "Play Again"), "play_level", "{pal['accent']}", "#06101F", "refresh", "{pal['accent']}", mkMap(["mode", st["mode"], "levelId", st["levelId"]])),
         btnChip(tr(st, "القائمة الرئيسية", "Main Menu"), "go_screen", "{pal['cardAlt']}", "{pal['text']}", "home", "{pal['border']}", mkMap(["screen", "menu"]))
       ])
@@ -1615,10 +1625,10 @@ buildPlayScreen(st: Map, pal: Map) -> Map:
 
   return ui.ticker(
     key: "brick_pro_ticker",
-    intervalMs: 22,
+    intervalMs: 20,
     running: running,
     onTick: "game_tick",
-    child: ui.column(padding: 6, gap: 5, crossAlign: "stretch", children: [
+    child: ui.column(padding: 6, gap: 6, crossAlign: "stretch", children: [
       topHud,
       ui.expanded(child: centerArea),
       ui.scrollRow(gap: 5, children: dockItems)
@@ -1844,8 +1854,24 @@ toggleItem(st: Map, arLbl: String, enLbl: String, val: bool, keyName: String, pa
   )
 
 buildSettingsScreen(st: Map, pal: Map) -> Map:
+  spdCur = asDouble(st["speedScale"], 1.0)
   return ui.column(scroll: true, padding: 11, gap: 9, crossAlign: "stretch", children: [
     topNavBar(st, "إعدادات اللعبة", "Game Settings", pal),
+    ui.box(
+      bg: "{pal['card']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 0.9,
+      radius: 13,
+      padding: 11,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text(tr(st, "سرعة حركة الكرة", "Ball Movement Speed"), size: 12.0, weight: "bold", color: "{pal['text']}"),
+        ui.row(mainSize: "max", gap: 6, children: [
+          ui.expanded(child: btnChip(tr(st, "هادئ 0.75×", "Calm 0.75×"), "set_speed", if spdCur < 0.85: "{pal['accent']}" else: "{pal['cardAlt']}", if spdCur < 0.85: "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 0.75]))),
+          ui.expanded(child: btnChip(tr(st, "متوازن 1.0×", "Normal 1.0×"), "set_speed", if (spdCur >= 0.85 and spdCur <= 1.15): "{pal['accent']}" else: "{pal['cardAlt']}", if (spdCur >= 0.85 and spdCur <= 1.15): "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 1.0]))),
+          ui.expanded(child: btnChip(tr(st, "سريع 1.3×", "Fast 1.3×"), "set_speed", if spdCur > 1.15: "{pal['accent']}" else: "{pal['cardAlt']}", if spdCur > 1.15: "#06101F" else: "{pal['text']}", "", "{pal['border']}", mkMap(["val", 1.30])))
+        ])
+      ])
+    ),
     toggleItem(st, "المضرب التلقائي بالذكاء الاصطناعي", "AI Auto-Paddle", st["autoPaddle"] == true, "autoPaddle", pal),
     toggleItem(st, "اهتزاز الشاشة عند الانفجارات", "Explosion Screen Shake", st["screenShake"] == true, "screenShake", pal),
     toggleItem(st, "الاهتزاز اللمسي", "Haptic Feedback", st["haptics"] == true, "haptics", pal),
@@ -1918,7 +1944,20 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
     return st
 
   if action == "set_speed":
-    st["speedScale"] = clampD(asDouble(payload["val"], 1.0), 0.65, 1.50)
+    oldScale = asDouble(st["speedScale"], 1.0)
+    newScale = clampD(asDouble(payload["val"], 1.0), 0.65, 1.50)
+    st["speedScale"] = newScale
+    if oldScale > 0.1:
+      ratio = newScale / oldScale
+      var balls = asList(st["balls"])
+      var bi = 0
+      while bi < balls.length:
+        bm = balls[bi] as Map
+        bm["vx"] = asDouble(bm["vx"], 0.55) * ratio
+        bm["vy"] = asDouble(bm["vy"], 1.35) * ratio
+        balls[bi] = bm
+        bi = bi + 1
+      st["balls"] = balls
     await saveProgress(st)
     return st
 

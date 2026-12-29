@@ -16,14 +16,14 @@ Future<void> main() async {
     id: 'org.quds.brick_breaker',
     name: 'Quds Brick Breaker Pro',
     nameAr: 'مُحطّم القوالب برو (100% Pure Quds)',
-    version: '2.1.0',
+    version: '2.2.0',
     description:
-        '100% pure-Quds 2D arcade Brick Breaker built exclusively on generic quds:ui (ui.canvas + ui.ticker)! Features fast 3-substep CCD physics, 100% direct full-screen touch & drag controls (no bottom slider or launch button), 10 brick types, 13 power-ups, 120 levels across 10 worlds, Endless/Survival/Daily modes, interactive touch Level Editor, 5 themes, skins, achievements, shop, and auto-save.',
+        '100% pure-Quds 2D arcade Brick Breaker with a refined, soft satin-ceramic visual design and calibrated 50-60 FPS ball physics! Full-screen direct touch & drag paddle control, aim guide dots, smooth speed presets, 10 brick types, 13 power-ups, 120 levels across 10 worlds, Endless/Survival/Daily modes, interactive Level Editor, 5 soft themes, skins, achievements, shop, and auto-save.',
     descriptionAr:
-        'لعبة تكسير الطوب الاحترافية مبنية بالكامل 100% بلغة قدس الخالصة على لوحة الرسم العامة ui.canvas! حركة سريعة وسلسة، تحكم كامل 100% باللمس والسحب المباشر على ساحة اللعب (بدون شريط تمرير أو زر إطلاق سفلي)، 10 أنواع طوب، 13 قوة خارقة، 120 مستوى عبر 10 عوالم، محرر مستويات تفاعلي باللمس، 5 ثيمات وتصاميم مضارب وكرات، متجر وإنجازات وحفظ تلقائي.',
+        'لعبة محطّم القوالب الاحترافية بتصميم هادئ وأنيق وسرعة كرة مضبوطة وسلسة على 50-60 إطار/ثانية! تحكم كامل باللمس والسحب المباشر مع نقاط توجيه للإطلاق، خيارات سرعة فورية، 10 أنواع طوب، 13 قوة خارقة، 120 مستوى عبر 10 عوالم، محرر مستويات تفاعلي، 5 ثيمات هادئة، متجر وإنجازات وحفظ تلقائي.',
     author: 'Quds Runtime Studio',
     category: 'game',
-    accentColor: '#38BDF8',
+    accentColor: '#60A5FA',
     entryPoint: 'main.quds',
     supportedPlatforms: const ['android', 'ios', 'web', 'linux', 'windows', 'macos'],
     tags: const ['game', 'arcade', 'brick-breaker', 'physics', 'level-editor', 'offline', 'pure-quds'],
@@ -36,7 +36,7 @@ Future<void> main() async {
   );
 
   stdout.writeln(
-    'Packing org.quds.brick_breaker v2.1.0 (100% pure Quds, fast physics + 100% touch controls)...',
+    'Packing org.quds.brick_breaker v2.2.0 (soft satin-ceramic visuals + calibrated 50-60 FPS ball speed)...',
   );
   final pkg = QappPackage.build(
     manifest: manifest,
@@ -45,7 +45,7 @@ Future<void> main() async {
     iconPng: iconPng,
   );
   final rawQapp = QappCodec.encode(pkg, signingSeed: seed);
-  final outPath = '$projectRoot/dist/quds_brick_breaker_v2.1.0.qapp';
+  final outPath = '$projectRoot/dist/quds_brick_breaker_v2.2.0.qapp';
   File(outPath).writeAsBytesSync(rawQapp, flush: true);
   final kb = (rawQapp.length / 1024.0).toStringAsFixed(1);
   stdout.writeln('Built $outPath (${rawQapp.length} bytes / $kb KB)');
@@ -172,10 +172,11 @@ _remAfterBlast = countDestructible(asList(_st["bricks"]))
         st = res.state ?? st;
       }
       final yAfter = (((st['balls'] as List).first as Map)['y'] as num).toDouble();
-      if (!res.ok || (yAfter - yBefore).abs() < 30.0) {
-        throw StateError('Ball simulation too slow or stuck: yBefore=$yBefore yAfter=$yAfter');
+      final dy = (yAfter - yBefore).abs();
+      if (!res.ok || dy < 15.0 || dy > 35.0) {
+        throw StateError('Ball simulation speed out of balanced range [15..35]: yBefore=$yBefore yAfter=$yAfter dy=$dy');
       }
-      stdout.writeln('  5/10 Direct Touch Drag + Release-to-Launch + Fast Physics (Δy=${(yAfter - yBefore).toStringAsFixed(1)} in 15 ticks) PASSED!');
+      stdout.writeln('  5/10 Direct Touch Drag + Release-to-Launch + Calibrated 60-FPS Physics (Δy=${dy.toStringAsFixed(1)} in 15 ticks) PASSED!');
 
       // 6. All 13 Power-Ups Activation Check
       for (final pid in const [
