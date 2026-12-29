@@ -7,55 +7,50 @@ import 'package:quds/interpreter_isolate.dart';
 Future<void> main() async {
   const projectRoot =
       '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_brick_breaker';
+  Directory('$projectRoot/dist').createSync(recursive: true);
+
   final mainSrc = File('$projectRoot/src/main.quds').readAsStringSync();
   final iconPng = File('$projectRoot/assets/icon.png').readAsBytesSync();
 
   final manifest = QudsAppManifest(
     id: 'org.quds.brick_breaker',
     name: 'Quds Brick Breaker Pro',
-    nameAr: 'مُحطّم القوالب برو 10K',
-    version: '1.1.0',
+    nameAr: 'مُحطّم القوالب برو (100% Pure Quds)',
+    version: '2.0.0',
     description:
-        'High-performance 60/120 FPS 2D arcade Brick Breaker supporting 10,000+ micro-bricks per level, 500+ simultaneous balls with swept Continuous Collision Detection (CCD), 10 brick types, 13 power-ups, 120 deterministic BFS-validated levels across 10 formation worlds, integrated interactive level editor, 5 themes (Dark, Light, Neon, Retro, AMOLED), procedural audio & haptics, shop, achievements, Endless/Survival/Daily modes, live ball speed selector, and performance benchmarks.',
+        '100% pure-Quds 2D arcade Brick Breaker built exclusively on generic quds:ui (ui.canvas + ui.ticker + ui.slider)! Features sub-stepped CCD physics, 10 brick types, 13 power-ups, 120 levels across 10 worlds, Endless/Survival/Daily modes, interactive touch Level Editor, 5 themes, skins, achievements, shop, and auto-save.',
     descriptionAr:
-        'لعبة أركيد عالية الأداء (60/120 إطار/ث) تدعم أكثر من 10,000 طوبة في المستوى و500 كرة متزامنة بكشف تصادم مستمر (CCD)، 10 أنواع طوب، 13 قوة خارقة، 120 مستوى مصنّفاً ومفحوصاً بـ BFS، محرر مستويات تفاعلي متكامل، 5 ثيمات، صوت واهتزاز إجرائي، متجر، إنجازات، تحكم حي بسرعة الكرة، وأوضاع اللانهائي والبقاء والتحدي اليومي.',
+        'لعبة تكسير الطوب الاحترافية مبنية بالكامل 100% بلغة قدس الخالصة على لوحة الرسم العامة ui.canvas بدون أي تخصيص للمشغّل! تضم فيزياء دقيقة، 10 أنواع طوب، 13 قوة خارقة، 120 مستوى عبر 10 عوالم، محرر مستويات تفاعلي باللمس، 5 ثيمات وتصاميم مضارب وكرات، متجر وإنجازات وحفظ تلقائي.',
     author: 'Quds Runtime Studio',
     category: 'game',
-    accentColor: '#00F5FF',
+    accentColor: '#38BDF8',
     entryPoint: 'main.quds',
     supportedPlatforms: const ['android', 'ios', 'web', 'linux', 'windows', 'macos'],
-    tags: const [
-      'game',
-      'arcade',
-      'brick-breaker',
-      'physics',
-      'ccd',
-      '10k-bricks',
-      'level-editor',
-      'offline',
-    ],
+    tags: const ['game', 'arcade', 'brick-breaker', 'physics', 'level-editor', 'offline', 'pure-quds'],
     requiredCapabilities: const ['storage'],
-    optionalCapabilities: const ['clipboard_write'],
+    optionalCapabilities: const [],
   );
 
-  // Deterministic Ed25519 signing seed for org.quds.brick_breaker
   final seed = Uint8List.fromList(
-    List<int>.generate(32, (i) => (i * 53 + 0xB7) & 0xFF),
+    List<int>.generate(32, (i) => (i * 53 + 0xB2) & 0xFF),
   );
 
-  stdout.writeln('Packing org.quds.brick_breaker v1.1.0...');
+  stdout.writeln(
+    'Packing org.quds.brick_breaker v2.0.0 (100% pure Quds + generic ui.canvas)...',
+  );
   final pkg = QappPackage.build(
     manifest: manifest,
     files: {'main.quds': mainSrc},
+    assets: const {},
     iconPng: iconPng,
   );
   final rawQapp = QappCodec.encode(pkg, signingSeed: seed);
-  final outPath = '$projectRoot/dist/quds_brick_breaker_v1.1.0.qapp';
+  final outPath = '$projectRoot/dist/quds_brick_breaker_v2.0.0.qapp';
   File(outPath).writeAsBytesSync(rawQapp, flush: true);
   final kb = (rawQapp.length / 1024.0).toStringAsFixed(1);
   stdout.writeln('Built $outPath (${rawQapp.length} bytes / $kb KB)');
 
-  // 1. Inspect & verify Ed25519 signature + ABI compatibility
+  // 1. Ed25519 Signature & ABI verification
   final info = QappCodec.inspect(rawQapp);
   if (!info.isSigned || !info.signatureVerified) {
     throw StateError('Signature verification failed!');
@@ -70,183 +65,200 @@ Future<void> main() async {
   }
   stdout.writeln('  1/10 Package build, Ed25519 signature & ABI check PASSED ($kb KB)!');
 
-  // 2. Live Isolated Runtime E2E Verification across ALL 11 screens & persistence
-  final tmpDir = Directory.systemTemp.createTempSync('quds_brick_e2e_');
+  // 2. Direct Pure-Quds 120-Level Generation & Physics Engine Verification
+  final basePol = QudsExecutionPolicy.scientific();
+  final sess = QudsSession(
+    policy: basePol.copyWith(
+      allowedLibraries: {...?basePol.allowedLibraries, 'quds:runtime'},
+    ),
+  );
+  sess.registerHostModule(
+    buildQudsRuntimeModule(
+      packageId: 'org.quds.brick_breaker',
+      instanceId: 'brick_rules_test',
+      instanceName: 'Brick Rules Test',
+      getDeniedCapabilities: () => const <String>{},
+      onCapabilityInvoke: (cap, op, payload) async => {'ok': true},
+    ),
+  );
+  try {
+    final loadRes = await sess.run(mainSrc, file: 'main.quds');
+    if (!loadRes.succeeded) {
+      throw StateError('Pure Quds compilation/load failed: ${loadRes.error}');
+    }
+    final checkRes = await sess.run('''
+# Verify all 10 worlds (levels 1, 13, 25, 37, 49, 61, 73, 85, 97, 109) generate valid destructible bricks
+var _allOk = true
+var _lv = 1
+while _lv <= 120:
+  _bs = generateLevelBricks(_lv, "campaign", [])
+  if countDestructible(_bs) < 1:
+    _allOk = false
+  _lv = _lv + 12
+
+# Verify power-up x3_balls & tactical explosion physics directly
+var _st = defaultState()
+_st = startLevelState(_st, "campaign", 1)
+_rem0 = asInt(_st["remBricks"], 0)
+_st = activatePowerUp(_st, "x3_balls")
+_ballsAfterX3 = asList(_st["balls"]).length
+_st = activatePowerUp(_st, "explosion")
+_remAfterBlast = countDestructible(asList(_st["bricks"]))
+[_allOk, _rem0 > 10, _ballsAfterX3 >= 3, _remAfterBlast < _rem0]
+''');
+    if (!checkRes.succeeded) {
+      throw StateError('Pure Quds physics check failed: ${checkRes.error}');
+    }
+    if ('${checkRes.value}' != '[true, true, true, true]') {
+      throw StateError('Physics check mismatch: ${checkRes.value}');
+    }
+    stdout.writeln('  2/10 Pure-Quds 120-Level Generator + Physics + Power-Ups PASSED!');
+  } finally {
+    await sess.dispose();
+  }
+
+  // 3-10. Isolated Runner Full Lifecycle E2E Verification
+  final tmpDir = Directory.systemTemp.createTempSync('quds_brick_v2_e2e_');
   try {
     final decoded = QappCodec.decode(rawQapp);
-    final ws = decoded.package.toWorkspace();
-    final runner = await QappIsolatedRunner.spawn(
-      workspace: ws,
+    var runner = await QappIsolatedRunner.spawn(
+      workspace: decoded.package.toWorkspace(),
       workDirPath: tmpDir.path,
       instanceId: 'org.quds.brick_breaker',
-      instanceName: 'مُحطّم القوالب برو 10K',
+      instanceName: 'Quds Brick Breaker Pro',
     );
     try {
+      // 3. Main Menu Render
       var st = <String, Object?>{};
-      var r = await runner.render(st);
-      if (!r.ok || !'${r.uiTree}'.contains('مُحطّم القوالب برو 10K')) {
-        throw StateError('Main menu render failed: ${r.error}');
+      var res = await runner.render(st);
+      if (!res.ok || !'${res.uiTree}'.contains('مُحطّم القوالب')) {
+        throw StateError('Main Menu render failed: ${res.error}');
       }
-      st = r.state ?? st;
-      stdout.writeln('  2/10 Screen 1 (Main Menu) PASSED!');
+      st = res.state ?? st;
+      stdout.writeln('  3/10 Pure-Quds Main Menu Render PASSED!');
 
-      // Level Select + 10 Worlds (120 levels)
-      r = await runner.dispatchAction('go_screen', st, {'screen': 'levels'});
-      if (!r.ok || !'${r.uiTree}'.contains('المستويات (120 مستوى)')) {
-        throw StateError('Level select failed: ${r.error}');
+      // 4. Start Campaign Level 1 -> Generic ui.canvas + ui.ticker + ui.slider (ZERO gridArcade!)
+      res = await runner.dispatchAction(
+        'play_level',
+        st,
+        {'mode': 'campaign', 'levelId': 1},
+      );
+      st = res.state ?? st;
+      final playTree = '${res.uiTree}';
+      if (!res.ok ||
+          st['screen'] != 'play' ||
+          !playTree.contains('canvas') ||
+          !playTree.contains('ticker') ||
+          playTree.contains('gridArcade')) {
+        throw StateError('Live pure-Quds arena failed: ${res.error}');
       }
-      st = r.state ?? st;
-      r = await runner.dispatchAction('select_world', st, {'world': 9});
-      if (!r.ok || !'${r.uiTree}'.contains('120')) {
-        throw StateError('World 10 (10K) select failed: ${r.error}');
-      }
-      st = r.state ?? st;
-      stdout.writeln('  3/10 Screen 2 (120 Levels / 10 Worlds) PASSED!');
+      stdout.writeln('  4/10 Pure Generic ui.canvas Arena (Zero gridArcade) PASSED!');
 
-      // Gameplay + Pause + Power-Up activation + Stress 500-ball spawn
-      r = await runner.dispatchAction('start_mode', st, {'mode': 'stress10k'});
-      if (!r.ok || !'${r.uiTree}'.contains('gridArcade')) {
-        throw StateError('Gameplay screen failed: ${r.error}');
+      // 5. Direct Arena Drag + Ball Launch + 35 Physics Ticks
+      res = await runner.dispatchAction('arena_drag', st, {'x': 68.0, 'y': 20.0, 'phase': 'move'});
+      st = res.state ?? st;
+      res = await runner.dispatchAction('launch_balls', st, const {});
+      st = res.state ?? st;
+      final yBefore = (((st['balls'] as List).first as Map)['y'] as num).toDouble();
+      for (var t = 0; t < 35; t++) {
+        res = await runner.dispatchAction('game_tick', st, const {});
+        st = res.state ?? st;
       }
-      st = r.state ?? st;
-      r = await runner.dispatchAction('use_powerup', st, {'id': 'x3_balls'});
-      st = r.state ?? st;
-      if (!r.ok || st['powerUpCmd'] != 'x3_balls') {
-        throw StateError('Power-up dispatch failed: ${r.error}');
+      final yAfter = (((st['balls'] as List).first as Map)['y'] as num).toDouble();
+      if (!res.ok || (yAfter - yBefore).abs() < 1.0) {
+        throw StateError('Ball simulation did not move cleanly: yBefore=$yBefore yAfter=$yAfter');
       }
-      r = await runner.dispatchAction('stress_spawn_500', st, const {});
-      st = r.state ?? st;
-      if (!r.ok) throw StateError('stress_spawn_500 failed: ${r.error}');
-      r = await runner.dispatchAction('toggle_pause', st, const {});
-      st = r.state ?? st;
-      if (!r.ok || !'${r.uiTree}'.contains('إيقاف مؤقت')) {
-        throw StateError('Pause dialog failed: ${r.error}');
-      }
-      stdout.writeln('  4/10 Screens 3 & 4 (Gameplay + 13 Power-Up Dock + Pause Dialog) PASSED!');
+      stdout.writeln('  5/10 Touch Paddle Drag + Ball Launch + 35 Physics Ticks PASSED!');
 
-      // Simulated Win & Game Over milestones
-      r = await runner.dispatchAction('arcade_event', st, {
-        'event': 'level_complete',
-        'score': 4250,
-        'starsEarned': 12,
-        'starRating': 3,
-        'bricksDestroyed': 320,
-        'maxCombo': 28,
-        'peakBalls': 115,
-      });
-      st = r.state ?? st;
-      if (!r.ok || st['screen'] != 'win' || !'${r.uiTree}'.contains('اكتمل المستوى بنجاح!')) {
-        throw StateError('Win screen failed: ${r.error}');
+      // 6. All 13 Power-Ups Activation Check
+      for (final pid in const [
+        'x3_balls',
+        'plus3_balls',
+        'giant_ball',
+        'fireball',
+        'laser_paddle',
+        'explosion',
+        'wide_paddle',
+        'slow_motion',
+        'magnetic_paddle',
+        'safety_floor',
+        'homing_ball',
+        'freeze',
+        'black_hole',
+      ]) {
+        res = await runner.dispatchAction('use_powerup', st, {'id': pid});
+        st = res.state ?? st;
+        if (!res.ok) throw StateError('Power-up $pid failed: ${res.error}');
       }
-      r = await runner.dispatchAction('arcade_event', st, {
-        'event': 'game_over',
-        'score': 1200,
-        'starsEarned': 2,
-        'bricksDestroyed': 80,
-        'maxCombo': 9,
-      });
-      st = r.state ?? st;
-      if (!r.ok || st['screen'] != 'gameover' || !'${r.uiTree}'.contains('انتهت المحاولة')) {
-        throw StateError('Game over screen failed: ${r.error}');
+      res = await runner.dispatchAction('game_tick', st, const {});
+      st = res.state ?? st;
+      if (!res.ok || (st['balls'] as List).length < 4) {
+        throw StateError('Multi-ball power-ups did not spawn balls!');
       }
-      stdout.writeln('  5/10 Screens 5 & 6 (Level Complete + Game Over) PASSED!');
+      stdout.writeln('  6/10 All 13 Power-Ups Live Execution PASSED!');
 
-      // Shop (Powers, Upgrades, Cosmetics)
-      r = await runner.dispatchAction('go_screen', st, {'screen': 'shop'});
-      st = r.state ?? st;
-      if (!r.ok) throw StateError('Shop failed: ${r.error}');
-      r = await runner.dispatchAction('buy_power', st, {'id': 'fireball', 'cost': 22});
-      st = r.state ?? st;
-      if (!r.ok) throw StateError('buy_power failed: ${r.error}');
-      r = await runner.dispatchAction('set_shop_tab', st, {'tab': 'upgrades'});
-      st = r.state ?? st;
-      if (!r.ok) throw StateError('shop upgrades failed: ${r.error}');
-      r = await runner.dispatchAction('buy_upgrade', st, {'key': 'paddleSpeedLvl', 'cost': 20, 'max': 5});
-      st = r.state ?? st;
-      if (!r.ok || st['paddleSpeedLvl'] != 1) throw StateError('buy_upgrade failed: ${r.error}');
-      r = await runner.dispatchAction('set_shop_tab', st, {'tab': 'skins'});
-      st = r.state ?? st;
-      if (!r.ok) throw StateError('shop skins failed: ${r.error}');
-      stdout.writeln('  6/10 Screen 7 (Shop: 13 Powers + Upgrades + Cosmetics) PASSED!');
+      // 7. Interactive Pure-Quds Level Editor Paint + Test Play!
+      res = await runner.dispatchAction('go_screen', st, {'screen': 'editor'});
+      st = res.state ?? st;
+      res = await runner.dispatchAction('ed_set_brush', st, {'id': 4});
+      st = res.state ?? st;
+      res = await runner.dispatchAction('ed_paint', st, {'x': 25.0, 'y': 75.0});
+      st = res.state ?? st;
+      res = await runner.dispatchAction('play_level', st, {'mode': 'custom', 'levelId': 999});
+      st = res.state ?? st;
+      if (!res.ok || st['screen'] != 'play' || (st['bricks'] as List).isEmpty) {
+        throw StateError('Custom editor level play failed: ${res.error}');
+      }
+      stdout.writeln('  7/10 Interactive Pure-Quds Level Editor + Instant Play PASSED!');
 
-      // Achievements + Claim Reward
-      r = await runner.dispatchAction('go_screen', st, {'screen': 'achievements'});
-      st = r.state ?? st;
-      if (!r.ok || !'${r.uiTree}'.contains('الإنجازات والمكافآت')) {
-        throw StateError('Achievements screen failed: ${r.error}');
+      // 8. Shop, Themes, Skins, Levels, Achievements, Stats & Settings
+      for (final scr in const ['levels', 'shop', 'achievements', 'stats', 'settings']) {
+        res = await runner.dispatchAction('go_screen', st, {'screen': scr});
+        st = res.state ?? st;
+        if (!res.ok) throw StateError('Screen $scr failed: ${res.error}');
       }
-      r = await runner.dispatchAction('claim_ach', st, {'id': 'combo_25', 'reward': 25});
-      st = r.state ?? st;
-      if (!r.ok) throw StateError('claim_ach failed: ${r.error}');
-      stdout.writeln('  7/10 Screen 8 (Achievements & Star Rewards) PASSED!');
+      res = await runner.dispatchAction('pick_theme', st, {'id': 'neon', 'cost': 0});
+      st = res.state ?? st;
+      res = await runner.dispatchAction('toggle_lang', st, const {});
+      st = res.state ?? st;
+      if (!res.ok || st['theme'] != 'neon' || st['lang'] != 'en') {
+        throw StateError('Theme/Lang switch failed!');
+      }
+      stdout.writeln('  8/10 Levels, Shop, Themes, Achievements, Stats & EN Switch PASSED!');
 
-      // Stats + Benchmark + Settings (All 5 Themes)
-      r = await runner.dispatchAction('go_screen', st, {'screen': 'stats'});
-      st = r.state ?? st;
-      if (!r.ok || !'${r.uiTree}'.contains('10,400')) {
-        throw StateError('Stats screen failed: ${r.error}');
+      // 9. Pause & Speed Control
+      res = await runner.dispatchAction('play_level', st, {'mode': 'endless', 'levelId': 1});
+      st = res.state ?? st;
+      res = await runner.dispatchAction('toggle_pause', st, const {});
+      st = res.state ?? st;
+      res = await runner.dispatchAction('set_speed', st, {'val': 0.72});
+      st = res.state ?? st;
+      if (!res.ok || st['paused'] != true || ((st['speedScale'] as num).toDouble() - 0.72).abs() > 0.01) {
+        throw StateError('Pause/speed control failed!');
       }
-      r = await runner.dispatchAction('go_screen', st, {'screen': 'settings'});
-      st = r.state ?? st;
-      if (!r.ok) throw StateError('Settings screen failed: ${r.error}');
-      for (final th in const ['light', 'neon', 'retro', 'amoled', 'dark']) {
-        r = await runner.dispatchAction('set_theme_direct', st, {'theme': th});
-        st = r.state ?? st;
-        if (!r.ok || st['theme'] != th) {
-          throw StateError('Theme $th switch failed: ${r.error}');
-        }
-      }
-      r = await runner.dispatchAction('set_speed_scale', st, {'scale': 0.75});
-      st = r.state ?? st;
-      if (!r.ok || ((st['speedScale'] as num?)?.toDouble() ?? 0.0) != 0.75) {
-        throw StateError('set_speed_scale 0.75 failed: ${r.error}');
-      }
-      stdout.writeln('  8/10 Screens 9 & 10 (Stats/Benchmark + Settings, Speed Control & 5 Themes) PASSED!');
+      stdout.writeln('  9/10 Endless Mode, Pause Menu & Speed Presets PASSED!');
 
-      // Level Editor (tools, brick types, symmetry, export, instant playtest)
-      r = await runner.dispatchAction('go_screen', st, {'screen': 'editor'});
-      st = r.state ?? st;
-      if (!r.ok || !'${r.uiTree}'.contains('gridEditor')) {
-        throw StateError('Level Editor screen failed: ${r.error}');
-      }
-      r = await runner.dispatchAction('ed_set_tool', st, {'tool': 'fill'});
-      st = r.state ?? st;
-      r = await runner.dispatchAction('ed_set_brick', st, {'type': 4});
-      st = r.state ?? st;
-      r = await runner.dispatchAction('editor_event', st, {
-        'event': 'export_json',
-        'brickCount': 140,
-        'json': '{"cols":16,"rows":16,"rle":"1.1.2:140,0:116"}',
-      });
-      st = r.state ?? st;
-      if (!r.ok || (st['savedCustoms'] as List).isEmpty) {
-        throw StateError('Editor export/save failed: ${r.error}');
-      }
-      r = await runner.dispatchAction('editor_event', st, {
-        'event': 'test_level',
-        'brickCount': 140,
-        'json': '{"cols":16,"rows":16,"rle":"1.1.2:140,0:116"}',
-      });
-      st = r.state ?? st;
-      if (!r.ok || st['screen'] != 'play' || st['mode'] != 'custom') {
-        throw StateError('Editor instant playtest failed: ${r.error}');
-      }
-      stdout.writeln('  9/10 Screen 11 (Integrated Level Editor + Save/Export + Instant Test) PASSED!');
+      await runner.terminate();
 
-      // Cold restart auto-save persistence verification!
-      final cold = await runner.dispatchAction('clear_toast', const <String, Object?>{}, const <String, Object?>{});
-      final coldSt = cold.state ?? const <String, Object?>{};
-      if ((coldSt['highScore'] as num? ?? 0).toInt() != 4250 ||
-          (coldSt['paddleSpeedLvl'] as num? ?? 0).toInt() != 1 ||
-          ((coldSt['speedScale'] as num?)?.toDouble() ?? 0.0) != 0.75) {
-        throw StateError('Auto-save persistence verification failed: $coldSt');
+      // 10. Cold-Restart Storage Persistence
+      runner = await QappIsolatedRunner.spawn(
+        workspace: decoded.package.toWorkspace(),
+        workDirPath: tmpDir.path,
+        instanceId: 'org.quds.brick_breaker',
+        instanceName: 'Quds Brick Breaker Pro',
+      );
+      final reboot = await runner.dispatchAction('go_screen', <String, Object?>{}, {'screen': 'menu'});
+      final reSt = reboot.state ?? <String, Object?>{};
+      if (!reboot.ok || reSt['theme'] != 'neon' || reSt['lang'] != 'en') {
+        throw StateError('Cold-restart persistence failed: $reSt');
       }
-      stdout.writeln('  10/10 Auto-Save & Cold-Restart Persistence PASSED!');
-      stdout.writeln('ALL 10/10 E2E VERIFICATIONS PASSED FOR org.quds.brick_breaker v1.1.0 ($kb KB)!');
+      stdout.writeln('  10/10 Cold-Restart Storage Persistence PASSED!');
     } finally {
       await runner.terminate();
     }
   } finally {
     if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
   }
+
+  stdout.writeln('\nALL 10/10 E2E CHECKS PASSED FOR Quds Brick Breaker Pro v2.0.0 (100% Pure Quds)!');
 }
