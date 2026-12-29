@@ -1,0 +1,1580 @@
+use quds:ui as ui
+use quds:storage as storage
+use quds:runtime as rt
+
+SAVE_KEY = "quds_spider_solitaire_v1"
+
+# =============================================================================
+# CORE HELPERS & STATE PERSISTENCE
+# =============================================================================
+
+mkMap(pairs: List) -> Map:
+  m = map:
+    "_k": 0
+  m.remove("_k")
+  var i = 0
+  while i + 1 < pairs.length:
+    m["{pairs[i]}"] = pairs[i + 1]
+    i = i + 2
+  return m
+
+idiv(a: int, b: int) -> int:
+  return ((a - (a % b)) / b).toInt()
+
+isAr(st: Map) -> bool:
+  return "{st['lang']}" != "en"
+
+tr(st: Map, ar: String, en: String) -> String:
+  if isAr(st):
+    return ar
+  return en
+
+asInt(v: dynamic, defVal: int = 0) -> int:
+  if v is num:
+    return (v as num).toInt()
+  return defVal
+
+asList(v: dynamic) -> List:
+  if v is List:
+    return v as List
+  return []
+
+copyIntList(src: List) -> List:
+  var out = []
+  for x in src:
+    out.add(asInt(x, 0))
+  return out
+
+cloneColumns(cols: List) -> List:
+  var out = []
+  for c in cols:
+    out.add(copyIntList(asList(c)))
+  return out
+
+nextRng(seed: int) -> int:
+  var s = (seed * 1103515245 + 12345) % 2147483647
+  if s < 0:
+    s = -s
+  return s
+
+pad2(n: int) -> String:
+  if n < 10:
+    return "0{n}"
+  return "{n}"
+
+formatClock(secs: int) -> String:
+  m = idiv(secs, 60)
+  s = secs % 60
+  return "{pad2(m)}:{pad2(s)}"
+
+# =============================================================================
+# 104-CARD SPIDER ENCODING (WINDOWS 7 AUTHENTIC)
+# Card int encoding:
+#   raw = encoded % 104
+#   faceUp = encoded >= 104
+#   rank = (raw % 13) + 1   (1=A, 2..10, 11=J, 12=Q, 13=K)
+#   deckSuitSlot = idiv(raw, 13)  (0..7 => 8 sets of 13 cards)
+#     - 1 Suit mode: all 8 slots => suit 0 (Spades ♠)
+#     - 2 Suit mode: slots 0..3 => ♠ (0), slots 4..7 => ♥ (1)
+#     - 4 Suit mode: slot % 4 => 0=♠, 1=♥, 2=♦, 3=♣
+# =============================================================================
+
+encodeCard(rawId: int, faceUp: bool) -> int:
+  base = rawId % 104
+  if faceUp:
+    return base + 104
+  return base
+
+isFaceUp(enc: int) -> bool:
+  return enc >= 104
+
+cardRaw(enc: int) -> int:
+  return enc % 104
+
+cardRank(enc: int) -> int:
+  return ((enc % 104) % 13) + 1
+
+cardSuit(enc: int, suitMode: int) -> int:
+  slot = idiv(enc % 104, 13)
+  if suitMode == 1:
+    return 0
+  if suitMode == 2:
+    if slot < 4:
+      return 0
+    return 1
+  return slot % 4
+
+suitSymbol(suit: int) -> String:
+  if suit == 0:
+    return "♠"
+  if suit == 1:
+    return "♥"
+  if suit == 2:
+    return "♦"
+  return "♣"
+
+isRedSuit(suit: int) -> bool:
+  return suit == 1 or suit == 2
+
+rankLabel(r: int) -> String:
+  if r == 1:
+    return "A"
+  if r == 11:
+    return "J"
+  if r == 12:
+    return "Q"
+  if r == 13:
+    return "K"
+  return "{r}"
+
+# =============================================================================
+# DEFAULT STATE, PERSISTENCE & AUTO-RESUME
+# =============================================================================
+
+defaultState() -> Map:
+  return mkMap([
+    "hydrated", true,
+    "lang", "ar",
+    "screen", "menu",
+    "suitMode", 1,
+    "feltTheme", "win7_emerald",
+    "cardBack", "classic_blue",
+    "quickTap", true,
+    "haptics", true,
+    "rngSeed", 200707,
+    "hasSavedGame", false,
+    "columns", [],
+    "stock", [],
+    "completedSuits", [],
+    "score", 500,
+    "moves", 0,
+    "elapsedSec", 0,
+    "tickCounter", 0,
+    "won", false,
+    "selCol", -1,
+    "selIdx", -1,
+    "hintSrcCol", -1,
+    "hintSrcIdx", -1,
+    "hintDstCol", -1,
+    "dealAnimQueue", [],
+    "lastLandedCol", -1,
+    "celebrateTicks", 0,
+    "celebrateText", "",
+    "fireworkTick", 0,
+    "undoStack", [],
+    "toast", "",
+    "showThemeSheet", false,
+    "gamesPlayed1", 0,
+    "gamesWon1", 0,
+    "bestScore1", 0,
+    "gamesPlayed2", 0,
+    "gamesWon2", 0,
+    "bestScore2", 0,
+    "gamesPlayed4", 0,
+    "gamesWon4", 0,
+    "bestScore4", 0,
+    "winStreak", 0,
+    "bestStreak", 0
+  ])
+
+hydrateState(raw: Map) async -> Future<Map>:
+  if raw["hydrated"] == true:
+    return raw
+  st = defaultState()
+  saved = storage.get(SAVE_KEY)
+  if saved != null and (saved is Map):
+    sm = saved as Map
+    for k in sm.keys:
+      st["{k}"] = sm[k]
+  st["hydrated"] = true
+  return st
+
+saveProgress(st: Map) async -> Future<void>:
+  data = mkMap([
+    "lang", st["lang"],
+    "suitMode", st["suitMode"],
+    "feltTheme", st["feltTheme"],
+    "cardBack", st["cardBack"],
+    "quickTap", st["quickTap"],
+    "haptics", st["haptics"],
+    "rngSeed", st["rngSeed"],
+    "hasSavedGame", st["hasSavedGame"],
+    "columns", st["columns"],
+    "stock", st["stock"],
+    "completedSuits", st["completedSuits"],
+    "score", st["score"],
+    "moves", st["moves"],
+    "elapsedSec", st["elapsedSec"],
+    "won", st["won"],
+    "gamesPlayed1", st["gamesPlayed1"],
+    "gamesWon1", st["gamesWon1"],
+    "bestScore1", st["bestScore1"],
+    "gamesPlayed2", st["gamesPlayed2"],
+    "gamesWon2", st["gamesWon2"],
+    "bestScore2", st["bestScore2"],
+    "gamesPlayed4", st["gamesPlayed4"],
+    "gamesWon4", st["gamesWon4"],
+    "bestScore4", st["bestScore4"],
+    "winStreak", st["winStreak"],
+    "bestStreak", st["bestStreak"]
+  ])
+  storage.set(SAVE_KEY, data)
+
+# =============================================================================
+# AUTHENTIC WINDOWS 7 SPIDER SOLITAIRE RULES ENGINE (100% PURE QUDS)
+# =============================================================================
+
+# Checks if col[startIdx .. end] is face-up, same-suit, strictly descending by 1
+isMovableRun(col: List, startIdx: int, suitMode: int) -> bool:
+  n = col.length
+  if startIdx < 0 or startIdx >= n:
+    return false
+  first = asInt(col[startIdx], 0)
+  if not isFaceUp(first):
+    return false
+  s0 = cardSuit(first, suitMode)
+  var i = startIdx
+  while i + 1 < n:
+    cA = asInt(col[i], 0)
+    cB = asInt(col[i + 1], 0)
+    if (not isFaceUp(cB)) or cardSuit(cB, suitMode) != s0 or cardRank(cA) != cardRank(cB) + 1:
+      return false
+    i = i + 1
+  return true
+
+# Index where the top movable same-suit run begins in col (for subtle Win7 shading!)
+movableRunStartIdx(col: List, suitMode: int) -> int:
+  n = col.length
+  if n == 0:
+    return 0
+  var idx = n - 1
+  while idx > 0:
+    cur = asInt(col[idx], 0)
+    prev = asInt(col[idx - 1], 0)
+    if isFaceUp(prev) and cardSuit(prev, suitMode) == cardSuit(cur, suitMode) and cardRank(prev) == cardRank(cur) + 1:
+      idx = idx - 1
+    else:
+      return idx
+  return idx
+
+canPlaceOnColumn(dstCol: List, movingBottomCard: int) -> bool:
+  if dstCol.length == 0:
+    return true
+  topCard = asInt(dstCol[dstCol.length - 1], 0)
+  if not isFaceUp(topCard):
+    return false
+  return cardRank(topCard) == cardRank(movingBottomCard) + 1
+
+# Builds a fresh shuffled 104-card Spider deal (54 on tableau + 50 in stock)
+startNewSpiderDeal(st: Map, suitMode: int) -> Map:
+  var deck = []
+  var i = 0
+  while i < 104:
+    deck.add(i)
+    i = i + 1
+
+  var seed = nextRng(asInt(st["rngSeed"], 200707) + 97)
+  var k = 103
+  while k > 0:
+    seed = nextRng(seed)
+    j = seed % (k + 1)
+    tmp = deck[k]
+    deck[k] = deck[j]
+    deck[j] = tmp
+    k = k - 1
+
+  var cols = []
+  var dIdx = 0
+  var c = 0
+  while c < 10:
+    # Cols 0..3 get 5 face-down + 1 face-up (6 total); Cols 4..9 get 4 face-down + 1 face-up (5 total)
+    cnt = if c < 4: 6 else: 5
+    var col = []
+    var j = 0
+    while j < cnt:
+      isTop = j == cnt - 1
+      col.add(encodeCard(asInt(deck[dIdx], 0), isTop))
+      dIdx = dIdx + 1
+      j = j + 1
+    cols.add(col)
+    c = c + 1
+
+  var stock = []
+  while dIdx < 104:
+    stock.add(asInt(deck[dIdx], 0))
+    dIdx = dIdx + 1
+
+  st["suitMode"] = suitMode
+  st["rngSeed"] = seed
+  st["columns"] = cols
+  st["stock"] = stock
+  st["completedSuits"] = []
+  st["score"] = 500
+  st["moves"] = 0
+  st["elapsedSec"] = 0
+  st["tickCounter"] = 0
+  st["won"] = false
+  st["hasSavedGame"] = true
+  st["selCol"] = -1
+  st["selIdx"] = -1
+  st["hintSrcCol"] = -1
+  st["hintSrcIdx"] = -1
+  st["hintDstCol"] = -1
+  st["dealAnimQueue"] = []
+  st["lastLandedCol"] = -1
+  st["celebrateTicks"] = 0
+  st["celebrateText"] = ""
+  st["fireworkTick"] = 0
+  st["undoStack"] = []
+  st["toast"] = ""
+  st["showThemeSheet"] = false
+
+  # Increment gamesPlayed stat for mode
+  gpKey = "gamesPlayed{suitMode}"
+  st[gpKey] = asInt(st[gpKey], 0) + 1
+  return st
+
+pushUndoSnapshot(st: Map) -> void:
+  var stack = asList(st["undoStack"])
+  snap = mkMap([
+    "columns", cloneColumns(asList(st["columns"])),
+    "stock", copyIntList(asList(st["stock"])),
+    "completedSuits", copyIntList(asList(st["completedSuits"])),
+    "score", asInt(st["score"], 500),
+    "moves", asInt(st["moves"], 0)
+  ])
+  stack.add(snap)
+  if stack.length > 40:
+    stack.removeAt(0)
+  st["undoStack"] = stack
+
+# Checks a column for a complete 13-card same-suit K -> A run; clears it & awards +100!
+checkAndClearCompletedRun(st: Map, colIdx: int) -> bool:
+  suitMode = asInt(st["suitMode"], 1)
+  var cols = asList(st["columns"])
+  var col = copyIntList(asList(cols[colIdx]))
+  n = col.length
+  if n < 13:
+    return false
+  start = n - 13
+  first = asInt(col[start], 0)
+  if (not isFaceUp(first)) or cardRank(first) != 13:
+    return false
+  s0 = cardSuit(first, suitMode)
+  var k = 0
+  while k < 13:
+    card = asInt(col[start + k], 0)
+    if (not isFaceUp(card)) or cardSuit(card, suitMode) != s0 or cardRank(card) != (13 - k):
+      return false
+    k = k + 1
+
+  # Complete K -> A run found! Remove top 13 cards
+  var newCol = []
+  var i = 0
+  while i < start:
+    newCol.add(asInt(col[i], 0))
+    i = i + 1
+  # Flip newly exposed top card face-up
+  if newCol.length > 0:
+    topEnc = asInt(newCol[newCol.length - 1], 0)
+    if not isFaceUp(topEnc):
+      newCol[newCol.length - 1] = encodeCard(cardRaw(topEnc), true)
+
+  cols[colIdx] = newCol
+  st["columns"] = cols
+
+  var completed = copyIntList(asList(st["completedSuits"]))
+  completed.add(s0)
+  st["completedSuits"] = completed
+  st["score"] = asInt(st["score"], 500) + 100
+  st["celebrateTicks"] = 8
+  sym = suitSymbol(s0)
+  st["celebrateText"] = tr(st, "✨ اكتملت سلسلة K→A ({sym})!  +100 نقطة ✨", "✨ Completed K→A Run ({sym})!  +100 pts ✨")
+
+  if completed.length >= 8:
+    st["won"] = true
+    st["hasSavedGame"] = false
+    st["fireworkTick"] = 1
+    gwKey = "gamesWon{suitMode}"
+    bsKey = "bestScore{suitMode}"
+    st[gwKey] = asInt(st[gwKey], 0) + 1
+    curSc = asInt(st["score"], 500)
+    if curSc > asInt(st[bsKey], 0):
+      st[bsKey] = curSc
+    ws = asInt(st["winStreak"], 0) + 1
+    st["winStreak"] = ws
+    if ws > asInt(st["bestStreak"], 0):
+      st["bestStreak"] = ws
+  return true
+
+# Executes a legal move from (srcCol, srcIdx) -> dstCol
+executeMove(st: Map, srcCol: int, srcIdx: int, dstCol: int) -> bool:
+  if srcCol == dstCol or srcCol < 0 or srcCol >= 10 or dstCol < 0 or dstCol >= 10:
+    return false
+  suitMode = asInt(st["suitMode"], 1)
+  var cols = asList(st["columns"])
+  sCol = copyIntList(asList(cols[srcCol]))
+  dCol = copyIntList(asList(cols[dstCol]))
+  if not isMovableRun(sCol, srcIdx, suitMode):
+    return false
+  movingFirst = asInt(sCol[srcIdx], 0)
+  if not canPlaceOnColumn(dCol, movingFirst):
+    return false
+
+  pushUndoSnapshot(st)
+
+  var remSrc = []
+  var i = 0
+  while i < srcIdx:
+    remSrc.add(asInt(sCol[i], 0))
+    i = i + 1
+  # Flip newly exposed source card face-up
+  if remSrc.length > 0:
+    topS = asInt(remSrc[remSrc.length - 1], 0)
+    if not isFaceUp(topS):
+      remSrc[remSrc.length - 1] = encodeCard(cardRaw(topS), true)
+
+  var k = srcIdx
+  while k < sCol.length:
+    dCol.add(asInt(sCol[k], 0))
+    k = k + 1
+
+  cols[srcCol] = remSrc
+  cols[dstCol] = dCol
+  st["columns"] = cols
+  st["moves"] = asInt(st["moves"], 0) + 1
+  newSc = asInt(st["score"], 500) - 1
+  st["score"] = if newSc < 0: 0 else: newSc
+  st["selCol"] = -1
+  st["selIdx"] = -1
+  st["hintSrcCol"] = -1
+  st["hintSrcIdx"] = -1
+  st["hintDstCol"] = -1
+  st["lastLandedCol"] = dstCol
+
+  checkAndClearCompletedRun(st, dstCol)
+  return true
+
+# Smart Hint Finder (prioritizes same-suit builds, run completions & uncovering face-down cards)
+findBestHint(st: Map) -> Map:
+  suitMode = asInt(st["suitMode"], 1)
+  cols = asList(st["columns"])
+  var bestScore = -999
+  var bSrc = -1
+  var bIdx = -1
+  var bDst = -1
+
+  var sc = 0
+  while sc < 10:
+    sCol = asList(cols[sc])
+    if sCol.length > 0:
+      rStart = movableRunStartIdx(sCol, suitMode)
+      movingCard = asInt(sCol[rStart], 0)
+      mRank = cardRank(movingCard)
+      mSuit = cardSuit(movingCard, suitMode)
+      exposesHidden = rStart > 0 and (not isFaceUp(asInt(sCol[rStart - 1], 0)))
+      alreadyOnSameParent = rStart > 0 and isFaceUp(asInt(sCol[rStart - 1], 0)) and cardRank(asInt(sCol[rStart - 1], 0)) == mRank + 1 and cardSuit(asInt(sCol[rStart - 1], 0), suitMode) == mSuit
+
+      var dc = 0
+      while dc < 10:
+        if dc != sc:
+          dCol = asList(cols[dc])
+          if canPlaceOnColumn(dCol, movingCard):
+            var score = 0
+            if dCol.length == 0:
+              # Avoid pointless move of an entire rooted column to another empty column
+              if rStart == 0:
+                score = -500
+              else:
+                score = if exposesHidden: 55 else: 22
+            else:
+              topD = asInt(dCol[dCol.length - 1], 0)
+              sameSuit = cardSuit(topD, suitMode) == mSuit
+              if sameSuit:
+                score = 85
+              else:
+                score = 18
+              if exposesHidden:
+                score = score + 45
+              if alreadyOnSameParent and (not sameSuit):
+                score = -200
+              # Huge bonus if this move would immediately complete a K -> A run!
+              if sameSuit:
+                dStart = movableRunStartIdx(dCol, suitMode)
+                totalRunLen = (dCol.length - dStart) + (sCol.length - rStart)
+                if totalRunLen >= 13:
+                  score = score + 150
+            if score > bestScore:
+              bestScore = score
+              bSrc = sc
+              bIdx = rStart
+              bDst = dc
+        dc = dc + 1
+    sc = sc + 1
+
+  if bestScore > 0:
+    return mkMap(["found", true, "srcCol", bSrc, "srcIdx", bIdx, "dstCol", bDst])
+  return mkMap(["found", false])
+
+# =============================================================================
+# WINDOWS 7 AERO GLASS & ROYAL BAIZE PALETTES
+# =============================================================================
+
+feltPalette(themeId: String) -> Map:
+  if themeId == "win7_royal":
+    return mkMap(["bg1", "#0C3266", "bg2", "#051938", "glass", "#BB071B3B", "border", "#6638BDF8", "accent", "#38BDF8"])
+  if themeId == "win7_crimson":
+    return mkMap(["bg1", "#571124", "bg2", "#26050F", "glass", "#BB290712", "border", "#66F59E0B", "accent", "#F59E0B"])
+  return mkMap(["bg1", "#12613B", "bg2", "#083520", "glass", "#BB062315", "border", "#66EAB308", "accent", "#FACC15"])
+
+cardBackPalette(backId: String) -> Map:
+  if backId == "win7_gold":
+    return mkMap(["bg", "#92400E", "inner", "#78350F", "border", "#FDE68A", "emblem", "✦", "emblemCol", "#FACC15"])
+  if backId == "royal_crimson":
+    return mkMap(["bg", "#991B1B", "inner", "#7F1D1D", "border", "#FCA5A5", "emblem", "❖", "emblemCol", "#FDE68A"])
+  return mkMap(["bg", "#1D4ED8", "inner", "#1E3A8A", "border", "#BFDBFE", "emblem", "❖", "emblemCol", "#93C5FD"])
+
+aeroBtn(txt: String, action: String, bg: String, fg: String, iconName: String = "", border: String = "", pay: Map? = null) -> Map:
+  var kids = []
+  if iconName.isNotEmpty:
+    kids.add(ui.icon(iconName, size: 14, color: fg))
+  if txt.isNotEmpty:
+    kids.add(ui.flexible(child: ui.text(txt, size: 11.0, weight: "bold", color: fg, maxLines: 1, overflow: "ellipsis")))
+  return ui.box(
+    bg: bg,
+    borderColor: if border.isNotEmpty: border else: "#44FFFFFF",
+    borderWidth: 0.9,
+    radius: 10,
+    px: 8,
+    py: 6,
+    onTap: action,
+    payload: pay,
+    child: ui.row(mainSize: "min", gap: 4, crossAlign: "center", children: kids)
+  )
+
+pillBtn(txt: String, active: bool, action: String, pay: Map, activeBg: String = "#EAB308", activeFg: String = "#1C1303") -> Map:
+  return ui.box(
+    bg: if active: activeBg else: "#0B291B",
+    borderColor: if active: activeBg else: "#3334D399",
+    borderWidth: 1.0,
+    radius: 10,
+    px: 10,
+    py: 6,
+    onTap: action,
+    payload: pay,
+    child: ui.text(txt, size: 11.0, weight: "bold", color: if active: activeFg else: "#E2E8F0", maxLines: 1, overflow: "ellipsis")
+  )
+
+# =============================================================================
+# WINDOWS 7 SPIDER CARD RENDERER (CRISP, ZERO OVERFLOW ON 10 COLUMNS!)
+# =============================================================================
+
+renderTableauCard(enc: int, suitMode: int, backPal: Map, isFront: bool, isMovable: bool, isSelected: bool, isHintSrc: bool, isFresh: bool, colIdx: int, cardIdx: int) -> Map:
+  if not isFaceUp(enc):
+    return ui.box(
+      height: 18,
+      bg: "{backPal['bg']}",
+      borderColor: "{backPal['border']}",
+      borderWidth: 0.9,
+      radius: 5,
+      px: 2,
+      py: 1,
+      child: ui.box(
+        bg: "{backPal['inner']}",
+        radius: 3,
+        child: ui.center(child: ui.text("{backPal['emblem']}", size: 7.5, color: "{backPal['emblemCol']}", maxLines: 1))
+      )
+    )
+
+  r = cardRank(enc)
+  s = cardSuit(enc, suitMode)
+  lbl = rankLabel(r)
+  sym = suitSymbol(s)
+  ink = if isRedSuit(s): "#DC2626" else: "#0F172A"
+  bgCol = if isSelected: "#FEF9C3" else: (if isHintSrc: "#E0F2FE" else: (if isMovable: "#FFFFFF" else: "#DCE3EC"))
+  bCol = if isSelected: "#FACC15" else: (if isHintSrc: "#38BDF8" else: (if isFresh: "#34D399" else: "#94A3B8"))
+  bW = if (isSelected or isHintSrc or isFresh): 2.0 else: 0.9
+  h = if isFront: 54 else: 28
+
+  return ui.box(
+    height: h,
+    bg: bgCol,
+    borderColor: bCol,
+    borderWidth: bW,
+    radius: 6,
+    px: 2,
+    py: 2,
+    shadow: isSelected or isFront,
+    shadowColor: if isSelected: "#BBFACC15" else: "#44000000",
+    shadowBlur: if isSelected: 8 else: 3,
+    onTap: "tap_card",
+    payload: mkMap(["col", colIdx, "idx", cardIdx]),
+    child: ui.ltr(
+      child: ui.column(align: if isFront: "between" else: "start", crossAlign: "stretch", children: [
+        ui.text("{lbl}{sym}", size: 10.0, weight: "bold", color: ink, align: "center", maxLines: 1),
+        if isFront:
+          ui.text(sym, size: 17.5, weight: "bold", color: ink, align: "center", maxLines: 1)
+      ])
+    )
+  )
+
+# Iconic Windows 7 Fireworks Victory Overlay using generic ui.canvas!
+buildWin7FireworksCanvas(tick: int) -> Map:
+  var shapes = []
+  # Burst 1 (Gold)
+  p1 = (tick % 10) * 0.42
+  shapes.add(ui.drawCircle(x: -5.0, y: 2.0, radius: 0.4 + p1, color: "#FACC15", strokeWidth: 2.0))
+  shapes.add(ui.drawCircle(x: -5.0, y: 2.0, radius: 0.15 + p1 * 0.55, color: "#FEF08A", fill: "#33FACC15", strokeWidth: 1.2))
+  # Burst 2 (Aero Cyan)
+  p2 = ((tick + 3) % 10) * 0.45
+  shapes.add(ui.drawCircle(x: 4.8, y: 2.4, radius: 0.35 + p2, color: "#38BDF8", strokeWidth: 2.0))
+  shapes.add(ui.drawCircle(x: 4.8, y: 2.4, radius: 0.15 + p2 * 0.5, color: "#BAE6FD", fill: "#3338BDF8", strokeWidth: 1.2))
+  # Burst 3 (Emerald)
+  p3 = ((tick + 6) % 10) * 0.40
+  shapes.add(ui.drawCircle(x: 0.0, y: 3.0, radius: 0.4 + p3, color: "#34D399", strokeWidth: 2.2))
+  # Burst 4 (Ruby Rose)
+  p4 = ((tick + 8) % 10) * 0.38
+  shapes.add(ui.drawCircle(x: -2.2, y: -0.6, radius: 0.3 + p4, color: "#FB7185", strokeWidth: 1.8))
+  shapes.add(ui.drawCircle(x: 2.6, y: -0.8, radius: 0.3 + p1 * 0.8, color: "#F59E0B", strokeWidth: 1.8))
+
+  return ui.canvas(
+    key: "win7_fireworks",
+    height: 120,
+    bg: "#083520",
+    xMin: -10.0,
+    xMax: 10.0,
+    yMin: -4.0,
+    yMax: 5.5,
+    showGrid: false,
+    showAxes: false,
+    interactive: false,
+    showControls: false,
+    shapes: shapes
+  )
+
+# =============================================================================
+# SCREEN 1: WINDOWS 7 MAIN MENU (DIFFICULTY + RESUME + CLASSIC APPEARANCE)
+# =============================================================================
+
+buildMenuScreen(st: Map) -> Map:
+  curMode = asInt(st["suitMode"], 1)
+  hasSaved = st["hasSavedGame"] == true and (st["won"] != true) and asList(st["columns"]).length == 10
+  felt = "{st['feltTheme']}"
+  back = "{st['cardBack']}"
+
+  return ui.column(scroll: true, padding: 11, gap: 10, crossAlign: "stretch", children: [
+    # Glossy Windows 7 Hero Banner
+    ui.box(
+      radius: 18,
+      borderColor: "#77EAB308",
+      borderWidth: 1.2,
+      bg: "#062315",
+      child: ui.column(crossAlign: "stretch", children: [
+        ui.image(asset: "assets/banner.jpg", height: 146, fit: "cover", radius: 17),
+        ui.box(
+          padding: 11,
+          child: ui.column(gap: 6, crossAlign: "stretch", children: [
+            ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+              ui.expanded(child: ui.text(tr(st, "سوليتير العنكبوت · ويندوز 7", "SPIDER SOLITAIRE · WIN7"), size: 16.0, weight: "bold", color: "#FACC15", maxLines: 1, overflow: "ellipsis")),
+              ui.box(
+                bg: "#0C3320",
+                borderColor: "#EAB308",
+                borderWidth: 0.9,
+                radius: 9,
+                px: 8,
+                py: 3,
+                onTap: "toggle_lang",
+                child: ui.text(if isAr(st): "EN" else: "عربي", size: 10.4, weight: "bold", color: "#FACC15")
+              )
+            ]),
+            ui.text(
+              tr(st, "البساط الزمردي الكلاسيكي · شريط Aero الزجاجي · توزيع متتابع وألعاب نارية", "Classic Emerald Baize · Aero Glass HUD · Cascading Deals & Win7 Fireworks"),
+              size: 11.0,
+              color: "#A7F3D0",
+              maxLines: 2,
+              overflow: "ellipsis"
+            )
+          ])
+        )
+      ])
+    ),
+
+    # Resume Active Game (if saved!)
+    if hasSaved:
+      ui.box(
+        glass: true,
+        bg: "#CC0B3B24",
+        borderColor: "#34D399",
+        borderWidth: 1.3,
+        radius: 15,
+        padding: 10,
+        onTap: "resume_game",
+        child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+          ui.expanded(child: ui.column(gap: 2, crossAlign: "stretch", children: [
+            ui.text(tr(st, "▶ متابعة المباراة المحفوظة", "▶ Resume Saved Game"), size: 13.0, weight: "bold", color: "#FEF3C7", maxLines: 1, overflow: "ellipsis"),
+            ui.text("{tr(st, 'النقاط:', 'Score:')} {st['score']} · {tr(st, 'المكتملة:', 'Runs:')} {asList(st['completedSuits']).length}/8 · {formatClock(asInt(st['elapsedSec'], 0))}", size: 10.6, color: "#A7F3D0", maxLines: 1, overflow: "ellipsis")
+          ])),
+          ui.box(bg: "#10B981", radius: 10, px: 11, py: 6, child: ui.text(tr(st, "استكمال", "Resume"), size: 11.0, weight: "bold", color: "#022C22"))
+        ])
+      ),
+
+    # Classic Windows 7 Difficulty Picker (1 / 2 / 4 Suits)
+    ui.box(
+      glass: true,
+      bg: "#CC072416",
+      borderColor: "#55EAB308",
+      borderWidth: 1.0,
+      radius: 16,
+      padding: 11,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text(tr(st, "اختر مستوى الصعوبة (قواعد ويندوز 7)", "SELECT DIFFICULTY (WIN7 CLASSIC)"), size: 12.2, weight: "bold", color: "#FACC15"),
+        # 1 Suit
+        ui.box(
+          bg: if curMode == 1: "#13472C" else: "#0A2B1B",
+          borderColor: if curMode == 1: "#FACC15" else: "#3334D399",
+          borderWidth: if curMode == 1: 1.5 else: 0.9,
+          radius: 12,
+          px: 11,
+          py: 9,
+          onTap: "start_new_game",
+          payload: mkMap(["suits", 1]),
+          child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+            ui.expanded(child: ui.column(gap: 1, crossAlign: "stretch", children: [
+              ui.text("♠  " + tr(st, "مبتدئ — لون واحد (البستوني فقط)", "Beginner — 1 Suit (Spades)"), size: 12.4, weight: "bold", color: "#FEF3C7", maxLines: 1, overflow: "ellipsis"),
+              ui.text(tr(st, "سلس وممتع للتدريب وإكمال السلاسل بسرعة", "Smooth & relaxing classic Spider flow"), size: 10.2, color: "#A7F3D0", maxLines: 1, overflow: "ellipsis")
+            ])),
+            ui.box(bg: "#EAB308", radius: 8, px: 9, py: 5, child: ui.text(tr(st, "العب", "Play"), size: 10.8, weight: "bold", color: "#1C1303"))
+          ])
+        ),
+        # 2 Suits
+        ui.box(
+          bg: if curMode == 2: "#13472C" else: "#0A2B1B",
+          borderColor: if curMode == 2: "#FACC15" else: "#3334D399",
+          borderWidth: if curMode == 2: 1.5 else: 0.9,
+          radius: 12,
+          px: 11,
+          py: 9,
+          onTap: "start_new_game",
+          payload: mkMap(["suits", 2]),
+          child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+            ui.expanded(child: ui.column(gap: 1, crossAlign: "stretch", children: [
+              ui.text("♠ ♥  " + tr(st, "متوسط — لونان (بستوني وقلوب)", "Intermediate — 2 Suits (Spades & Hearts)"), size: 12.4, weight: "bold", color: "#FEF3C7", maxLines: 1, overflow: "ellipsis"),
+              ui.text(tr(st, "التوازن الذهبي للتفكير وتخطيط الأعمدة", "Classic tactical depth & planning"), size: 10.2, color: "#A7F3D0", maxLines: 1, overflow: "ellipsis")
+            ])),
+            ui.box(bg: "#10B981", radius: 8, px: 9, py: 5, child: ui.text(tr(st, "العب", "Play"), size: 10.8, weight: "bold", color: "#022C22"))
+          ])
+        ),
+        # 4 Suits
+        ui.box(
+          bg: if curMode == 4: "#13472C" else: "#0A2B1B",
+          borderColor: if curMode == 4: "#FACC15" else: "#3334D399",
+          borderWidth: if curMode == 4: 1.5 else: 0.9,
+          radius: 12,
+          px: 11,
+          py: 9,
+          onTap: "start_new_game",
+          payload: mkMap(["suits", 4]),
+          child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+            ui.expanded(child: ui.column(gap: 1, crossAlign: "stretch", children: [
+              ui.text("♠ ♥ ♦ ♣  " + tr(st, "متقدم — 4 ألوان كاملة", "Advanced — All 4 Suits"), size: 12.4, weight: "bold", color: "#FEF3C7", maxLines: 1, overflow: "ellipsis"),
+              ui.text(tr(st, "تحدي أساتذة سوليتير العنكبوت الحقيقي", "True Spider Solitaire grandmaster challenge"), size: 10.2, color: "#FDE68A", maxLines: 1, overflow: "ellipsis")
+            ])),
+            ui.box(bg: "#F97316", radius: 8, px: 9, py: 5, child: ui.text(tr(st, "العب", "Play"), size: 10.8, weight: "bold", color: "#FFFFFF"))
+          ])
+        )
+      ])
+    ),
+
+    # Classic Windows 7 Appearance Picker (Felt & Card Backs)
+    ui.box(
+      glass: true,
+      bg: "#CC072416",
+      borderColor: "#4410B981",
+      borderWidth: 1.0,
+      radius: 16,
+      padding: 11,
+      child: ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text(tr(st, "🎨 رونق الطاولة وظهر الأوراق (ويندوز 7)", "🎨 TABLE FELT & CARD BACKS (WIN7)"), size: 12.0, weight: "bold", color: "#6EE7B7"),
+        ui.row(gap: 6, wrap: true, children: [
+          pillBtn(tr(st, "زمردي ويندوز 7", "Win7 Emerald"), felt == "win7_emerald", "set_str", mkMap(["key", "feltTheme", "val", "win7_emerald"]), "#10B981", "#022C22"),
+          pillBtn(tr(st, "ياقوتي Aero", "Aero Royal"), felt == "win7_royal", "set_str", mkMap(["key", "feltTheme", "val", "win7_royal"]), "#38BDF8", "#06152E"),
+          pillBtn(tr(st, "عنابي مخملي", "Velvet Ruby"), felt == "win7_crimson", "set_str", mkMap(["key", "feltTheme", "val", "win7_crimson"]), "#E11D48", "#FFFFFF")
+        ]),
+        ui.row(gap: 6, wrap: true, children: [
+          pillBtn(tr(st, "ظهر أزرق كلاسيكي", "Classic Blue Back"), back == "classic_blue", "set_str", mkMap(["key", "cardBack", "val", "classic_blue"]), "#2563EB", "#FFFFFF"),
+          pillBtn(tr(st, "النجمة الذهبية", "Win7 Gold Back"), back == "win7_gold", "set_str", mkMap(["key", "cardBack", "val", "win7_gold"]), "#D97706", "#1C1303"),
+          pillBtn(tr(st, "الأحمر الملكي", "Royal Red Back"), back == "royal_crimson", "set_str", mkMap(["key", "cardBack", "val", "royal_crimson"]), "#DC2626", "#FFFFFF")
+        ])
+      ])
+    ),
+
+    # Secondary Navigation
+    ui.row(mainSize: "max", gap: 7, children: [
+      ui.expanded(child: aeroBtn(tr(st, "الإحصائيات", "Stats"), "go_screen", "#0D2D1E", "#A7F3D0", "leaderboard", "#4410B981", mkMap(["screen", "stats"]))),
+      ui.expanded(child: aeroBtn(tr(st, "طريقة اللعب", "How to Play"), "go_screen", "#0D2D1E", "#FEF3C7", "help_outline", "#44EAB308", mkMap(["screen", "rules"]))),
+      ui.expanded(child: aeroBtn(tr(st, "الإعدادات", "Options"), "go_screen", "#0D2D1E", "#CBD5E1", "tune", "#3394A3B8", mkMap(["screen", "settings"])))
+    ])
+  ])
+
+# =============================================================================
+# SCREEN 2: FULL-SCREEN WINDOWS 7 SPIDER SOLITAIRE TABLE
+# =============================================================================
+
+buildGameScreen(st: Map) -> Map:
+  pal = feltPalette("{st['feltTheme']}")
+  bPal = cardBackPalette("{st['cardBack']}")
+  suitMode = asInt(st["suitMode"], 1)
+  cols = asList(st["columns"])
+  stock = asList(st["stock"])
+  completed = asList(st["completedSuits"])
+  selCol = asInt(st["selCol"], -1)
+  selIdx = asInt(st["selIdx"], -1)
+  hSrcCol = asInt(st["hintSrcCol"], -1)
+  hSrcIdx = asInt(st["hintSrcIdx"], -1)
+  hDstCol = asInt(st["hintDstCol"], -1)
+  freshCol = asInt(st["lastLandedCol"], -1)
+  dealQ = asList(st["dealAnimQueue"])
+  celTicks = asInt(st["celebrateTicks"], 0)
+  won = st["won"] == true
+
+  # Compute valid target highlight when a stack is selected
+  var selMovingCard = -1
+  if selCol >= 0 and selCol < cols.length:
+    sC = asList(cols[selCol])
+    if selIdx >= 0 and selIdx < sC.length:
+      selMovingCard = asInt(sC[selIdx], -1)
+
+  # Build the 10 Tableau Columns (inside ui.ltr so columns 0..9 align left-to-right cleanly!)
+  var colWidgets = []
+  var c = 0
+  while c < 10:
+    colCards = if c < cols.length: asList(cols[c]) else: []
+    isValidTarget = selMovingCard >= 0 and c != selCol and canPlaceOnColumn(colCards, selMovingCard)
+    isHintDst = hDstCol == c
+    runStart = movableRunStartIdx(colCards, suitMode)
+
+    if colCards.length == 0:
+      # Empty Column Slot (classic Windows 7 recessed green slot!)
+      colWidgets.add(ui.expanded(
+        child: ui.box(
+          height: 70,
+          bg: if isValidTarget: "#3334D399" else: (if isHintDst: "#33FACC15" else: "#18000000"),
+          borderColor: if isValidTarget: "#34D399" else: (if isHintDst: "#FACC15" else: "#33FFFFFF"),
+          borderWidth: if (isValidTarget or isHintDst): 1.6 else: 0.9,
+          radius: 7,
+          onTap: "tap_empty_col",
+          payload: mkMap(["col", c]),
+          child: ui.center(child: ui.text(if isValidTarget: "⬇" else: "✦", size: 12.0, color: if isValidTarget: "#6EE7B7" else: "#33FFFFFF"))
+        )
+      ))
+    else:
+      # Stacked overlapping cards using ui.stack + ui.positioned!
+      # Adaptive spacing keeps tall columns super readable!
+      faceUpStep = if colCards.length > 14: 15.0 else: (if colCards.length > 10: 18.0 else: 22.0)
+      faceDownStep = 7.0
+      var y = 0.0
+      var stackItems = []
+      var i = 0
+      while i < colCards.length:
+        enc = asInt(colCards[i], 0)
+        isFront = i == colCards.length - 1
+        isMov = isFaceUp(enc) and i >= runStart
+        isSel = (selCol == c) and (selIdx >= 0) and (i >= selIdx)
+        isHSrc = (hSrcCol == c) and (hSrcIdx >= 0) and (i >= hSrcIdx)
+        isFr = isFront and (freshCol == c)
+        cardWidget = renderTableauCard(enc, suitMode, bPal, isFront, isMov, isSel, isHSrc, isFr, c, i)
+        stackItems.add(ui.positioned(top: y, left: 0, right: 0, child: cardWidget))
+        if not isFront:
+          y = y + (if isFaceUp(enc): faceUpStep else: faceDownStep)
+        i = i + 1
+
+      totalColH = y + 58.0
+      colWidgets.add(ui.expanded(
+        child: ui.box(
+          height: totalColH,
+          borderColor: if isValidTarget: "#5534D399" else: (if isHintDst: "#77FACC15" else: "#00000000"),
+          borderWidth: if (isValidTarget or isHintDst): 1.3 else: 0.0,
+          radius: 7,
+          child: ui.stack(children: stackItems)
+        )
+      ))
+    c = c + 1
+
+  # Bottom-Left: 8 Completed Suit Stacks (just like Windows 7!)
+  var compBadges = []
+  if completed.length == 0:
+    compBadges.add(ui.box(
+      width: 32,
+      height: 44,
+      bg: "#18000000",
+      borderColor: "#33FFFFFF",
+      borderWidth: 0.9,
+      radius: 6,
+      child: ui.center(child: ui.text("0/8", size: 9.5, weight: "bold", color: "#94A3B8"))
+    ))
+  else:
+    var ci = 0
+    while ci < completed.length:
+      cs = asInt(completed[ci], 0)
+      cInk = if isRedSuit(cs): "#DC2626" else: "#0F172A"
+      compBadges.add(ui.box(
+        width: 24,
+        height: 38,
+        bg: "#FFFFFF",
+        borderColor: "#EAB308",
+        borderWidth: 1.2,
+        radius: 5,
+        child: ui.column(align: "center", crossAlign: "center", children: [
+          ui.text("K", size: 8.8, weight: "bold", color: cInk, maxLines: 1),
+          ui.text(suitSymbol(cs), size: 10.5, weight: "bold", color: cInk, maxLines: 1)
+        ])
+      ))
+      ci = ci + 1
+
+  # Bottom-Right: Remaining Stock Deal Stacks (5 -> 0 deals of 10 cards!)
+  dealsLeft = idiv(stock.length, 10)
+  stockBtn = ui.box(
+    bg: if dealsLeft > 0: "{bPal['bg']}" else: "#18000000",
+    borderColor: if dealsLeft > 0: "#FACC15" else: "#33FFFFFF",
+    borderWidth: if dealsLeft > 0: 1.6 else: 0.9,
+    radius: 8,
+    px: 10,
+    py: 5,
+    shadow: dealsLeft > 0,
+    shadowColor: "#66000000",
+    shadowBlur: 6,
+    onTap: "deal_stock_row",
+    child: ui.column(align: "center", crossAlign: "center", gap: 1, children: [
+      ui.text(if dealsLeft > 0: "{bPal['emblem']} ×{dealsLeft}" else: "✓ 0", size: 12.0, weight: "bold", color: if dealsLeft > 0: "#FEF3C7" else: "#94A3B8"),
+      ui.text(if dealsLeft > 0: tr(st, "توزيع +10", "Deal +10") else: tr(st, "انتهت", "Empty"), size: 9.0, weight: "bold", color: if dealsLeft > 0: "#FACC15" else: "#64748B")
+    ])
+  )
+
+  # Fast ticker during cascade dealing, celebrations, or victory fireworks; 1s clock otherwise!
+  fastAnim = dealQ.length > 0 or celTicks > 0 or won
+  tickInterval = if fastAnim: 120 else: 1000
+
+  var feltBody = []
+  # Celebration / Toast / Victory Banner
+  if won:
+    feltBody.add(ui.box(
+      glass: true,
+      bg: "#EE062918",
+      borderColor: "#FACC15",
+      borderWidth: 1.6,
+      radius: 16,
+      padding: 10,
+      child: ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text("🏆 " + tr(st, "مبروك! فزت في سوليتير العنكبوت!", "CONGRATULATIONS! YOU WON SPIDER SOLITAIRE!"), size: 13.6, weight: "bold", color: "#FACC15", align: "center"),
+        buildWin7FireworksCanvas(asInt(st["fireworkTick"], 1)),
+        ui.text(
+          "{tr(st, 'النقاط النهائية:', 'Final Score:')} {st['score']}   ·   {tr(st, 'الحركات:', 'Moves:')} {st['moves']}   ·   ⏱ {formatClock(asInt(st['elapsedSec'], 0))}",
+          size: 11.2,
+          weight: "bold",
+          color: "#A7F3D0",
+          align: "center"
+        ),
+        ui.row(mainSize: "max", gap: 7, children: [
+          ui.expanded(child: aeroBtn(tr(st, "لعبة جديدة 🃏", "New Deal 🃏"), "start_new_game", "#EAB308", "#1C1303", "replay", "#FEF08A", mkMap(["suits", suitMode]))),
+          aeroBtn(tr(st, "القائمة", "Menu"), "go_screen", "#11281F", "#FEF3C7", "home", "#44EAB308", mkMap(["screen", "menu"]))
+        ])
+      ])
+    ))
+  else:
+    if celTicks > 0 and "{st['celebrateText']}".isNotEmpty:
+      feltBody.add(ui.box(
+        bg: "#DD92400E",
+        borderColor: "#FACC15",
+        borderWidth: 1.2,
+        radius: 10,
+        px: 10,
+        py: 5,
+        child: ui.text("{st['celebrateText']}", size: 11.4, weight: "bold", color: "#FEF9C3", align: "center")
+      ))
+    else if "{st['toast']}".isNotEmpty:
+      feltBody.add(ui.box(
+        bg: "#CC041B10",
+        borderColor: "#55FACC15",
+        borderWidth: 0.9,
+        radius: 9,
+        px: 9,
+        py: 4,
+        child: ui.text("{st['toast']}", size: 10.6, weight: "bold", color: "#FEF3C7", align: "center", maxLines: 1, overflow: "ellipsis")
+      ))
+
+    if st["showThemeSheet"] == true:
+      feltBody.add(ui.box(
+        glass: true,
+        bg: "#EE062215",
+        borderColor: "#66EAB308",
+        borderWidth: 1.0,
+        radius: 12,
+        padding: 8,
+        child: ui.column(gap: 6, crossAlign: "stretch", children: [
+          ui.row(gap: 5, wrap: true, children: [
+            pillBtn(tr(st, "زمردي", "Emerald"), "{st['feltTheme']}" == "win7_emerald", "set_str", mkMap(["key", "feltTheme", "val", "win7_emerald"]), "#10B981", "#022C22"),
+            pillBtn(tr(st, "ياقوتي", "Royal"), "{st['feltTheme']}" == "win7_royal", "set_str", mkMap(["key", "feltTheme", "val", "win7_royal"]), "#38BDF8", "#06152E"),
+            pillBtn(tr(st, "عنابي", "Ruby"), "{st['feltTheme']}" == "win7_crimson", "set_str", mkMap(["key", "feltTheme", "val", "win7_crimson"]), "#E11D48", "#FFFFFF"),
+            pillBtn(tr(st, "أزرق", "Blue Back"), "{st['cardBack']}" == "classic_blue", "set_str", mkMap(["key", "cardBack", "val", "classic_blue"]), "#2563EB", "#FFFFFF"),
+            pillBtn(tr(st, "ذهبي", "Gold Back"), "{st['cardBack']}" == "win7_gold", "set_str", mkMap(["key", "cardBack", "val", "win7_gold"]), "#D97706", "#1C1303"),
+            pillBtn(tr(st, "قرمزي", "Red Back"), "{st['cardBack']}" == "royal_crimson", "set_str", mkMap(["key", "cardBack", "val", "royal_crimson"]), "#DC2626", "#FFFFFF")
+          ])
+        ])
+      ))
+
+    # The 10-Column Windows 7 Spider Tableau!
+    feltBody.add(ui.ltr(
+      child: ui.row(mainSize: "max", gap: 2, crossAlign: "start", children: colWidgets)
+    ))
+
+  return ui.ticker(
+    key: "spider_game_ticker",
+    intervalMs: tickInterval,
+    running: true,
+    onTick: "game_tick",
+    child: ui.box(
+      gradient: ["{pal['bg1']}", "{pal['bg2']}"],
+      child: ui.column(padding: 5, gap: 5, crossAlign: "stretch", children: [
+        # 1. Windows 7 Aero Glass Top Toolbar
+        ui.box(
+          glass: true,
+          bg: "{pal['glass']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 0.9,
+          radius: 12,
+          px: 6,
+          py: 5,
+          child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 4, children: [
+            aeroBtn("", "go_screen", "#113624", "#FEF3C7", "arrow_back", "#44EAB308", mkMap(["screen", "menu"])),
+            ui.expanded(child: ui.row(mainSize: "max", align: "center", gap: 4, children: [
+              ui.expanded(child: aeroBtn(tr(st, "تراجع", "Undo"), "undo_move", "#113624", "#FEF3C7", "undo", "#44FFFFFF")),
+              ui.expanded(child: aeroBtn(tr(st, "تلميح", "Hint"), "smart_hint", "#12304D", "#BAE6FD", "lightbulb", "#5538BDF8")),
+              ui.expanded(child: aeroBtn(tr(st, "جديد", "New"), "start_new_game", "#2B220B", "#FDE68A", "replay", "#55EAB308", mkMap(["suits", suitMode])))
+            ])),
+            aeroBtn("", "toggle_themes", "#113624", "#A7F3D0", "palette", "#4434D399")
+          ])
+        ),
+
+        # 2. Main 10-Column Royal Green Baize Felt Table (Scrolls cleanly if tall!)
+        ui.expanded(
+          child: ui.column(scroll: true, gap: 5, crossAlign: "stretch", children: feltBody)
+        ),
+
+        # 3. Iconic Windows 7 Bottom Baize Bar (Completed Runs + Aero Scoreboard + Stock Deal Pile)
+        ui.box(
+          glass: true,
+          bg: "{pal['glass']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 0.9,
+          radius: 13,
+          px: 7,
+          py: 5,
+          child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+            # Left: Completed Runs (0/8 .. 8/8)
+            ui.row(mainSize: "min", gap: 2, crossAlign: "center", children: compBadges),
+            # Center: Windows 7 Aero Glass Score / Moves / Timer Pill
+            ui.expanded(
+              child: ui.box(
+                bg: "#33000000",
+                borderColor: "#33FFFFFF",
+                borderWidth: 0.8,
+                radius: 9,
+                px: 6,
+                py: 5,
+                child: ui.column(gap: 1, crossAlign: "center", children: [
+                  ui.text("{tr(st, 'النقاط:', 'Score:')} {st['score']}", size: 11.4, weight: "bold", color: "#FACC15", maxLines: 1, overflow: "ellipsis"),
+                  ui.text("{tr(st, 'حركات:', 'Moves:')} {st['moves']} · {formatClock(asInt(st['elapsedSec'], 0))}", size: 9.4, color: "#CBD5E1", maxLines: 1, overflow: "ellipsis")
+                ])
+              )
+            ),
+            # Right: 5 Stacked Stock Deal Piles
+            stockBtn
+          ])
+        )
+      ])
+    )
+  )
+
+# =============================================================================
+# SCREEN 3: CAREER STATS, RULES & SETTINGS
+# =============================================================================
+
+headerBar(st: Map, arTitle: String, enTitle: String) -> Map:
+  return ui.box(
+    glass: true,
+    bg: "#CC062315",
+    borderColor: "#55EAB308",
+    borderWidth: 0.9,
+    radius: 13,
+    px: 9,
+    py: 7,
+    child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+      aeroBtn(tr(st, "رجوع", "Back"), "go_screen", "#113624", "#FEF3C7", "arrow_back", "#44EAB308", mkMap(["screen", "menu"])),
+      ui.expanded(child: ui.text(tr(st, arTitle, enTitle), size: 14.4, weight: "bold", color: "#FEF3C7", maxLines: 1, overflow: "ellipsis")),
+      ui.box(bg: "#113624", borderColor: "#EAB308", borderWidth: 0.9, radius: 8, px: 8, py: 4, onTap: "toggle_lang", child: ui.text(if isAr(st): "EN" else: "عربي", size: 10.2, weight: "bold", color: "#FACC15"))
+    ])
+  )
+
+statTile(lbl: String, val: String, valCol: String) -> Map:
+  return ui.expanded(
+    child: ui.box(
+      bg: "#26000000",
+      borderColor: "#22FFFFFF",
+      borderWidth: 0.8,
+      radius: 9,
+      px: 6,
+      py: 6,
+      child: ui.column(gap: 2, crossAlign: "center", children: [
+        ui.text(lbl, size: 9.6, color: "#94A3B8", maxLines: 1, overflow: "ellipsis", align: "center"),
+        ui.text(val, size: 12.2, weight: "bold", color: valCol, maxLines: 1, overflow: "ellipsis", align: "center")
+      ])
+    )
+  )
+
+modeStatCard(st: Map, arName: String, enName: String, played: int, won: int, best: int, col: String) -> Map:
+  pct = if played > 0: idiv(won * 100, played) else: 0
+  return ui.box(
+    glass: true,
+    bg: "#CC072416",
+    borderColor: "#44EAB308",
+    borderWidth: 0.9,
+    radius: 14,
+    padding: 11,
+    child: ui.column(gap: 7, crossAlign: "stretch", children: [
+      ui.text(tr(st, arName, enName), size: 12.6, weight: "bold", color: col, maxLines: 1, overflow: "ellipsis"),
+      ui.row(mainSize: "max", gap: 6, children: [
+        statTile(tr(st, "المباريات", "Played"), "{played}", "#E2E8F0"),
+        statTile(tr(st, "الفوز", "Won"), "{won} ({pct}%)", "#34D399"),
+        statTile(tr(st, "أعلى نقاط", "Best"), "{best}", "#FACC15")
+      ])
+    ])
+  )
+
+buildStatsScreen(st: Map) -> Map:
+  return ui.column(scroll: true, padding: 11, gap: 9, crossAlign: "stretch", children: [
+    headerBar(st, "إحصائيات سوليتير العنكبوت", "Spider Solitaire Statistics"),
+    modeStatCard(st, "♠ مبتدئ — لون واحد", "♠ Beginner — 1 Suit", asInt(st["gamesPlayed1"], 0), asInt(st["gamesWon1"], 0), asInt(st["bestScore1"], 0), "#34D399"),
+    modeStatCard(st, "♠ ♥ متوسط — لونان", "♠ ♥ Intermediate — 2 Suits", asInt(st["gamesPlayed2"], 0), asInt(st["gamesWon2"], 0), asInt(st["bestScore2"], 0), "#38BDF8"),
+    modeStatCard(st, "♠ ♥ ♦ ♣ متقدم — 4 ألوان", "♠ ♥ ♦ ♣ Advanced — 4 Suits", asInt(st["gamesPlayed4"], 0), asInt(st["gamesWon4"], 0), asInt(st["bestScore4"], 0), "#FB923C"),
+    ui.box(
+      glass: true,
+      bg: "#CC072416",
+      borderColor: "#4434D399",
+      borderWidth: 0.9,
+      radius: 13,
+      padding: 10,
+      child: ui.row(mainSize: "max", gap: 7, children: [
+        statTile(tr(st, "السلسلة الحالية", "Current Streak"), "{st['winStreak']}", "#FEF3C7"),
+        statTile(tr(st, "أفضل سلسلة", "Best Streak"), "{st['bestStreak']}", "#FACC15")
+      ])
+    ),
+    aeroBtn(tr(st, "تصفير الإحصائيات", "Reset Statistics"), "reset_stats", "#3F111A", "#FCA5A5", "delete_outline", "#EF4444")
+  ])
+
+buildRulesScreen(st: Map) -> Map:
+  return ui.column(scroll: true, padding: 11, gap: 9, crossAlign: "stretch", children: [
+    headerBar(st, "قواعد سوليتير العنكبوت (ويندوز 7)", "How to Play Spider Solitaire"),
+    ui.box(
+      glass: true,
+      bg: "#CC072416",
+      borderColor: "#55EAB308",
+      borderWidth: 1.0,
+      radius: 15,
+      padding: 12,
+      child: ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text(tr(st, "🎯 الهدف من اللعبة", "🎯 Objective"), size: 13.0, weight: "bold", color: "#FACC15"),
+        ui.text(
+          tr(st, "كوّن 8 سلاسل متتالية كاملة من الملك إلى الآس (K → Q → J → 10 → ... → A) من نفس اللون لإزالتها من الطاولة والفوز!", "Build 8 complete descending sequences from King down to Ace (K → A) of the same suit to clear the board and win!"),
+          size: 11.4,
+          color: "#E2E8F0"
+        ),
+        ui.divider(color: "#33EAB308"),
+        ui.text(tr(st, "🃏 قواعد التحريك والنقل", "🃏 Moving Cards"), size: 13.0, weight: "bold", color: "#34D399"),
+        ui.text(
+          tr(st, "• يمكنك نقل أي ورقة فوق ورقة أكبر منها بدرجة واحدة (مثل 7 فوق 8 من أي لون).\n• يمكنك سحب مجموعة أوراق معاً فقط إذا كانت متسلسلة تنازلياً ومن نفس اللون (الأوراق المظلّلة قليلاً مقفلة).\n• اضغط على كومة السحب بالأسفل يميناً لتوزيع 10 أوراق جديدة (يجب ألا يكون هناك عمود فارغ).", "• Place any card onto a card one rank higher (e.g. 7 on 8 of any suit).\n• Move multiple cards together only when they form a descending same-suit run (dimmed cards are locked).\n• Tap the bottom-right Stock pile to deal 10 new cards (all 10 columns must have at least 1 card)."),
+          size: 11.2,
+          color: "#E2E8F0"
+        ),
+        ui.divider(color: "#33EAB308"),
+        ui.text(tr(st, "⭐ نظام النقاط (ويندوز 7 الأصلي)", "⭐ Classic Win7 Scoring"), size: 13.0, weight: "bold", color: "#38BDF8"),
+        ui.text(
+          tr(st, "تبدأ بـ 500 نقطة · تخصم نقطة واحدة (-1) لكل حركة أو تراجع · وتكسب +100 نقطة عند إكمال كل سلسلة (K→A)!", "Start with 500 points · -1 per move or undo · +100 bonus for every completed K→A suit run!"),
+          size: 11.2,
+          color: "#E2E8F0"
+        )
+      ])
+    )
+  ])
+
+toggleRow(st: Map, arLbl: String, enLbl: String, val: bool, keyName: String) -> Map:
+  return ui.box(
+    glass: true,
+    bg: "#CC072416",
+    borderColor: "#44EAB308",
+    borderWidth: 0.9,
+    radius: 12,
+    px: 11,
+    py: 9,
+    onTap: "toggle_bool",
+    payload: mkMap(["key", keyName]),
+    child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+      ui.expanded(child: ui.text(tr(st, arLbl, enLbl), size: 12.0, weight: "bold", color: "#ECFDF5", maxLines: 2, overflow: "ellipsis")),
+      ui.box(bg: if val: "#10B981" else: "#1E293B", radius: 9, px: 10, py: 4, child: ui.text(if val: tr(st, "مفعّل", "ON") else: tr(st, "متوقف", "OFF"), size: 10.2, weight: "bold", color: if val: "#022C22" else: "#94A3B8"))
+    ])
+  )
+
+buildSettingsScreen(st: Map) -> Map:
+  return ui.column(scroll: true, padding: 11, gap: 9, crossAlign: "stretch", children: [
+    headerBar(st, "إعدادات اللعبة", "Game Options"),
+    toggleRow(st, "النقل الذكي بضغطة واحدة (ينقل السلسلة تلقائياً لأفضل عمود مطابق)", "Smart 1-Tap Move (auto-moves run to best same-suit column)", st["quickTap"] == true, "quickTap"),
+    toggleRow(st, "الاهتزاز اللمسي عند تحريك الأوراق", "Haptic Feedback on Card Moves", st["haptics"] == true, "haptics"),
+    aeroBtn(tr(st, "تبديل اللغة إلى الإنجليزية (English)", "Switch Language to Arabic (العربية)"), "toggle_lang", "#113624", "#FACC15", "translate", "#EAB308")
+  ])
+
+# =============================================================================
+# ROOT RENDER & ACTION DISPATCHER
+# =============================================================================
+
+render(rawState: Map) async -> Future<Map>:
+  st = await hydrateState(rawState)
+  scr = "{st['screen']}"
+  var content = buildMenuScreen(st)
+  if scr == "game":
+    content = buildGameScreen(st)
+  else if scr == "stats":
+    content = buildStatsScreen(st)
+  else if scr == "rules":
+    content = buildRulesScreen(st)
+  else if scr == "settings":
+    content = buildSettingsScreen(st)
+
+  return ui.page(
+    title: tr(st, "سوليتير العنكبوت", "Spider Solitaire"),
+    theme: "dark",
+    rtl: isAr(st),
+    bg: "#072B19",
+    canPop: scr == "menu",
+    onBack: "go_back",
+    body: ui.safeArea(child: content)
+  )
+
+onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
+  var st = await hydrateState(rawState)
+
+  if action == "go_back":
+    if "{st['screen']}" != "menu":
+      st["screen"] = "menu"
+      st["showThemeSheet"] = false
+      await saveProgress(st)
+    return st
+
+  if action == "go_screen":
+    scr = "{payload['screen']}"
+    if scr.isNotEmpty:
+      st["screen"] = scr
+      st["toast"] = ""
+      st["showThemeSheet"] = false
+      await saveProgress(st)
+    return st
+
+  if action == "toggle_lang":
+    st["lang"] = if isAr(st): "en" else: "ar"
+    await saveProgress(st)
+    return st
+
+  if action == "set_str":
+    k = "{payload['key']}"
+    v = "{payload['val']}"
+    if k.isNotEmpty:
+      st[k] = v
+      await saveProgress(st)
+    return st
+
+  if action == "toggle_bool":
+    k = "{payload['key']}"
+    if k.isNotEmpty:
+      st[k] = not (st[k] == true)
+      await saveProgress(st)
+    return st
+
+  if action == "toggle_themes":
+    st["showThemeSheet"] = not (st["showThemeSheet"] == true)
+    return st
+
+  if action == "reset_stats":
+    st["gamesPlayed1"] = 0
+    st["gamesWon1"] = 0
+    st["bestScore1"] = 0
+    st["gamesPlayed2"] = 0
+    st["gamesWon2"] = 0
+    st["bestScore2"] = 0
+    st["gamesPlayed4"] = 0
+    st["gamesWon4"] = 0
+    st["bestScore4"] = 0
+    st["winStreak"] = 0
+    st["bestStreak"] = 0
+    await saveProgress(st)
+    return st
+
+  if action == "start_new_game":
+    suits = asInt(payload["suits"], asInt(st["suitMode"], 1))
+    st = startNewSpiderDeal(st, suits)
+    st["screen"] = "game"
+    await saveProgress(st)
+    return st
+
+  if action == "resume_game":
+    if asList(st["columns"]).length == 10:
+      st["screen"] = "game"
+      st["toast"] = ""
+    return st
+
+  # --- GAME TICK: CASCADE DEAL ANIMATION + CELEBRATION + FIREWORKS + CLOCK ---
+  if action == "game_tick":
+    if "{st['screen']}" != "game":
+      return st
+    if st["won"] == true:
+      st["fireworkTick"] = asInt(st["fireworkTick"], 0) + 1
+      return st
+
+    var dealQ = asList(st["dealAnimQueue"])
+    if dealQ.length > 0:
+      # Deal next card smoothly into column (10 - dealQ.length)
+      colIdx = 10 - dealQ.length
+      nextRaw = asInt(dealQ[0], 0)
+      dealQ.removeAt(0)
+      st["dealAnimQueue"] = dealQ
+      var cols = asList(st["columns"])
+      var targetCol = copyIntList(asList(cols[colIdx]))
+      targetCol.add(encodeCard(nextRaw, true))
+      cols[colIdx] = targetCol
+      st["columns"] = cols
+      st["lastLandedCol"] = colIdx
+      checkAndClearCompletedRun(st, colIdx)
+      if dealQ.length == 0:
+        await saveProgress(st)
+      return st
+
+    ct = asInt(st["celebrateTicks"], 0)
+    if ct > 0:
+      st["celebrateTicks"] = ct - 1
+      if ct - 1 == 0:
+        st["celebrateText"] = ""
+      return st
+
+    st["lastLandedCol"] = -1
+    st["elapsedSec"] = asInt(st["elapsedSec"], 0) + 1
+    return st
+
+  # --- TAP ON A TABLEAU CARD (SMART 1-TAP MOVE OR SELECT/DROP) ---
+  if action == "tap_card":
+    if st["won"] == true or asList(st["dealAnimQueue"]).length > 0:
+      return st
+    colIdx = asInt(payload["col"], -1)
+    cardIdx = asInt(payload["idx"], -1)
+    if colIdx < 0 or colIdx >= 10:
+      return st
+    st["toast"] = ""
+    st["showThemeSheet"] = false
+    suitMode = asInt(st["suitMode"], 1)
+    cols = asList(st["columns"])
+    selCol = asInt(st["selCol"], -1)
+    selIdx = asInt(st["selIdx"], -1)
+
+    # 1. If a stack is already selected in another column, attempt to drop it here!
+    if selCol >= 0 and selCol != colIdx:
+      moved = executeMove(st, selCol, selIdx, colIdx)
+      if moved:
+        if st["haptics"] == true:
+          await rt.haptic("light")
+        await saveProgress(st)
+        return st
+
+    # 2. Clicking the exact already-selected card unselects it
+    if selCol == colIdx and selIdx == cardIdx:
+      st["selCol"] = -1
+      st["selIdx"] = -1
+      return st
+
+    # 3. Validate that (colIdx, cardIdx) is a movable same-suit descending run
+    clickedCol = asList(cols[colIdx])
+    if not isMovableRun(clickedCol, cardIdx, suitMode):
+      st["selCol"] = -1
+      st["selIdx"] = -1
+      st["toast"] = tr(st, "يمكن تحريك الأوراق المتسلسلة من نفس اللون فقط", "Only same-suit descending sequences can move together")
+      return st
+
+    # 4. Smart 1-Tap Auto-Move (Windows 7 tactile feel!)
+    if st["quickTap"] == true and selCol < 0:
+      movingCard = asInt(clickedCol[cardIdx], 0)
+      mSuit = cardSuit(movingCard, suitMode)
+      var sameSuitDst = -1
+      var anyNonEmptyDst = -1
+      var nonEmptyCount = 0
+      var emptyDst = -1
+      var d = 0
+      while d < 10:
+        if d != colIdx:
+          dCol = asList(cols[d])
+          if canPlaceOnColumn(dCol, movingCard):
+            if dCol.length == 0:
+              if emptyDst < 0:
+                emptyDst = d
+            else:
+              nonEmptyCount = nonEmptyCount + 1
+              anyNonEmptyDst = d
+              topD = asInt(dCol[dCol.length - 1], 0)
+              if cardSuit(topD, suitMode) == mSuit and sameSuitDst < 0:
+                sameSuitDst = d
+        d = d + 1
+
+      var autoTarget = -1
+      if sameSuitDst >= 0:
+        autoTarget = sameSuitDst
+      else if nonEmptyCount == 1:
+        autoTarget = anyNonEmptyDst
+      else if nonEmptyCount == 0 and emptyDst >= 0 and cardIdx > 0:
+        autoTarget = emptyDst
+
+      if autoTarget >= 0:
+        if executeMove(st, colIdx, cardIdx, autoTarget):
+          if st["haptics"] == true:
+            await rt.haptic("light")
+          await saveProgress(st)
+          return st
+
+    # 5. Otherwise select & highlight the movable run + valid target columns!
+    st["selCol"] = colIdx
+    st["selIdx"] = cardIdx
+    st["hintSrcCol"] = -1
+    st["hintDstCol"] = -1
+    if st["haptics"] == true:
+      await rt.haptic("selection")
+    return st
+
+  # --- TAP ON AN EMPTY COLUMN SLOT ---
+  if action == "tap_empty_col":
+    if st["won"] == true or asList(st["dealAnimQueue"]).length > 0:
+      return st
+    dstCol = asInt(payload["col"], -1)
+    selCol = asInt(st["selCol"], -1)
+    selIdx = asInt(st["selIdx"], -1)
+    if selCol >= 0 and dstCol >= 0 and dstCol < 10:
+      if executeMove(st, selCol, selIdx, dstCol):
+        if st["haptics"] == true:
+          await rt.haptic("light")
+        await saveProgress(st)
+    return st
+
+  # --- DEAL 10 NEW CARDS FROM BOTTOM-RIGHT STOCK PILE (CASCADE ANIMATION!) ---
+  if action == "deal_stock_row":
+    if st["won"] == true or asList(st["dealAnimQueue"]).length > 0:
+      return st
+    var stock = copyIntList(asList(st["stock"]))
+    if stock.length < 10:
+      st["toast"] = tr(st, "لا توجد أوراق متبقية في كومة السحب", "No remaining cards in Stock pile")
+      return st
+    cols = asList(st["columns"])
+    var emptyCount = 0
+    var totalTableau = 0
+    for cList in cols:
+      cl = asList(cList)
+      totalTableau = totalTableau + cl.length
+      if cl.length == 0:
+        emptyCount = emptyCount + 1
+    if emptyCount > 0 and totalTableau >= 10:
+      st["toast"] = tr(st, "قاعدة ويندوز 7: املأ الأعمدة الفارغة أولاً قبل توزيع صف جديد!", "Win7 Rule: Fill every empty column before dealing a new row!")
+      return st
+
+    pushUndoSnapshot(st)
+    var batch = []
+    var i = 0
+    while i < 10:
+      batch.add(asInt(stock[stock.length - 1], 0))
+      stock.removeAt(stock.length - 1)
+      i = i + 1
+    st["stock"] = stock
+    st["selCol"] = -1
+    st["selIdx"] = -1
+    st["hintSrcCol"] = -1
+    st["hintDstCol"] = -1
+    st["toast"] = ""
+
+    # Deal card 0 immediately & queue cards 1..9 for silky Windows 7 cascading animation!
+    var colsMut = asList(st["columns"])
+    var c0 = copyIntList(asList(colsMut[0]))
+    c0.add(encodeCard(asInt(batch[0], 0), true))
+    colsMut[0] = c0
+    st["columns"] = colsMut
+    st["lastLandedCol"] = 0
+    checkAndClearCompletedRun(st, 0)
+
+    var remQ = []
+    var qi = 1
+    while qi < 10:
+      remQ.add(asInt(batch[qi], 0))
+      qi = qi + 1
+    st["dealAnimQueue"] = remQ
+    if st["haptics"] == true:
+      await rt.haptic("medium")
+    return st
+
+  # --- UNLIMITED UNDO ---
+  if action == "undo_move":
+    if asList(st["dealAnimQueue"]).length > 0:
+      return st
+    var uStack = asList(st["undoStack"])
+    if uStack.length == 0:
+      st["toast"] = tr(st, "لا توجد حركات للتراجع عنها", "No moves to undo")
+      return st
+    snap = uStack[uStack.length - 1] as Map
+    uStack.removeAt(uStack.length - 1)
+    st["undoStack"] = uStack
+    st["columns"] = snap["columns"]
+    st["stock"] = snap["stock"]
+    st["completedSuits"] = snap["completedSuits"]
+    scPrev = asInt(snap["score"], 500) - 1
+    st["score"] = if scPrev < 0: 0 else: scPrev
+    st["moves"] = asInt(snap["moves"], 0)
+    st["won"] = false
+    st["selCol"] = -1
+    st["selIdx"] = -1
+    st["hintSrcCol"] = -1
+    st["hintDstCol"] = -1
+    st["toast"] = tr(st, "↩ تم التراجع عن آخر حركة", "↩ Undid last move")
+    await saveProgress(st)
+    return st
+
+  # --- SMART GLOWING HINT ---
+  if action == "smart_hint":
+    if st["won"] == true:
+      return st
+    h = findBestHint(st)
+    if h["found"] == true:
+      sC = asInt(h["srcCol"], -1)
+      sI = asInt(h["srcIdx"], -1)
+      dC = asInt(h["dstCol"], -1)
+      st["hintSrcCol"] = sC
+      st["hintSrcIdx"] = sI
+      st["hintDstCol"] = dC
+      st["selCol"] = sC
+      st["selIdx"] = sI
+      cols = asList(st["columns"])
+      mCard = asInt(asList(cols[sC])[sI], 0)
+      suitMode = asInt(st["suitMode"], 1)
+      mTxt = "{rankLabel(cardRank(mCard))}{suitSymbol(cardSuit(mCard, suitMode))}"
+      dColList = asList(cols[dC])
+      if dColList.length == 0:
+        st["toast"] = tr(st, "💡 انقل {mTxt} إلى العمود الفارغ", "💡 Move {mTxt} to the empty column")
+      else:
+        dTop = asInt(dColList[dColList.length - 1], 0)
+        dTxt = "{rankLabel(cardRank(dTop))}{suitSymbol(cardSuit(dTop, suitMode))}"
+        st["toast"] = tr(st, "💡 انقل {mTxt} فوق {dTxt}", "💡 Move {mTxt} onto {dTxt}")
+    else:
+      if asList(st["stock"]).length >= 10:
+        st["toast"] = tr(st, "💡 لا توجد نقلة مفيدة — اضغط «توزيع +10» أسفل اليمين!", "💡 No helpful moves — tap Deal +10 at bottom-right!")
+      else:
+        st["toast"] = tr(st, "💡 لا توجد نقلات متاحة — جرّب «تراجع» أو ابدأ لعبة جديدة.", "💡 No moves left — try Undo or start a New Deal.")
+    return st
+
+  return st

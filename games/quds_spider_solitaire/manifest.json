@@ -1,0 +1,44 @@
+{
+  "format": "qapp",
+  "id": "org.quds.spider_solitaire",
+  "name": "Quds Spider Solitaire (Win7 Edition)",
+  "nameAr": "سوليتير العنكبوت · رونق ويندوز 7",
+  "version": "1.0.0",
+  "author": "Quds Runtime Studio",
+  "description": "Authentic Windows 7 Spider Solitaire crafted 100% in pure Quds! Features velvety Win7 emerald baize felt, frosted Aero glass HUD, 1/2/4-suit modes, 104-card rules with locked-card shading, cascading 10-card stock deal animation, instant K-to-A run completion celebration + Win7 fireworks victory show, smart 1-tap auto-move, glowing smart hints, unlimited Undo, 3 classic felt themes, 3 classic card backs, auto-resume saved game, and full Arabic RTL / English LTR UI.",
+  "descriptionAr": "لعبة سوليتير العنكبوت الكلاسيكية برونق وحركات ويندوز 7 الأصلية، مكتوبة 100% بلغة قدس الخالصة! تضم بساط الزمرد المخملي وشريط Aero الزجاجي، 3 مستويات (لون واحد / لونان / 4 ألوان)، 104 أوراق بقواعد ويندوز 7 الدقيقة وتظليل الكروت المقفلة، حركة توزيع متتابعة من كومة السحب، احتفالية إكمال السلسلة (K→A) مع ألعاب نارية عند الفوز، نقل ذكي بضغطة واحدة، تلميح متوهّج، تراجع غير محدود، 3 طاولات و3 ظهور بطاقات كلاسيكية، وحفظ تلقائي للمباراة.",
+  "category": "game",
+  "tags": [
+    "game",
+    "cards",
+    "solitaire",
+    "spider",
+    "windows7",
+    "classic",
+    "offline",
+    "arabic",
+    "pure-quds"
+  ],
+  "accentColor": "#10B981",
+  "entryPoint": "main.quds",
+  "runtimeType": "ui",
+  "profile": "ui",
+  "compatibility": {
+    "minRuntime": "1.2.0",
+    "languageSpec": "1.2",
+    "bytecodeAbi": 1
+  },
+  "requiredCapabilities": [
+    "storage"
+  ],
+  "optionalCapabilities": [],
+  "supportedPlatforms": [
+    "android",
+    "ios",
+    "web",
+    "linux",
+    "windows",
+    "macos"
+  ],
+  "compactControls": true
+}
