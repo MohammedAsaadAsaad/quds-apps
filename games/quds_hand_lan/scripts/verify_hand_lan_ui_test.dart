@@ -8,13 +8,13 @@ import 'package:quds_codepush_flutter/quds_codepush_flutter.dart';
 
 void main() {
   testWidgets(
-    'Quds Hand LAN v1.0.0 renders Menu, Rules, Stats, Settings & Live Solo Table with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR & EN)',
+    'Quds Hand LAN v2.0.0 (100% Pure Quds) renders Menu, Host Lobby, Join Lobby, Live Royal Felt Table, Rules, Stats & Settings with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR & EN)',
     (tester) async {
       const qappPath =
-          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_hand_lan/dist/quds_hand_lan_v1.0.0.qapp';
+          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_hand_lan/dist/quds_hand_lan_v2.0.0.qapp';
       final raw = File(qappPath).readAsBytesSync();
       final decoded = QappCodec.decode(raw);
-      final tmpWork = Directory.systemTemp.createTempSync('hand_lan_ui_verify_');
+      final tmpWork = Directory.systemTemp.createTempSync('hand_lan_v2_ui_');
 
       final flutterErrors = <String>[];
       var curStep = 'init';
@@ -70,20 +70,50 @@ void main() {
             await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_${scr}_ar', true);
           }
 
-          // Live Solo Hand Table
-          final r = await tester.runAsync(
-              () => runner!.dispatchAction('start_table', st, {'mode': 'solo'}));
+          // Host Lobby
+          var r = await tester.runAsync(() => runner!
+              .dispatchAction('start_host_lobby', st, {'port': 0, 'discovery': false}));
+          st = r!.state ?? st;
+          await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_host_lobby_ar', true);
+
+          // Join Lobby
+          r = await tester.runAsync(
+              () => runner!.dispatchAction('start_join_lobby', st, const {}));
+          st = r!.state ?? st;
+          await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_join_lobby_ar', true);
+
+          // Live Royal Felt Solo Table (100% pure Quds UI!)
+          r = await tester.runAsync(
+              () => runner!.dispatchAction('start_solo', st, const {}));
           st = r!.state ?? st;
           await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_table_ar', true);
+
+          // Toggle Emotes + Scoreboard on live table
+          r = await tester.runAsync(
+              () => runner!.dispatchAction('toggle_emotes', st, const {}));
+          st = r!.state ?? st;
+          r = await tester.runAsync(
+              () => runner!.dispatchAction('toggle_scores', st, const {}));
+          st = r!.state ?? st;
+          await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_table_overlays_ar', true);
+
+          // Back to menu
+          r = await tester.runAsync(
+              () => runner!.dispatchAction('leave_lan', st, const {}));
+          st = r!.state ?? st;
         }
 
-        // Verify English LTR rendering on tight 360x640 viewport
+        // Verify English LTR on tight 360x640 viewport (Menu + Live Table)
         tester.view.physicalSize = const Size(360, 640);
-        var r = await tester.runAsync(() => runner!.dispatchAction('toggle_lang', st, const {}));
-        st = r!.state ?? st;
-        r = await tester.runAsync(() => runner!.dispatchAction('go_screen', st, {'screen': 'menu'}));
+        var r = await tester.runAsync(
+            () => runner!.dispatchAction('toggle_lang', st, const {}));
         st = r!.state ?? st;
         await pumpTree(r.uiTree as Map<Object?, Object?>, '360x640_menu_en', false);
+
+        r = await tester.runAsync(
+            () => runner!.dispatchAction('start_solo', st, const {}));
+        st = r!.state ?? st;
+        await pumpTree(r.uiTree as Map<Object?, Object?>, '360x640_table_en', false);
 
         expect(flutterErrors, isEmpty, reason: 'Flutter UI errors: $flutterErrors');
       } finally {

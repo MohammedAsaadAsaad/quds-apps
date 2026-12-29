@@ -1,7 +1,14 @@
 use quds:ui as ui
 use quds:storage as storage
+use quds:lan as lan
 
-SAVE_KEY = "quds_hand_lan_save_v1"
+SAVE_KEY = "quds_hand_lan_save_v2"
+APP_LAN_ID = "org.quds.hand_lan"
+DEFAULT_PORT = 41975
+
+# =============================================================================
+# CORE HELPERS & PERSISTENT STATE
+# =============================================================================
 
 mkMap(pairs: List) -> Map:
   m = map:
@@ -12,6 +19,9 @@ mkMap(pairs: List) -> Map:
     m["{pairs[i]}"] = pairs[i + 1]
     i = i + 2
   return m
+
+idiv(a: int, b: int) -> int:
+  return ((a - (a % b)) / b).toInt()
 
 isAr(st: Map) -> bool:
   return "{st['lang']}" != "en"
@@ -25,6 +35,40 @@ asInt(v: dynamic, defVal: int = 0) -> int:
   if v is num:
     return (v as num).toInt()
   return defVal
+
+asList(v: dynamic) -> List:
+  if v is List:
+    return v as List
+  return []
+
+copyIntList(src: List) -> List:
+  var out = []
+  for x in src:
+    out.add(asInt(x, 0))
+  return out
+
+listContainsInt(arr: List, target: int) -> bool:
+  for x in arr:
+    if asInt(x, -999) == target:
+      return true
+  return false
+
+removeIntOnce(arr: List, target: int) -> List:
+  var out = []
+  var removed = false
+  for x in arr:
+    v = asInt(x, -999)
+    if (not removed) and v == target:
+      removed = true
+    else:
+      out.add(v)
+  return out
+
+removeIntList(arr: List, toRemove: List) -> List:
+  var cur = copyIntList(arr)
+  for r in toRemove:
+    cur = removeIntOnce(cur, asInt(r, -999))
+  return cur
 
 defaultState() -> Map:
   return mkMap([
@@ -45,7 +89,26 @@ defaultState() -> Map:
     "matchesWon", 0,
     "pureHands", 0,
     "roundsPlayed", 0,
-    "toast", ""
+    "sortMode", "suit",
+    "rngSeed", 7919,
+    "toast", "",
+    "showScores", false,
+    "showEmotes", false,
+    "lastEmote", "",
+    "lanRole", "none",
+    "lanIp", "127.0.0.1",
+    "lanPort", DEFAULT_PORT,
+    "lanIps", [],
+    "lanGateway", "192.168.43.1",
+    "manualIp", "192.168.43.1",
+    "lanRooms", [],
+    "lanPeers", mkMap([]),
+    "lanConnected", false,
+    "lanStatusText", "",
+    "match", null,
+    "clientView", null,
+    "selectedIds", [],
+    "stagedMelds", []
   ])
 
 hydrateState(raw: Map) async -> Future<Map>:
@@ -75,13 +138,926 @@ saveProgress(st: Map) async -> Future<void>:
     "roundsWon", st["roundsWon"],
     "matchesWon", st["matchesWon"],
     "pureHands", st["pureHands"],
-    "roundsPlayed", st["roundsPlayed"]
+    "roundsPlayed", st["roundsPlayed"],
+    "sortMode", st["sortMode"],
+    "manualIp", st["manualIp"]
   ])
   storage.set(SAVE_KEY, data)
 
 # =============================================================================
-# SHARED ROYAL EMERALD & GOLD GLASSMORPHIC UI PRIMITIVES
+# 108-CARD DECK & AUTHENTIC ARAB/LEVANTINE HAND RULES ENGINE (100% PURE QUDS)
+# Card ID encoding:
+#   0..103 => 2 standard 52-card decks:
+#     local = id % 52
+#     suit  = idiv(local, 13)   (0=Spades, 1=Hearts, 2=Diamonds, 3=Clubs)
+#     rank  = (local % 13) + 1  (1=A, 2..10, 11=J, 12=Q, 13=K)
+#   104..107 => 4 Jokers (suit=4, rank=0)
 # =============================================================================
+
+isJoker(id: int) -> bool:
+  return id >= 104
+
+cardSuit(id: int) -> int:
+  if id >= 104:
+    return 4
+  return idiv(id % 52, 13)
+
+cardRank(id: int) -> int:
+  if id >= 104:
+    return 0
+  return ((id % 52) % 13) + 1
+
+cardDeadwood(id: int) -> int:
+  if id >= 104:
+    return 25
+  r = cardRank(id)
+  if r == 1:
+    return 11
+  if r >= 10:
+    return 10
+  return r
+
+suitSymbol(suit: int) -> String:
+  if suit == 0:
+    return "♠"
+  if suit == 1:
+    return "♥"
+  if suit == 2:
+    return "♦"
+  if suit == 3:
+    return "♣"
+  return "★"
+
+rankLabel(rank: int) -> String:
+  if rank == 1:
+    return "A"
+  if rank == 11:
+    return "J"
+  if rank == 12:
+    return "Q"
+  if rank == 13:
+    return "K"
+  if rank == 0:
+    return "★"
+  return "{rank}"
+
+isRedSuit(suit: int) -> bool:
+  return suit == 1 or suit == 2
+
+nextRng(seed: int) -> int:
+  var s = (seed * 1103515245 + 12345) % 2147483647
+  if s < 0:
+    s = -s
+  return s
+
+sortHandCards(cards: List, mode: String) -> List:
+  var arr = copyIntList(cards)
+  n = arr.length
+  var i = 1
+  while i < n:
+    cur = asInt(arr[i], 0)
+    curKey = if mode == "rank": (if isJoker(cur): 999 else: cardRank(cur) * 10 + cardSuit(cur)) else: (if isJoker(cur): 999 else: cardSuit(cur) * 20 + cardRank(cur))
+    var j = i - 1
+    var done = false
+    while j >= 0 and (not done):
+      v = asInt(arr[j], 0)
+      vKey = if mode == "rank": (if isJoker(v): 999 else: cardRank(v) * 10 + cardSuit(v)) else: (if isJoker(v): 999 else: cardSuit(v) * 20 + cardRank(v))
+      if vKey > curKey:
+        arr[j + 1] = v
+        j = j - 1
+      else:
+        done = true
+    arr[j + 1] = cur
+    i = i + 1
+  return arr
+
+buildShuffledDeck(seedIn: int) -> Map:
+  var deck = []
+  var i = 0
+  while i < 108:
+    deck.add(i)
+    i = i + 1
+  var seed = nextRng(seedIn + 37)
+  var k = 107
+  while k > 0:
+    seed = nextRng(seed)
+    j = seed % (k + 1)
+    tmp = deck[k]
+    deck[k] = deck[j]
+    deck[j] = tmp
+    k = k - 1
+  return mkMap(["deck", deck, "seed", seed])
+
+# Validates a Set (3 or 4 cards of same rank & distinct suits + jokers)
+validateSet(cards: List) -> Map:
+  n = cards.length
+  if n < 3 or n > 4:
+    return mkMap(["valid", false])
+  var naturals = []
+  var jokers = []
+  for x in cards:
+    cid = asInt(x, 0)
+    if isJoker(cid):
+      jokers.add(cid)
+    else:
+      naturals.add(cid)
+  if naturals.length == 0:
+    return mkMap(["valid", false])
+  targetRank = cardRank(asInt(naturals[0], 0))
+  var seenSuits = []
+  for x in naturals:
+    cid = asInt(x, 0)
+    if cardRank(cid) != targetRank:
+      return mkMap(["valid", false])
+    s = cardSuit(cid)
+    if listContainsInt(seenSuits, s):
+      return mkMap(["valid", false])
+    seenSuits.add(s)
+  var ordered = sortHandCards(naturals, "suit")
+  for jk in jokers:
+    ordered.add(jk)
+  var rankPts = targetRank
+  if targetRank == 1:
+    rankPts = 11
+  else if targetRank >= 10:
+    rankPts = 10
+  return mkMap(["valid", true, "kind", "set", "points", rankPts * n, "ordered", ordered])
+
+# Validates a Run (3+ consecutive same suit, Ace-low or Ace-high, Jokers fill gaps)
+tryValidateRunMode(naturals: List, jokers: List, aceHigh: bool) -> Map:
+  total = naturals.length + jokers.length
+  if total < 3 or total > 13:
+    return mkMap(["valid", false])
+  # Map each natural card to its run value & check uniqueness
+  var pairs = []
+  var seenVals = []
+  for x in naturals:
+    cid = asInt(x, 0)
+    r = cardRank(cid)
+    val = if (aceHigh and r == 1): 14 else: r
+    if listContainsInt(seenVals, val):
+      return mkMap(["valid", false])
+    seenVals.add(val)
+    pairs.add(mkMap(["id", cid, "val", val]))
+
+  # Sort pairs by val ascending
+  var i = 1
+  while i < pairs.length:
+    cur = pairs[i] as Map
+    curV = asInt(cur["val"], 0)
+    var j = i - 1
+    var done = false
+    while j >= 0 and (not done):
+      pv = pairs[j] as Map
+      if asInt(pv["val"], 0) > curV:
+        pairs[j + 1] = pv
+        j = j - 1
+      else:
+        done = true
+    pairs[j + 1] = cur
+    i = i + 1
+
+  minV = asInt((pairs[0] as Map)["val"], 1)
+  maxV = asInt((pairs[pairs.length - 1] as Map)["val"], 1)
+  span = maxV - minV + 1
+  gaps = span - pairs.length
+  if gaps > jokers.length:
+    return mkMap(["valid", false])
+
+  maxBound = if aceHigh: 14 else: 13
+  minBound = if aceHigh: 2 else: 1
+  remJokers = jokers.length - gaps
+
+  # Extend high first (better points!), then extend low
+  var hi = maxV
+  var lo = minV
+  var left = remJokers
+  while left > 0 and hi < maxBound:
+    hi = hi + 1
+    left = left - 1
+  while left > 0 and lo > minBound:
+    lo = lo - 1
+    left = left - 1
+  if left > 0:
+    return mkMap(["valid", false])
+
+  # Build ordered card list & calculate exact run points
+  var ordered = []
+  var jIdx = 0
+  var pIdx = 0
+  var pts = 0
+  var v = lo
+  while v <= hi:
+    if pIdx < pairs.length and asInt((pairs[pIdx] as Map)["val"], -1) == v:
+      ordered.add(asInt((pairs[pIdx] as Map)["id"], 0))
+      pIdx = pIdx + 1
+    else:
+      ordered.add(asInt(jokers[jIdx], 104))
+      jIdx = jIdx + 1
+    if v == 14:
+      pts = pts + 11
+    else if v == 1:
+      pts = pts + 1
+    else if v >= 10:
+      pts = pts + 10
+    else:
+      pts = pts + v
+    v = v + 1
+
+  return mkMap(["valid", true, "kind", "run", "points", pts, "ordered", ordered])
+
+validateRun(cards: List) -> Map:
+  if cards.length < 3 or cards.length > 13:
+    return mkMap(["valid", false])
+  var naturals = []
+  var jokers = []
+  for x in cards:
+    cid = asInt(x, 0)
+    if isJoker(cid):
+      jokers.add(cid)
+    else:
+      naturals.add(cid)
+  if naturals.length == 0:
+    return mkMap(["valid", false])
+  suit0 = cardSuit(asInt(naturals[0], 0))
+  for x in naturals:
+    if cardSuit(asInt(x, 0)) != suit0:
+      return mkMap(["valid", false])
+  hiRes = tryValidateRunMode(naturals, jokers, true)
+  loRes = tryValidateRunMode(naturals, jokers, false)
+  if hiRes["valid"] == true and loRes["valid"] == true:
+    if asInt(hiRes["points"], 0) >= asInt(loRes["points"], 0):
+      return hiRes
+    return loRes
+  if hiRes["valid"] == true:
+    return hiRes
+  return loRes
+
+validateMeld(cards: List) -> Map:
+  sRes = validateSet(cards)
+  if sRes["valid"] == true:
+    return sRes
+  return validateRun(cards)
+
+# Finds the best (highest-point) valid meld available inside a hand
+findBestMeldInHand(hand: List) -> Map:
+  var best = mkMap(["valid", false, "points", 0, "cards", []])
+  var jokers = []
+  var naturals = []
+  for x in hand:
+    cid = asInt(x, 0)
+    if isJoker(cid):
+      jokers.add(cid)
+    else:
+      naturals.add(cid)
+
+  # 1. Search Sets by rank (1..13)
+  var r = 1
+  while r <= 13:
+    var bySuit = mkMap([])
+    for x in naturals:
+      cid = asInt(x, 0)
+      if cardRank(cid) == r:
+        sk = "{cardSuit(cid)}"
+        if bySuit[sk] == null:
+          bySuit[sk] = cid
+    var cand = []
+    for k in bySuit.keys:
+      cand.add(asInt(bySuit[k], 0))
+    if cand.length >= 2 and cand.length < 4 and jokers.length > 0:
+      cand.add(asInt(jokers[0], 104))
+    if cand.length >= 3:
+      vr = validateSet(cand)
+      if vr["valid"] == true and asInt(vr["points"], 0) > asInt(best["points"], 0):
+        best = mkMap(["valid", true, "kind", "set", "points", vr["points"], "cards", vr["ordered"]])
+    r = r + 1
+
+  # 2. Search Runs by suit (0..3)
+  var s = 0
+  while s < 4:
+    var suitCards = []
+    for x in naturals:
+      cid = asInt(x, 0)
+      if cardSuit(cid) == s:
+        suitCards.add(cid)
+    if suitCards.length >= 2:
+      # Check both Ace-high (2..14) and Ace-low (1..13)
+      var modeIdx = 0
+      while modeIdx < 2:
+        aceHi = modeIdx == 0
+        var byVal = mkMap([])
+        for x in suitCards:
+          cid = asInt(x, 0)
+          rk = cardRank(cid)
+          vv = if (aceHi and rk == 1): 14 else: rk
+          if byVal["{vv}"] == null:
+            byVal["{vv}"] = cid
+        loB = if aceHi: 2 else: 1
+        hiB = if aceHi: 14 else: 13
+        var startV = loB
+        while startV <= hiB - 2:
+          var runCards = []
+          var usedJ = 0
+          var v = startV
+          var stopped = false
+          while v <= hiB and (not stopped):
+            if byVal["{v}"] != null:
+              runCards.add(asInt(byVal["{v}"], 0))
+            else if usedJ < jokers.length and runCards.length > 0:
+              runCards.add(asInt(jokers[usedJ], 104))
+              usedJ = usedJ + 1
+            else:
+              stopped = true
+            if runCards.length >= 3:
+              vr = validateRun(runCards)
+              if vr["valid"] == true and asInt(vr["points"], 0) > asInt(best["points"], 0):
+                best = mkMap(["valid", true, "kind", "run", "points", vr["points"], "cards", vr["ordered"]])
+            v = v + 1
+          startV = startV + 1
+        modeIdx = modeIdx + 1
+    s = s + 1
+
+  return best
+
+# Finds all non-overlapping valid melds in a hand (greedy highest-point first)
+findAllMeldsInHand(hand: List) -> Map:
+  var rem = copyIntList(hand)
+  var melds = []
+  var totalPts = 0
+  var guard = 0
+  while guard < 6:
+    best = findBestMeldInHand(rem)
+    if best["valid"] != true:
+      guard = 99
+    else:
+      cs = asList(best["cards"])
+      # Keep at least 1 card or allow 0 if finishing
+      if rem.length - cs.length < 0:
+        guard = 99
+      else:
+        melds.add(best)
+        totalPts = totalPts + asInt(best["points"], 0)
+        rem = removeIntList(rem, cs)
+        guard = guard + 1
+  return mkMap(["melds", melds, "totalPoints", totalPts, "remaining", rem])
+
+# =============================================================================
+# MATCH STATE CREATION, TURN ENGINE, SCORING & SMART AI BOTS (100% PURE QUDS)
+# =============================================================================
+
+botNameForSeat(st: Map, seatIdx: int) -> String:
+  if isAr(st):
+    if seatIdx == 1:
+      return "سارة (بوت)"
+    if seatIdx == 2:
+      return "طارق (بوت)"
+    return "نور (بوت)"
+  if seatIdx == 1:
+    return "Sara (AI)"
+  if seatIdx == 2:
+    return "Tariq (AI)"
+  return "Noor (AI)"
+
+createSeat(idx: int, name: String, isBot: bool, peerId: String) -> Map:
+  return mkMap([
+    "idx", idx,
+    "name", name,
+    "isBot", isBot,
+    "peerId", peerId,
+    "hand", [],
+    "opened", false,
+    "score", 0,
+    "lastDelta", 0
+  ])
+
+dealNewRound(gm: Map, seedIn: int) -> Map:
+  shuf = buildShuffledDeck(seedIn)
+  var deck = asList(shuf["deck"])
+  newSeed = asInt(shuf["seed"], seedIn + 1)
+  seats = asList(gm["seats"])
+  n = seats.length
+  starter = asInt(gm["round"], 1) % n
+  var dIdx = 0
+  var newSeats = []
+  var s = 0
+  while s < n:
+    seat = seats[s] as Map
+    cnt = if s == starter: 15 else: 14
+    var hand = []
+    var c = 0
+    while c < cnt and dIdx < deck.length:
+      hand.add(asInt(deck[dIdx], 0))
+      dIdx = dIdx + 1
+      c = c + 1
+    hand = sortHandCards(hand, "suit")
+    ns = mkMap([
+      "idx", s,
+      "name", seat["name"],
+      "isBot", seat["isBot"],
+      "peerId", seat["peerId"],
+      "hand", hand,
+      "opened", false,
+      "score", asInt(seat["score"], 0),
+      "lastDelta", 0
+    ])
+    newSeats.add(ns)
+    s = s + 1
+
+  var stock = []
+  while dIdx < deck.length:
+    stock.add(asInt(deck[dIdx], 0))
+    dIdx = dIdx + 1
+
+  gm["seats"] = newSeats
+  gm["stock"] = stock
+  gm["discard"] = []
+  gm["tableMelds"] = []
+  gm["turn"] = starter
+  gm["phase"] = "play"
+  gm["roundOver"] = false
+  gm["matchOver"] = false
+  gm["roundWinner"] = -1
+  gm["winnerPureHand"] = false
+  gm["winnerJokerFinish"] = false
+  gm["seed"] = newSeed
+  gm["turnNotice"] = ""
+  return gm
+
+createMatchState(st: Map, seatSpecs: List) -> Map:
+  var seats = []
+  var i = 0
+  while i < seatSpecs.length:
+    sp = seatSpecs[i] as Map
+    seats.add(createSeat(i, "{sp['name']}", sp["isBot"] == true, "{sp['peerId']}"))
+    i = i + 1
+  gm = mkMap([
+    "round", 1,
+    "totalRounds", asInt(st["totalRounds"], 5),
+    "openThreshold", asInt(st["openThreshold"], 51),
+    "partnership", st["partnership"] == true and seats.length == 4,
+    "seats", seats,
+    "stock", [],
+    "discard", [],
+    "tableMelds", [],
+    "turn", 0,
+    "phase", "play",
+    "roundOver", false,
+    "matchOver", false,
+    "roundWinner", -1,
+    "winnerPureHand", false,
+    "winnerJokerFinish", false,
+    "seed", asInt(st["rngSeed"], 7919) + 101,
+    "turnNotice", ""
+  ])
+  return dealNewRound(gm, asInt(st["rngSeed"], 7919) + 101)
+
+recycleStockIfNeeded(gm: Map) -> Map:
+  var stock = asList(gm["stock"])
+  if stock.length > 0:
+    return gm
+  var disc = asList(gm["discard"])
+  if disc.length <= 1:
+    return gm
+  top = asInt(disc[disc.length - 1], 0)
+  var pool = []
+  var i = 0
+  while i < disc.length - 1:
+    pool.add(asInt(disc[i], 0))
+    i = i + 1
+  # Shuffle recycled pool
+  var seed = nextRng(asInt(gm["seed"], 7919))
+  var k = pool.length - 1
+  while k > 0:
+    seed = nextRng(seed)
+    j = seed % (k + 1)
+    tmp = pool[k]
+    pool[k] = pool[j]
+    pool[j] = tmp
+    k = k - 1
+  gm["stock"] = pool
+  gm["discard"] = [top]
+  gm["seed"] = seed
+  return gm
+
+finishRoundScoring(st: Map, gm: Map, winnerIdx: int, pureHand: bool, jokerFinish: bool) -> Map:
+  seats = asList(gm["seats"])
+  mult = (if pureHand: 2 else: 1) * (if jokerFinish: 2 else: 1)
+  var i = 0
+  while i < seats.length:
+    seat = seats[i] as Map
+    if i == winnerIdx:
+      winBonus = if pureHand: -60 else: -30
+      seat["lastDelta"] = winBonus
+      seat["score"] = asInt(seat["score"], 0) + winBonus
+    else:
+      hand = asList(seat["hand"])
+      var pts = 0
+      if seat["opened"] != true:
+        pts = 100
+      else:
+        for c in hand:
+          pts = pts + cardDeadwood(asInt(c, 0))
+      delta = pts * mult
+      seat["lastDelta"] = delta
+      seat["score"] = asInt(seat["score"], 0) + delta
+    seats[i] = seat
+    i = i + 1
+
+  gm["seats"] = seats
+  gm["roundOver"] = true
+  gm["roundWinner"] = winnerIdx
+  gm["winnerPureHand"] = pureHand
+  gm["winnerJokerFinish"] = jokerFinish
+  curR = asInt(gm["round"], 1)
+  totR = asInt(gm["totalRounds"], 5)
+  gm["matchOver"] = curR >= totR
+  return gm
+
+# Authoritative game actions executed on gm state for seatIdx
+applyDrawStock(gm: Map, seatIdx: int) -> Map:
+  if gm["roundOver"] == true or asInt(gm["turn"], -1) != seatIdx or "{gm['phase']}" != "draw":
+    return mkMap(["ok", false, "msg", "not_draw_turn"])
+  recycleStockIfNeeded(gm)
+  var stock = copyIntList(asList(gm["stock"]))
+  if stock.length == 0:
+    return mkMap(["ok", false, "msg", "stock_empty"])
+  drawn = asInt(stock[stock.length - 1], 0)
+  stock.removeAt(stock.length - 1)
+  gm["stock"] = stock
+  seats = asList(gm["seats"])
+  seat = seats[seatIdx] as Map
+  var hand = copyIntList(asList(seat["hand"]))
+  hand.add(drawn)
+  seat["hand"] = hand
+  seats[seatIdx] = seat
+  gm["seats"] = seats
+  gm["phase"] = "play"
+  return mkMap(["ok", true, "drawn", drawn, "match", gm])
+
+applyDrawDiscard(gm: Map, seatIdx: int) -> Map:
+  if gm["roundOver"] == true or asInt(gm["turn"], -1) != seatIdx or "{gm['phase']}" != "draw":
+    return mkMap(["ok", false, "msg", "not_draw_turn"])
+  var disc = copyIntList(asList(gm["discard"]))
+  if disc.length == 0:
+    return mkMap(["ok", false, "msg", "discard_empty"])
+  drawn = asInt(disc[disc.length - 1], 0)
+  disc.removeAt(disc.length - 1)
+  gm["discard"] = disc
+  seats = asList(gm["seats"])
+  seat = seats[seatIdx] as Map
+  var hand = copyIntList(asList(seat["hand"]))
+  hand.add(drawn)
+  seat["hand"] = hand
+  seats[seatIdx] = seat
+  gm["seats"] = seats
+  gm["phase"] = "play"
+  return mkMap(["ok", true, "drawn", drawn, "match", gm])
+
+# Lays down a list of meld groups (each group is List<int> card IDs)
+applyLayMelds(gm: Map, seatIdx: int, groups: List) -> Map:
+  if gm["roundOver"] == true or asInt(gm["turn"], -1) != seatIdx or "{gm['phase']}" != "play":
+    return mkMap(["ok", false, "msg", "not_play_turn"])
+  if groups.length == 0:
+    return mkMap(["ok", false, "msg", "no_melds"])
+  seats = asList(gm["seats"])
+  seat = seats[seatIdx] as Map
+  var hand = copyIntList(asList(seat["hand"]))
+  wasOpened = seat["opened"] == true
+  var validated = []
+  var totalPts = 0
+  var totalCards = 0
+  var tempHand = copyIntList(hand)
+  for grp in groups:
+    gCards = copyIntList(asList(grp))
+    # Verify all cards exist in tempHand
+    for cid in gCards:
+      if not listContainsInt(tempHand, cid):
+        return mkMap(["ok", false, "msg", "card_missing"])
+      tempHand = removeIntOnce(tempHand, cid)
+    vr = validateMeld(gCards)
+    if vr["valid"] != true:
+      return mkMap(["ok", false, "msg", "invalid_meld"])
+    validated.add(vr)
+    totalPts = totalPts + asInt(vr["points"], 0)
+    totalCards = totalCards + gCards.length
+
+  # Pure Hand check: laying down entire hand (0 or 1 card remaining to discard) in a single turn before opening!
+  isPureHand = (not wasOpened) and tempHand.length <= 1
+  thr = asInt(gm["openThreshold"], 51)
+  if (not wasOpened) and (not isPureHand) and totalPts < thr:
+    return mkMap(["ok", false, "msg", "below_threshold", "points", totalPts, "threshold", thr])
+
+  var melds = asList(gm["tableMelds"])
+  for vr in validated:
+    mObj = mkMap([
+      "owner", seatIdx,
+      "kind", vr["kind"],
+      "cards", vr["ordered"]
+    ])
+    melds.add(mObj)
+  gm["tableMelds"] = melds
+  seat["hand"] = tempHand
+  seat["opened"] = true
+  seats[seatIdx] = seat
+  gm["seats"] = seats
+  if isPureHand:
+    gm["pendingPureHand"] = seatIdx
+
+  # If player emptied all cards directly by melding
+  if tempHand.length == 0:
+    finishRoundScoring(mkMap([]), gm, seatIdx, isPureHand, false)
+  return mkMap(["ok", true, "points", totalPts, "pureHand", isPureHand, "match", gm])
+
+# Attempts Joker Swap (1 natural card swaps a Joker in table meld) OR Lay-Off (adds cards to table meld)
+applyMeldInteract(gm: Map, seatIdx: int, meldIdx: int, cardIds: List) -> Map:
+  if gm["roundOver"] == true or asInt(gm["turn"], -1) != seatIdx or "{gm['phase']}" != "play":
+    return mkMap(["ok", false, "msg", "not_play_turn"])
+  seats = asList(gm["seats"])
+  seat = seats[seatIdx] as Map
+  if seat["opened"] != true:
+    return mkMap(["ok", false, "msg", "must_open_first"])
+  var melds = asList(gm["tableMelds"])
+  if meldIdx < 0 or meldIdx >= melds.length:
+    return mkMap(["ok", false, "msg", "bad_meld"])
+  if cardIds.length == 0:
+    return mkMap(["ok", false, "msg", "select_cards"])
+
+  meld = melds[meldIdx] as Map
+  mCards = copyIntList(asList(meld["cards"]))
+  var hand = copyIntList(asList(seat["hand"]))
+  for cid in cardIds:
+    if not listContainsInt(hand, asInt(cid, -1)):
+      return mkMap(["ok", false, "msg", "card_missing"])
+
+  # 1. Try Joker Swap if player selected 1 natural card and meld has a Joker!
+  if cardIds.length == 1 and (not isJoker(asInt(cardIds[0], 104))):
+    natId = asInt(cardIds[0], 0)
+    var jkIdx = -1
+    var k = 0
+    while k < mCards.length:
+      if isJoker(asInt(mCards[k], 0)) and jkIdx < 0:
+        jkIdx = k
+      k = k + 1
+    if jkIdx >= 0:
+      jkId = asInt(mCards[jkIdx], 104)
+      var swapped = copyIntList(mCards)
+      swapped[jkIdx] = natId
+      vrSwap = validateMeld(swapped)
+      if vrSwap["valid"] == true:
+        meld["cards"] = vrSwap["ordered"]
+        meld["kind"] = vrSwap["kind"]
+        melds[meldIdx] = meld
+        gm["tableMelds"] = melds
+        hand = removeIntOnce(hand, natId)
+        hand.add(jkId)
+        seat["hand"] = hand
+        seats[seatIdx] = seat
+        gm["seats"] = seats
+        return mkMap(["ok", true, "action", "joker_swap", "match", gm])
+
+  # 2. Try standard Lay-Off
+  var combined = copyIntList(mCards)
+  for cid in cardIds:
+    combined.add(asInt(cid, 0))
+  vrLay = validateMeld(combined)
+  if vrLay["valid"] != true:
+    return mkMap(["ok", false, "msg", "invalid_layoff"])
+  meld["cards"] = vrLay["ordered"]
+  meld["kind"] = vrLay["kind"]
+  melds[meldIdx] = meld
+  gm["tableMelds"] = melds
+  hand = removeIntList(hand, cardIds)
+  seat["hand"] = hand
+  seats[seatIdx] = seat
+  gm["seats"] = seats
+  if hand.length == 0:
+    isPure = asInt(gm["pendingPureHand"], -1) == seatIdx
+    finishRoundScoring(mkMap([]), gm, seatIdx, isPure, false)
+  return mkMap(["ok", true, "action", "layoff", "match", gm])
+
+applyDiscard(gm: Map, seatIdx: int, cardId: int) -> Map:
+  if gm["roundOver"] == true or asInt(gm["turn"], -1) != seatIdx or "{gm['phase']}" != "play":
+    return mkMap(["ok", false, "msg", "not_play_turn"])
+  seats = asList(gm["seats"])
+  seat = seats[seatIdx] as Map
+  var hand = copyIntList(asList(seat["hand"]))
+  if not listContainsInt(hand, cardId):
+    return mkMap(["ok", false, "msg", "card_missing"])
+  hand = removeIntOnce(hand, cardId)
+  seat["hand"] = hand
+  seats[seatIdx] = seat
+  gm["seats"] = seats
+
+  var disc = copyIntList(asList(gm["discard"]))
+  disc.add(cardId)
+  gm["discard"] = disc
+
+  if hand.length == 0:
+    isPure = asInt(gm["pendingPureHand"], -1) == seatIdx
+    jokerFin = isJoker(cardId)
+    finishRoundScoring(mkMap([]), gm, seatIdx, isPure, jokerFin)
+    return mkMap(["ok", true, "won", true, "pureHand", isPure, "jokerFinish", jokerFin, "match", gm])
+
+  # Advance turn
+  gm["pendingPureHand"] = -1
+  gm["turn"] = (seatIdx + 1) % seats.length
+  gm["phase"] = "draw"
+  return mkMap(["ok", true, "won", false, "match", gm])
+
+# Smart AI Bot executes 1 full turn cleanly
+runSmartBotTurn(gm: Map) -> Map:
+  var g = gm
+  if g["roundOver"] == true:
+    return g
+  var seats = asList(g["seats"])
+  turnIdx = asInt(g["turn"], 0)
+  var seat = seats[turnIdx] as Map
+  if seat["isBot"] != true:
+    return g
+
+  # Step 1: Draw (prefer discard if it improves meld points)
+  if "{g['phase']}" == "draw":
+    var tookDiscard = false
+    disc = asList(g["discard"])
+    if disc.length > 0:
+      topCard = asInt(disc[disc.length - 1], 0)
+      curHand0 = copyIntList(asList(seat["hand"]))
+      baseAll = findAllMeldsInHand(curHand0)
+      var testHand = copyIntList(curHand0)
+      testHand.add(topCard)
+      withDisc = findAllMeldsInHand(testHand)
+      if isJoker(topCard) or asInt(withDisc["totalPoints"], 0) > asInt(baseAll["totalPoints"], 0):
+        dr = applyDrawDiscard(g, turnIdx)
+        if dr["ok"] == true:
+          g = dr["match"] as Map
+          tookDiscard = true
+    if not tookDiscard:
+      sr = applyDrawStock(g, turnIdx)
+      if sr["ok"] == true:
+        g = sr["match"] as Map
+
+  if g["roundOver"] == true:
+    return g
+
+  # Step 2: Meld if possible
+  seats = asList(g["seats"])
+  seat = seats[turnIdx] as Map
+  curHand1 = copyIntList(asList(seat["hand"]))
+  found = findAllMeldsInHand(curHand1)
+  mList = asList(found["melds"])
+  totPts = asInt(found["totalPoints"], 0)
+  thr = asInt(g["openThreshold"], 51)
+  remCards = asList(found["remaining"])
+  canPure = (seat["opened"] != true) and remCards.length <= 1 and mList.length > 0
+
+  if mList.length > 0 and (seat["opened"] == true or canPure or totPts >= thr):
+    var groups = []
+    for mo in mList:
+      groups.add(asList((mo as Map)["cards"]))
+    lr = applyLayMelds(g, turnIdx, groups)
+    if lr["ok"] == true:
+      g = lr["match"] as Map
+
+  if g["roundOver"] == true:
+    return g
+
+  # Step 3: Lay-off single cards onto existing table melds if opened
+  seats = asList(g["seats"])
+  seat = seats[turnIdx] as Map
+  if seat["opened"] == true:
+    var handNow = copyIntList(asList(seat["hand"]))
+    if handNow.length > 1:
+      var tryIdx = 0
+      while tryIdx < handNow.length and handNow.length > 1 and g["roundOver"] != true:
+        cid = asInt(handNow[tryIdx], 0)
+        var laid = false
+        var mIdx = 0
+        tMelds = asList(g["tableMelds"])
+        while mIdx < tMelds.length and (not laid):
+          ir = applyMeldInteract(g, turnIdx, mIdx, [cid])
+          if ir["ok"] == true and "{ir['action']}" == "layoff":
+            g = ir["match"] as Map
+            laid = true
+            handNow = removeIntOnce(handNow, cid)
+          mIdx = mIdx + 1
+        if not laid:
+          tryIdx = tryIdx + 1
+
+  if g["roundOver"] == true:
+    return g
+
+  # Step 4: Discard highest deadwood non-joker card (or joker if last card!)
+  seats = asList(g["seats"])
+  seat = seats[turnIdx] as Map
+  finalHand = copyIntList(asList(seat["hand"]))
+  if finalHand.length > 0:
+    var bestDiscard = asInt(finalHand[0], 0)
+    var bestScore = -1
+    for x in finalHand:
+      cid = asInt(x, 0)
+      var sc = cardDeadwood(cid)
+      if isJoker(cid) and finalHand.length > 1:
+        sc = -10
+      if sc > bestScore:
+        bestScore = sc
+        bestDiscard = cid
+    dr2 = applyDiscard(g, turnIdx, bestDiscard)
+    if dr2["ok"] == true:
+      g = dr2["match"] as Map
+
+  return g
+
+# =============================================================================
+# ANTI-CHEAT PER-PEER PRIVATE SNAPSHOT BUILDER & LAN SYNC (100% PURE QUDS)
+# =============================================================================
+
+buildPrivateViewForSeat(gm: Map, seatIdx: int, theme: String, lastEmote: String) -> Map:
+  seats = asList(gm["seats"])
+  var publicSeats = []
+  var myHand = []
+  var myOpened = false
+  var i = 0
+  while i < seats.length:
+    s = seats[i] as Map
+    sh = asList(s["hand"])
+    if i == seatIdx:
+      myHand = copyIntList(sh)
+      myOpened = s["opened"] == true
+    publicSeats.add(mkMap([
+      "idx", i,
+      "name", s["name"],
+      "isBot", s["isBot"],
+      "opened", s["opened"],
+      "cardCount", sh.length,
+      "score", s["score"],
+      "lastDelta", s["lastDelta"]
+    ]))
+    i = i + 1
+
+  disc = asList(gm["discard"])
+  topDiscard = if disc.length > 0: asInt(disc[disc.length - 1], -1) else: -1
+  return mkMap([
+    "kind", "state_sync",
+    "mySeat", seatIdx,
+    "myHand", myHand,
+    "myOpened", myOpened,
+    "round", gm["round"],
+    "totalRounds", gm["totalRounds"],
+    "openThreshold", gm["openThreshold"],
+    "partnership", gm["partnership"],
+    "turn", gm["turn"],
+    "phase", gm["phase"],
+    "stockCount", asList(gm["stock"]).length,
+    "topDiscard", topDiscard,
+    "tableMelds", gm["tableMelds"],
+    "seats", publicSeats,
+    "roundOver", gm["roundOver"],
+    "matchOver", gm["matchOver"],
+    "roundWinner", gm["roundWinner"],
+    "winnerPureHand", gm["winnerPureHand"],
+    "winnerJokerFinish", gm["winnerJokerFinish"],
+    "theme", theme,
+    "lastEmote", lastEmote
+  ])
+
+syncAllLanPeers(st: Map) -> void:
+  if "{st['lanRole']}" != "host":
+    return
+  if st["match"] == null:
+    # Still in Host Lobby: broadcast lobby roster
+    peersMap = st["lanPeers"] as Map
+    var roster = [mkMap(["seat", 0, "name", "{st['playerName']}", "isHost", true])]
+    var idx = 1
+    for pid in peersMap.keys:
+      pInfo = peersMap[pid] as Map
+      roster.add(mkMap(["seat", idx, "name", "{pInfo['name']}", "isHost", false]))
+      idx = idx + 1
+    lan.setMeta(players: roster.length, maxPlayers: asInt(st["playerCount"], 4), roomName: "{st['roomName']}")
+    msg = mkMap(["kind", "lobby_sync", "roomName", "{st['roomName']}", "roster", roster, "maxPlayers", asInt(st["playerCount"], 4)])
+    lan.broadcast(data: msg)
+    return
+
+  gm = st["match"] as Map
+  seats = asList(gm["seats"])
+  var i = 0
+  while i < seats.length:
+    s = seats[i] as Map
+    pid = "{s['peerId']}"
+    if pid.isNotEmpty:
+      view = buildPrivateViewForSeat(gm, i, "{st['theme']}", "{st['lastEmote']}")
+      lan.send(peerId: pid, data: view)
+    i = i + 1
+
+# =============================================================================
+# SHARED ROYAL GLASSMORPHIC UI PRIMITIVES & FELT THEME PALETTE
+# =============================================================================
+
+feltColors(themeId: String) -> Map:
+  if themeId == "burgundy":
+    return mkMap(["bg1", "#2B0813", "bg2", "#4C1023", "panel", "#CC240710", "accent", "#F59E0B", "border", "#55F59E0B"])
+  if themeId == "sapphire":
+    return mkMap(["bg1", "#07152E", "bg2", "#0E2A57", "panel", "#CC07142B", "accent", "#38BDF8", "border", "#5538BDF8"])
+  return mkMap(["bg1", "#041C14", "bg2", "#093B2A", "panel", "#CC061912", "accent", "#EAB308", "border", "#55EAB308"])
 
 glassPanel(child: Map, pad: double = 11.0, borderCol: String = "#44EAB308", tap: String = "", pay: Map? = null) -> Map:
   return ui.box(
@@ -100,14 +1076,14 @@ actionBtn(txt: String, action: String, bg: String, fg: String, iconName: String 
   var kids = []
   if iconName.isNotEmpty:
     kids.add(ui.icon(iconName, size: 15, color: fg))
-  kids.add(ui.flexible(child: ui.text(txt, size: 11.6, weight: "bold", color: fg, maxLines: 1, overflow: "ellipsis")))
+  kids.add(ui.flexible(child: ui.text(txt, size: 11.4, weight: "bold", color: fg, maxLines: 1, overflow: "ellipsis")))
   return ui.box(
     bg: bg,
     borderColor: if border.isNotEmpty: border else: bg,
     borderWidth: if border.isNotEmpty: 1.0 else: 0.0,
-    radius: 12,
-    px: 10,
-    py: 8,
+    radius: 11,
+    px: 9,
+    py: 7,
     onTap: action,
     payload: pay,
     child: ui.row(mainSize: "min", gap: 5, crossAlign: "center", children: kids)
@@ -126,7 +1102,7 @@ pillOption(txt: String, active: bool, action: String, pay: Map, activeBg: String
     child: ui.text(txt, size: 11.2, weight: "bold", color: if active: activeFg else: "#CBD5E1", maxLines: 1, overflow: "ellipsis")
   )
 
-headerBar(st: Map, arTitle: String, enTitle: String) -> Map:
+headerBar(st: Map, arTitle: String, enTitle: String, backScreen: String = "menu") -> Map:
   return ui.box(
     bg: "#06150F",
     borderColor: "#44EAB308",
@@ -135,8 +1111,8 @@ headerBar(st: Map, arTitle: String, enTitle: String) -> Map:
     px: 10,
     py: 8,
     child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
-      actionBtn(tr(st, "رجوع", "Back"), "go_screen", "#11281F", "#FEF3C7", "arrow_back", "#44EAB308", mkMap(["screen", "menu"])),
-      ui.expanded(child: ui.text(tr(st, arTitle, enTitle), size: 15.0, weight: "bold", color: "#FEF3C7", maxLines: 1, overflow: "ellipsis")),
+      actionBtn(tr(st, "رجوع", "Back"), "go_screen", "#11281F", "#FEF3C7", "arrow_back", "#44EAB308", mkMap(["screen", backScreen])),
+      ui.expanded(child: ui.text(tr(st, arTitle, enTitle), size: 14.8, weight: "bold", color: "#FEF3C7", maxLines: 1, overflow: "ellipsis")),
       ui.box(
         bg: "#11281F",
         borderColor: "#EAB308",
@@ -175,7 +1151,64 @@ toggleRow(st: Map, arLabel: String, enLabel: String, val: bool, keyName: String)
   )
 
 # =============================================================================
-# SCREEN 1: MAIN MENU (HOST / JOIN LAN & HOTSPOT / SOLO AI + TABLE RULES)
+# CRISP LUXURY IVORY PLAYING CARD WIDGETS (100% PURE QUDS UI)
+# =============================================================================
+
+renderPlayingCard(cid: int, selected: bool, compact: bool, tapAction: String = "", pay: Map? = null) -> Map:
+  jk = isJoker(cid)
+  s = cardSuit(cid)
+  r = cardRank(cid)
+  sym = suitSymbol(s)
+  lbl = rankLabel(r)
+  ink = if jk: "#92400E" else: (if isRedSuit(s): "#DC2626" else: "#0F172A")
+  cardBg = if jk: (if selected: "#FDE68A" else: "#FEF3C7") else: (if selected: "#FEF9C3" else: "#FFFDF7")
+  bCol = if selected: "#FACC15" else: (if jk: "#D97706" else: "#CBD5E1")
+  bW = if selected: 2.4 else: 1.1
+
+  if compact:
+    return ui.box(
+      width: 34,
+      height: 46,
+      bg: cardBg,
+      borderColor: bCol,
+      borderWidth: bW,
+      radius: 7,
+      px: 2,
+      py: 2,
+      onTap: if tapAction.isNotEmpty: tapAction else: null,
+      payload: pay,
+      child: ui.column(align: "center", crossAlign: "center", gap: 0, children: [
+        ui.text(if jk: "JK" else: lbl, size: 10.2, weight: "bold", color: ink, align: "center", maxLines: 1),
+        ui.text(sym, size: 12.0, weight: "bold", color: ink, align: "center", maxLines: 1)
+      ])
+    )
+
+  return ui.box(
+    width: 52,
+    height: 76,
+    bg: cardBg,
+    borderColor: bCol,
+    borderWidth: bW,
+    radius: 10,
+    px: 4,
+    py: 4,
+    shadow: selected,
+    shadowColor: "#88FACC15",
+    shadowBlur: 10,
+    onTap: if tapAction.isNotEmpty: tapAction else: null,
+    payload: pay,
+    child: ui.column(align: "between", crossAlign: "stretch", children: [
+      ui.row(mainSize: "max", align: "between", crossAlign: "center", children: [
+        ui.text(if jk: "JK" else: lbl, size: 11.8, weight: "bold", color: ink, maxLines: 1),
+        ui.text(if selected: "✓" else: sym, size: 10.6, weight: "bold", color: if selected: "#B45309" else: ink, maxLines: 1)
+      ]),
+      ui.text(sym, size: 21.0, weight: "bold", color: ink, align: "center", maxLines: 1),
+      ui.text(if jk: "JOKER" else: "{lbl}{sym}", size: 8.6, weight: "bold", color: ink, align: "center", maxLines: 1)
+    ])
+  )
+
+# =============================================================================
+# SCREEN 1: MAIN MENU
 # =============================================================================
 
 buildMenuScreen(st: Map) -> Map:
@@ -186,19 +1219,18 @@ buildMenuScreen(st: Map) -> Map:
   isPart = st["partnership"] == true
 
   return ui.column(scroll: true, padding: 11, gap: 10, crossAlign: "stretch", children: [
-    # Luxury Hero Banner
     ui.box(
       radius: 18,
       borderColor: "#66EAB308",
       borderWidth: 1.1,
       bg: "#06150F",
       child: ui.column(crossAlign: "stretch", children: [
-        ui.image(asset: "assets/banner.jpg", height: 146, fit: "cover", radius: 17),
+        ui.image(asset: "assets/banner.jpg", height: 142, fit: "cover", radius: 17),
         ui.box(
           padding: 11,
           child: ui.column(gap: 6, crossAlign: "stretch", children: [
             ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
-              ui.expanded(child: ui.text(tr(st, "هاند قدس · شبكة محلية وهوتسبوت", "QUDS HAND · LAN & HOTSPOT"), size: 16.5, weight: "bold", color: "#FACC15", maxLines: 1, overflow: "ellipsis")),
+              ui.expanded(child: ui.text(tr(st, "هاند قدس · شبكة محلية وهوتسبوت", "QUDS HAND · LAN & HOTSPOT"), size: 16.0, weight: "bold", color: "#FACC15", maxLines: 1, overflow: "ellipsis")),
               ui.box(
                 bg: "#11281F",
                 borderColor: "#EAB308",
@@ -211,70 +1243,65 @@ buildMenuScreen(st: Map) -> Map:
               )
             ]),
             ui.text(
-              tr(st, "2 إلى 4 لاعبين بدون إنترنت · أوراق سرية لكل جهاز · بوتات ذكية", "2-4 Players Offline · Private Hands per Device · Smart AI Bots"),
-              size: 11.2,
+              tr(st, "100% بلغة قدس الخالصة · 2-4 لاعبين بدون إنترنت · أوراق سرية", "100% Pure Quds · 2-4 Players Offline · Anti-Cheat Private Hands"),
+              size: 11.0,
               color: "#A7F3D0",
               maxLines: 1,
               overflow: "ellipsis"
             ),
             ui.row(mainSize: "max", gap: 6, children: [
-              ui.expanded(child: ui.box(bg: "#0E241B", radius: 9, px: 7, py: 4, child: ui.text("👤 {st['playerName']}", size: 11.0, weight: "bold", color: "#FEF3C7", align: "center", maxLines: 1, overflow: "ellipsis"))),
-              ui.expanded(child: ui.box(bg: "#0E241B", radius: 9, px: 7, py: 4, child: ui.text("🏆 {st['matchesWon']} {tr(st, 'فوز', 'Wins')}", size: 11.0, weight: "bold", color: "#34D399", align: "center", maxLines: 1, overflow: "ellipsis"))),
-              ui.expanded(child: ui.box(bg: "#0E241B", radius: 9, px: 7, py: 4, child: ui.text("🔥 {st['pureHands']} {tr(st, 'هاند', 'Pure')}", size: 11.0, weight: "bold", color: "#F97316", align: "center", maxLines: 1, overflow: "ellipsis")))
+              ui.expanded(child: ui.box(bg: "#0E241B", radius: 9, px: 7, py: 4, child: ui.text("👤 {st['playerName']}", size: 10.8, weight: "bold", color: "#FEF3C7", align: "center", maxLines: 1, overflow: "ellipsis"))),
+              ui.expanded(child: ui.box(bg: "#0E241B", radius: 9, px: 7, py: 4, child: ui.text("🏆 {st['matchesWon']} {tr(st, 'فوز', 'Wins')}", size: 10.8, weight: "bold", color: "#34D399", align: "center", maxLines: 1, overflow: "ellipsis"))),
+              ui.expanded(child: ui.box(bg: "#0E241B", radius: 9, px: 7, py: 4, child: ui.text("🔥 {st['pureHands']} {tr(st, 'هاند', 'Pure')}", size: 10.8, weight: "bold", color: "#F97316", align: "center", maxLines: 1, overflow: "ellipsis")))
             ])
           ])
         )
       ])
     ),
 
-    # Primary Multiplayer & Solo Launch Actions
     glassPanel(
       ui.column(gap: 8, crossAlign: "stretch", children: [
-        ui.text(tr(st, "اختر طريقة اللعب", "CHOOSE PLAY MODE"), size: 12.6, weight: "bold", color: "#FACC15"),
+        ui.text(tr(st, "اختر طريقة اللعب", "CHOOSE PLAY MODE"), size: 12.4, weight: "bold", color: "#FACC15"),
         ui.row(mainSize: "max", gap: 7, children: [
           ui.expanded(
             child: actionBtn(
               tr(st, "استضافة غرفة (مضيف)", "Host LAN / Hotspot"),
-              "start_table",
+              "start_host_lobby",
               "#EAB308",
               "#1C1303",
               "wifi_tethering",
-              "#FEF08A",
-              mkMap(["mode", "host"])
+              "#FEF08A"
             )
           ),
           ui.expanded(
             child: actionBtn(
               tr(st, "انضمام لغرفة (LAN)", "Join LAN Room"),
-              "start_table",
+              "start_join_lobby",
               "#10B981",
               "#022C22",
               "wifi_find",
-              "#6EE7B7",
-              mkMap(["mode", "join"])
+              "#6EE7B7"
             )
           )
         ]),
         actionBtn(
           tr(st, "لعب فردي سريع ضد الذكاء الاصطناعي (Solo vs AI)", "Quick Solo Match vs Smart AI Bots"),
-          "start_table",
+          "start_solo",
           "#122B20",
           "#ECFDF5",
           "smart_toy",
-          "#34D399",
-          mkMap(["mode", "solo"])
+          "#34D399"
         )
       ]),
       11.0,
       "#66EAB308"
     ),
 
-    # Table Configuration (Players, Rules, Rounds, Theme)
     glassPanel(
       ui.column(gap: 8, crossAlign: "stretch", children: [
-        ui.text(tr(st, "إعدادات الطاولة والقواعد", "TABLE & MATCH RULES"), size: 12.4, weight: "bold", color: "#6EE7B7"),
+        ui.text(tr(st, "إعدادات الطاولة والقواعد", "TABLE & MATCH RULES"), size: 12.2, weight: "bold", color: "#6EE7B7"),
         ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
-          ui.flexible(child: ui.text(tr(st, "عدد اللاعبين:", "Players:"), size: 11.4, weight: "bold", color: "#CBD5E1", maxLines: 1, overflow: "ellipsis")),
+          ui.flexible(child: ui.text(tr(st, "عدد اللاعبين:", "Players:"), size: 11.2, weight: "bold", color: "#CBD5E1", maxLines: 1, overflow: "ellipsis")),
           ui.row(gap: 5, children: [
             pillOption("2", pCount == 2, "set_int", mkMap(["key", "playerCount", "val", 2])),
             pillOption("3", pCount == 3, "set_int", mkMap(["key", "playerCount", "val", 3])),
@@ -282,207 +1309,983 @@ buildMenuScreen(st: Map) -> Map:
           ])
         ]),
         if pCount == 4:
-          toggleRow(st, "نظام الشراكة (2 ضد 2)", "Partnership Mode (2 vs 2)", isPart, "partnership"),
+          toggleRow(st, "نظام الشراكة (فريقين 2 ضد 2)", "Partnership Mode (2v2 Teams)", isPart, "partnership"),
         ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
-          ui.flexible(child: ui.text(tr(st, "شرط النزول:", "Open Min:"), size: 11.4, weight: "bold", color: "#CBD5E1", maxLines: 1, overflow: "ellipsis")),
+          ui.flexible(child: ui.text(tr(st, "حد النزول:", "Open Limit:"), size: 11.2, weight: "bold", color: "#CBD5E1", maxLines: 1, overflow: "ellipsis")),
           ui.row(gap: 5, children: [
             pillOption("51", openThr == 51, "set_int", mkMap(["key", "openThreshold", "val", 51])),
             pillOption("30", openThr == 30, "set_int", mkMap(["key", "openThreshold", "val", 30])),
-            pillOption(tr(st, "مفتوح", "0"), openThr == 0, "set_int", mkMap(["key", "openThreshold", "val", 0]))
+            pillOption(tr(st, "مفتوح", "Open"), openThr == 0, "set_int", mkMap(["key", "openThreshold", "val", 0]))
           ])
         ]),
         ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
-          ui.flexible(child: ui.text(tr(st, "عدد الجولات:", "Rounds:"), size: 11.4, weight: "bold", color: "#CBD5E1", maxLines: 1, overflow: "ellipsis")),
+          ui.flexible(child: ui.text(tr(st, "عدد الجولات:", "Rounds:"), size: 11.2, weight: "bold", color: "#CBD5E1", maxLines: 1, overflow: "ellipsis")),
           ui.row(gap: 5, children: [
-            pillOption("1", rounds == 1, "set_int", mkMap(["key", "totalRounds", "val", 1])),
             pillOption("3", rounds == 3, "set_int", mkMap(["key", "totalRounds", "val", 3])),
             pillOption("5", rounds == 5, "set_int", mkMap(["key", "totalRounds", "val", 5])),
             pillOption("7", rounds == 7, "set_int", mkMap(["key", "totalRounds", "val", 7]))
           ])
         ]),
         ui.column(gap: 5, crossAlign: "stretch", children: [
-          ui.text(tr(st, "طاولة اللعب:", "Felt Theme:"), size: 11.4, weight: "bold", color: "#CBD5E1"),
+          ui.text(tr(st, "لون الطاولة:", "Felt Theme:"), size: 11.2, weight: "bold", color: "#CBD5E1", maxLines: 1, overflow: "ellipsis"),
           ui.row(gap: 6, wrap: true, children: [
             pillOption(tr(st, "زمردي", "Emerald"), themeId == "emerald", "set_str", mkMap(["key", "theme", "val", "emerald"]), "#10B981", "#022C22"),
-            pillOption(tr(st, "عنابي", "Burgundy"), themeId == "burgundy", "set_str", mkMap(["key", "theme", "val", "burgundy"]), "#BE123C", "#FFFFFF"),
-            pillOption(tr(st, "ياقوتي", "Sapphire"), themeId == "sapphire", "set_str", mkMap(["key", "theme", "val", "sapphire"]), "#0284C7", "#FFFFFF")
+            pillOption(tr(st, "عنابي", "Burgundy"), themeId == "burgundy", "set_str", mkMap(["key", "theme", "val", "burgundy"]), "#E11D48", "#FFFFFF"),
+            pillOption(tr(st, "ياقوتي", "Sapphire"), themeId == "sapphire", "set_str", mkMap(["key", "theme", "val", "sapphire"]), "#2563EB", "#FFFFFF")
           ])
         ])
       ]),
-      10.0
+      11.0,
+      "#4410B981"
     ),
 
-    # Navigation Strip
-    ui.row(mainSize: "max", gap: 6, children: [
-      ui.expanded(child: actionBtn(tr(st, "القوانين والهوتسبوت", "Rules & Guide"), "go_screen", "#0F241B", "#FEF3C7", "menu_book", "#44EAB308", mkMap(["screen", "rules"]))),
-      ui.expanded(child: actionBtn(tr(st, "الإحصائيات", "Stats"), "go_screen", "#0F241B", "#34D399", "emoji_events", "#2E10B981", mkMap(["screen", "stats"]))),
-      ui.expanded(child: actionBtn(tr(st, "الإعدادات", "Settings"), "go_screen", "#0F241B", "#CBD5E1", "settings", "#475569", mkMap(["screen", "settings"])))
-    ]),
-    ui.box(height: 10)
+    ui.row(mainSize: "max", gap: 7, children: [
+      ui.expanded(child: actionBtn(tr(st, "القواعد والهوتسبوت", "Rules & LAN"), "go_screen", "#0D241B", "#FEF3C7", "menu_book", "#44EAB308", mkMap(["screen", "rules"]))),
+      ui.expanded(child: actionBtn(tr(st, "الإحصائيات", "Stats"), "go_screen", "#0D241B", "#A7F3D0", "leaderboard", "#4410B981", mkMap(["screen", "stats"]))),
+      ui.expanded(child: actionBtn(tr(st, "الإعدادات", "Settings"), "go_screen", "#0D241B", "#CBD5E1", "tune", "#3394A3B8", mkMap(["screen", "settings"])))
+    ])
   ])
 
 # =============================================================================
-# SCREEN 2: LIVE HAND TABLE (SOLO / HOST / JOIN)
+# SCREEN 2: HOST LOBBY (OFFLINE WI-FI LAN & MOBILE HOTSPOT)
 # =============================================================================
 
-buildTableScreen(st: Map) -> Map:
-  return ui.handTable(
-    key: "hand_table_{st['tableMode']}_{st['playerCount']}_{st['theme']}",
-    mode: "{st['tableMode']}",
-    playerName: "{st['playerName']}",
-    roomName: "{st['roomName']}",
-    playerCount: asInt(st["playerCount"], 4),
-    partnership: st["partnership"] == true,
-    openThreshold: asInt(st["openThreshold"], 51),
-    totalRounds: asInt(st["totalRounds"], 5),
-    theme: "{st['theme']}",
-    lang: "{st['lang']}",
-    sfx: st["sfx"] != false,
-    haptics: st["haptics"] != false,
-    onEvent: "table_event"
+buildHostLobbyScreen(st: Map) -> Map:
+  maxP = asInt(st["playerCount"], 4)
+  peersMap = st["lanPeers"] as Map
+  ipText = "{st['lanIp']}:{st['lanPort']}"
+  var seatRows = []
+  seatRows.add(ui.box(
+    bg: "#123225",
+    borderColor: "#EAB308",
+    borderWidth: 1.0,
+    radius: 11,
+    px: 10,
+    py: 8,
+    child: ui.row(mainSize: "max", align: "between", crossAlign: "center", children: [
+      ui.expanded(child: ui.text("👑 1. {st['playerName']}", size: 12.2, weight: "bold", color: "#FEF3C7", maxLines: 1, overflow: "ellipsis")),
+      ui.text(tr(st, "المضيف", "HOST"), size: 10.6, weight: "bold", color: "#FACC15")
+    ])
+  ))
+
+  var sIdx = 2
+  for pid in peersMap.keys:
+    pInfo = peersMap[pid] as Map
+    seatRows.add(ui.box(
+      bg: "#0F2B20",
+      borderColor: "#34D399",
+      borderWidth: 1.0,
+      radius: 11,
+      px: 10,
+      py: 8,
+      child: ui.row(mainSize: "max", align: "between", crossAlign: "center", children: [
+        ui.expanded(child: ui.text("👤 {sIdx}. {pInfo['name']}", size: 12.0, weight: "bold", color: "#ECFDF5", maxLines: 1, overflow: "ellipsis")),
+        ui.text(tr(st, "متصل ✓", "JOINED ✓"), size: 10.6, weight: "bold", color: "#34D399")
+      ])
+    ))
+    sIdx = sIdx + 1
+
+  while sIdx <= maxP:
+    seatRows.add(ui.box(
+      bg: "#0A1E16",
+      borderColor: "#2234D399",
+      borderWidth: 0.9,
+      radius: 11,
+      px: 10,
+      py: 8,
+      child: ui.row(mainSize: "max", align: "between", crossAlign: "center", children: [
+        ui.expanded(child: ui.text("🤖 {sIdx}. {botNameForSeat(st, sIdx - 1)}", size: 11.6, color: "#94A3B8", maxLines: 1, overflow: "ellipsis")),
+        ui.text(tr(st, "بوت تلقائي / بانتظار لاعب", "AI Backfill / Open Seat"), size: 10.0, color: "#64748B")
+      ])
+    ))
+    sIdx = sIdx + 1
+
+  return ui.ticker(
+    key: "host_lobby_ticker",
+    intervalMs: 450,
+    running: true,
+    onTick: "lan_tick",
+    child: ui.column(scroll: true, padding: 11, gap: 10, crossAlign: "stretch", children: [
+      headerBar(st, "غرفة الاستضافة (LAN / هوتسبوت)", "Host Room (LAN / Hotspot)"),
+      glassPanel(
+        ui.column(gap: 7, crossAlign: "stretch", children: [
+          ui.row(mainSize: "max", align: "between", crossAlign: "center", children: [
+            ui.expanded(child: ui.text("📡 {st['roomName']}", size: 14.2, weight: "bold", color: "#FACC15", maxLines: 1, overflow: "ellipsis")),
+            ui.box(bg: "#10B981", radius: 8, px: 8, py: 3, child: ui.text(tr(st, "البث نشط", "LIVE"), size: 10.0, weight: "bold", color: "#022C22"))
+          ]),
+          ui.box(
+            bg: "#04130D",
+            borderColor: "#66EAB308",
+            borderWidth: 1.0,
+            radius: 11,
+            px: 10,
+            py: 8,
+            child: ui.column(gap: 3, crossAlign: "stretch", children: [
+              ui.text(tr(st, "عنوان الاتصال للأجهزة الأخرى:", "Host IP for Other Devices:"), size: 10.6, color: "#94A3B8"),
+              ui.text(ipText, size: 16.0, weight: "bold", color: "#FACC15", align: "center")
+            ])
+          ),
+          ui.text(
+            tr(st, "افتح الهوتسبوت أو اشبك على نفس الواي فاي — سيظهر اسم غرفتك تلقائياً لدى أصدقائك.", "Turn on Mobile Hotspot or share Wi-Fi — friends will auto-discover this room."),
+            size: 10.8,
+            color: "#A7F3D0"
+          )
+        ]),
+        11.0,
+        "#66EAB308"
+      ),
+      glassPanel(
+        ui.column(gap: 6, crossAlign: "stretch", children: [
+          ui.text(tr(st, "مقاعد الطاولة ({1 + peersMap.keys.length} / {maxP})", "TABLE SEATS ({1 + peersMap.keys.length} / {maxP})"), size: 12.2, weight: "bold", color: "#6EE7B7"),
+          ui.column(gap: 6, crossAlign: "stretch", children: seatRows)
+        ]),
+        11.0,
+        "#4410B981"
+      ),
+      ui.row(mainSize: "max", gap: 8, children: [
+        ui.expanded(child: actionBtn(tr(st, "ابدأ المباراة الآن 🃏", "Start Match Now 🃏"), "host_start_match", "#EAB308", "#1C1303", "play_arrow", "#FEF08A")),
+        actionBtn(tr(st, "إغلاق", "Close"), "leave_lan", "#3F111A", "#FCA5A5", "close", "#EF4444")
+      ])
+    ])
   )
 
 # =============================================================================
-# SCREEN 3: RULES & HOTSPOT GUIDE
+# SCREEN 3: JOIN LOBBY (AUTO-DISCOVERY + 1-TAP HOTSPOT + MANUAL IP)
 # =============================================================================
+
+buildJoinLobbyScreen(st: Map) -> Map:
+  connected = st["lanConnected"] == true
+  rooms = asList(st["lanRooms"])
+  gw = "{st['lanGateway']}"
+
+  var roomWidgets = []
+  if rooms.length == 0:
+    roomWidgets.add(ui.box(
+      bg: "#091B14",
+      radius: 10,
+      padding: 10,
+      child: ui.text(
+        tr(st, "جاري البحث تلقائياً عن غرف الهاند على الشبكة المحلية والهوتسبوت...", "Scanning local Wi-Fi & Hotspot gateway for active Hand rooms..."),
+        size: 11.0,
+        color: "#94A3B8",
+        align: "center"
+      )
+    ))
+  else:
+    for rObj in rooms:
+      rm = rObj as Map
+      rip = "{rm['ip']}"
+      rport = asInt(rm["port"], DEFAULT_PORT)
+      roomWidgets.add(ui.box(
+        bg: "#0F2B20",
+        borderColor: "#34D399",
+        borderWidth: 1.0,
+        radius: 12,
+        px: 10,
+        py: 9,
+        onTap: "lan_connect",
+        payload: mkMap(["ip", rip, "port", rport]),
+        child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
+          ui.expanded(child: ui.column(gap: 2, crossAlign: "stretch", children: [
+            ui.text("🃏 {rm['roomName']}", size: 12.6, weight: "bold", color: "#FEF3C7", maxLines: 1, overflow: "ellipsis"),
+            ui.text("{tr(st, 'المضيف:', 'Host:')} {rm['hostName']} · {rip}:{rport}", size: 10.4, color: "#A7F3D0", maxLines: 1, overflow: "ellipsis")
+          ])),
+          ui.box(bg: "#10B981", radius: 9, px: 10, py: 5, child: ui.text(tr(st, "انضمام", "Join"), size: 10.8, weight: "bold", color: "#022C22"))
+        ])
+      ))
+
+  if connected:
+    return ui.ticker(
+      key: "join_wait_ticker",
+      intervalMs: 400,
+      running: true,
+      onTick: "lan_tick",
+      child: ui.column(scroll: true, padding: 11, gap: 10, crossAlign: "stretch", children: [
+        headerBar(st, "غرفة الانتظار (متصل)", "Waiting Room (Connected)"),
+        glassPanel(
+          ui.column(gap: 8, crossAlign: "stretch", children: [
+            ui.text("✅ {tr(st, 'تم الاتصال بنجاح بغرفة المضيف!', 'Connected to Host Room!')}", size: 14.0, weight: "bold", color: "#34D399", align: "center"),
+            ui.text("{st['lanStatusText']}", size: 11.4, color: "#FEF3C7", align: "center"),
+            ui.text(tr(st, "بانتظار ضغط المضيف على «ابدأ المباراة الآن» — ستفتح الطاولة تلقائياً.", "Waiting for host to start the match — table will launch automatically."), size: 11.0, color: "#CBD5E1", align: "center"),
+            actionBtn(tr(st, "مغادرة الغرفة", "Leave Room"), "leave_lan", "#3F111A", "#FCA5A5", "logout", "#EF4444")
+          ]),
+          14.0,
+          "#5510B981"
+        )
+      ])
+    )
+
+  return ui.ticker(
+    key: "join_scan_ticker",
+    intervalMs: 550,
+    running: true,
+    onTick: "lan_tick",
+    child: ui.column(scroll: true, padding: 11, gap: 10, crossAlign: "stretch", children: [
+      headerBar(st, "الانضمام لغرفة (LAN / هوتسبوت)", "Join Room (LAN / Hotspot)"),
+      if "{st['toast']}".isNotEmpty:
+        ui.box(bg: "#3B1B0C", borderColor: "#F59E0B", borderWidth: 1.0, radius: 11, px: 10, py: 7, child: ui.text("{st['toast']}", size: 11.0, color: "#FDE68A", align: "center")),
+      # 1-Tap Hotspot Quick Connect
+      glassPanel(
+        ui.column(gap: 7, crossAlign: "stretch", children: [
+          ui.text(tr(st, "⚡ اتصال فوري عبر الهوتسبوت", "⚡ 1-Tap Mobile Hotspot Connect"), size: 12.6, weight: "bold", color: "#FACC15"),
+          ui.text(tr(st, "إذا كان صديقك فاتح هوتسبوت من جواله، اضغط هنا للاتصال المباشر بالبوابة:", "If your friend hosts a Mobile Hotspot, tap below to connect straight to the gateway:"), size: 10.8, color: "#A7F3D0"),
+          actionBtn(
+            "{tr(st, 'اتصال فوري بالهوتسبوت', 'Quick-Connect Hotspot')} ({gw})",
+            "lan_connect",
+            "#EAB308",
+            "#1C1303",
+            "bolt",
+            "#FEF08A",
+            mkMap(["ip", gw, "port", DEFAULT_PORT])
+          )
+        ]),
+        11.0,
+        "#66EAB308"
+      ),
+      # Live Auto-Discovered Rooms
+      glassPanel(
+        ui.column(gap: 7, crossAlign: "stretch", children: [
+          ui.row(mainSize: "max", align: "between", crossAlign: "center", children: [
+            ui.expanded(child: ui.text(tr(st, "الغرف المكتشفة تلقائياً ({rooms.length})", "Auto-Discovered Rooms ({rooms.length})"), size: 12.2, weight: "bold", color: "#6EE7B7", maxLines: 1, overflow: "ellipsis")),
+            actionBtn(tr(st, "تحديث", "Scan"), "lan_rescan", "#11281F", "#A7F3D0", "refresh", "#34D399")
+          ]),
+          ui.column(gap: 6, crossAlign: "stretch", children: roomWidgets)
+        ]),
+        11.0,
+        "#4410B981"
+      ),
+      # Manual IP Fallback
+      glassPanel(
+        ui.column(gap: 7, crossAlign: "stretch", children: [
+          ui.text(tr(st, "اتصال يدوي بعنوان IP", "Manual IP Connection"), size: 12.0, weight: "bold", color: "#CBD5E1"),
+          ui.textField(
+            key: "manual_ip_field",
+            value: "{st['manualIp']}",
+            hint: "192.168.43.1",
+            onChanged: "set_manual_ip"
+          ),
+          actionBtn(
+            tr(st, "اتصال بالـ IP المدخل", "Connect to IP"),
+            "lan_connect_manual",
+            "#10B981",
+            "#022C22",
+            "link",
+            "#6EE7B7"
+          )
+        ]),
+        11.0,
+        "#3394A3B8"
+      )
+    ])
+  )
+
+# =============================================================================
+# SCREEN 4: ROYAL FELT HAND TABLE (100% PURE QUDS GENERIC SDUI!)
+# =============================================================================
+
+activeTableView(st: Map) -> Map?:
+  if "{st['lanRole']}" == "client":
+    if st["clientView"] is Map:
+      return st["clientView"] as Map
+    return null
+  if st["match"] is Map:
+    return buildPrivateViewForSeat(st["match"] as Map, 0, "{st['theme']}", "{st['lastEmote']}")
+  return null
+
+buildTableScreen(st: Map) -> Map:
+  view = activeTableView(st)
+  if view == null:
+    return buildMenuScreen(st)
+
+  pal = feltColors("{view['theme']}")
+  mySeat = asInt(view["mySeat"], 0)
+  turnIdx = asInt(view["turn"], 0)
+  phase = "{view['phase']}"
+  isMyTurn = (turnIdx == mySeat) and (view["roundOver"] != true)
+  myOpened = view["myOpened"] == true
+  seats = asList(view["seats"])
+  myHand = sortHandCards(asList(view["myHand"]), "{st['sortMode']}")
+  selIds = copyIntList(asList(st["selectedIds"]))
+  staged = asList(st["stagedMelds"])
+  tMelds = asList(view["tableMelds"])
+  topDisc = asInt(view["topDiscard"], -1)
+  stockCnt = asInt(view["stockCount"], 0)
+
+  # Determine if ticker should run (AI bot turn OR any active LAN host/client gm)
+  var activeTurnIsBot = false
+  if turnIdx >= 0 and turnIdx < seats.length:
+    activeTurnIsBot = (seats[turnIdx] as Map)["isBot"] == true
+  needsTick = ("{st['lanRole']}" == "host") or ("{st['lanRole']}" == "client") or (activeTurnIsBot and view["roundOver"] != true)
+
+  var turnName = ""
+  if turnIdx >= 0 and turnIdx < seats.length:
+    turnName = "{(seats[turnIdx] as Map)['name']}"
+
+  # Build opponents compact strip
+  var oppWidgets = []
+  var i = 0
+  while i < seats.length:
+    if i != mySeat:
+      s = seats[i] as Map
+      activeNow = (i == turnIdx) and (view["roundOver"] != true)
+      oppWidgets.add(ui.expanded(
+        child: ui.box(
+          bg: if activeNow: "#28230C" else: "{pal['panel']}",
+          borderColor: if activeNow: "#FACC15" else: "#33FFFFFF",
+          borderWidth: if activeNow: 1.4 else: 0.8,
+          radius: 11,
+          px: 7,
+          py: 6,
+          child: ui.column(gap: 2, crossAlign: "center", children: [
+            ui.text("{if s['isBot'] == true: '🤖' else: '👤'} {s['name']}", size: 10.6, weight: "bold", color: if activeNow: "#FACC15" else: "#ECFDF5", align: "center", maxLines: 1, overflow: "ellipsis"),
+            ui.row(mainSize: "min", gap: 5, crossAlign: "center", children: [
+              ui.text("🃏 {s['cardCount']}", size: 10.0, weight: "bold", color: "#FEF3C7"),
+              ui.text("{s['score']}", size: 10.0, weight: "bold", color: "#34D399"),
+              if s["opened"] == true:
+                ui.text("✓", size: 10.0, weight: "bold", color: "#FACC15")
+            ])
+          ])
+        )
+      ))
+    i = i + 1
+
+  # Build Table Melds zone
+  var meldWidgets = []
+  var mIdx = 0
+  while mIdx < tMelds.length:
+    mo = tMelds[mIdx] as Map
+    mCards = asList(mo["cards"])
+    var miniRow = []
+    for cid in mCards:
+      miniRow.add(renderPlayingCard(asInt(cid, 0), false, true))
+    meldWidgets.add(ui.box(
+      bg: "#26000000",
+      borderColor: if (isMyTurn and phase == "play" and myOpened and selIds.length > 0): "#FACC15" else: "#33FFFFFF",
+      borderWidth: if (isMyTurn and phase == "play" and myOpened and selIds.length > 0): 1.3 else: 0.8,
+      radius: 10,
+      px: 5,
+      py: 4,
+      onTap: "meld_interact",
+      payload: mkMap(["meldIdx", mIdx]),
+      child: ui.row(mainSize: "min", gap: 3, children: miniRow)
+    ))
+    mIdx = mIdx + 1
+
+  # Calculate staged points
+  var stagedPts = 0
+  for sg in staged:
+    vrS = validateMeld(asList(sg))
+    if vrS["valid"] == true:
+      stagedPts = stagedPts + asInt(vrS["points"], 0)
+
+  # Build Player Hand cards (excluding cards already staged!)
+  var stagedFlat = []
+  for sg in staged:
+    for cid in asList(sg):
+      stagedFlat.add(asInt(cid, -1))
+  var handWidgets = []
+  for x in myHand:
+    cid = asInt(x, 0)
+    if not listContainsInt(stagedFlat, cid):
+      sel = listContainsInt(selIds, cid)
+      handWidgets.add(renderPlayingCard(cid, sel, false, "toggle_card", mkMap(["id", cid])))
+
+  # Quick validation preview on current selection
+  var selHintText = ""
+  if selIds.length >= 3:
+    vrCur = validateMeld(selIds)
+    if vrCur["valid"] == true:
+      kindLabel = if "{vrCur['kind']}" == "set": tr(st, "مجموعة صالحة", "Valid Set") else: tr(st, "سلسلة صالحة", "Valid Run")
+      selHintText = "✓ {kindLabel} ({vrCur['points']} {tr(st, 'نقطة', 'pts')})"
+
+  # Scoreboard rows if open
+  var scoreRows = []
+  if st["showScores"] == true or view["roundOver"] == true:
+    var si = 0
+    while si < seats.length:
+      s = seats[si] as Map
+      dVal = asInt(s["lastDelta"], 0)
+      dStr = if dVal > 0: "+{dVal}" else: "{dVal}"
+      scoreRows.add(ui.row(mainSize: "max", align: "between", crossAlign: "center", children: [
+        ui.expanded(child: ui.text("{if si == asInt(view['roundWinner'], -1): '🏆 ' else: ''}{s['name']}", size: 11.6, weight: "bold", color: "#FEF3C7", maxLines: 1, overflow: "ellipsis")),
+        ui.text("{dStr}   |   {tr(st, 'المجموع:', 'Total:')} {s['score']}", size: 11.4, weight: "bold", color: if dVal < 0: "#34D399" else: "#F8FAFC")
+      ]))
+      si = si + 1
+    if view["partnership"] == true and seats.length == 4:
+      teamA = asInt((seats[0] as Map)["score"], 0) + asInt((seats[2] as Map)["score"], 0)
+      teamB = asInt((seats[1] as Map)["score"], 0) + asInt((seats[3] as Map)["score"], 0)
+      scoreRows.add(ui.divider(color: "#33EAB308"))
+      scoreRows.add(ui.text("{tr(st, 'الفريق أ (1+3):', 'Team A (1+3):')} {teamA}   ·   {tr(st, 'الفريق ب (2+4):', 'Team B (2+4):')} {teamB}", size: 11.4, weight: "bold", color: "#FACC15", align: "center"))
+
+  var bodyChildren = []
+
+  # Top HUD Bar
+  bodyChildren.add(ui.box(
+    bg: "#CC04120D",
+    borderColor: "{pal['border']}",
+    borderWidth: 0.9,
+    radius: 13,
+    px: 9,
+    py: 7,
+    child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+      ui.box(bg: "#11281F", borderColor: "#44EAB308", borderWidth: 0.9, radius: 9, px: 8, py: 5, onTap: "leave_lan", child: ui.icon("arrow_back", size: 16, color: "#FEF3C7")),
+      ui.expanded(child: ui.column(gap: 1, crossAlign: "center", children: [
+        ui.text(
+          if isMyTurn: tr(st, "✨ دورك الآن!", "✨ Your Turn!") else: "{tr(st, 'دور:', 'Turn:')} {turnName}",
+          size: 12.2,
+          weight: "bold",
+          color: if isMyTurn: "#FACC15" else: "#A7F3D0",
+          maxLines: 1,
+          overflow: "ellipsis"
+        ),
+        ui.text(
+          "{tr(st, 'جولة', 'R')} {view['round']}/{view['totalRounds']} · {tr(st, 'النزول', 'Open')} {view['openThreshold']}",
+          size: 10.0,
+          color: "#CBD5E1",
+          maxLines: 1,
+          overflow: "ellipsis"
+        )
+      ])),
+      ui.row(mainSize: "min", gap: 5, children: [
+        ui.box(bg: "#11281F", borderColor: "#3334D399", borderWidth: 0.9, radius: 9, px: 8, py: 5, onTap: "toggle_emotes", child: ui.text("😄", size: 13.0)),
+        ui.box(bg: "#11281F", borderColor: "#33EAB308", borderWidth: 0.9, radius: 9, px: 8, py: 5, onTap: "toggle_scores", child: ui.text("📊", size: 13.0))
+      ])
+    ])
+  ))
+
+  # Live Emote Ribbon (when open) or Last Emote Toast
+  if st["showEmotes"] == true:
+    bodyChildren.add(ui.box(
+      bg: "#CC061610",
+      borderColor: "#44EAB308",
+      borderWidth: 0.8,
+      radius: 11,
+      px: 8,
+      py: 6,
+      child: ui.row(mainSize: "max", align: "between", gap: 5, children: [
+        ui.expanded(child: actionBtn("🔥 كفو", "send_emote", "#1B2E24", "#FDE68A", "", "#44EAB308", mkMap(["emote", "🔥 كفو!"]))),
+        ui.expanded(child: actionBtn("👏 أحسنت", "send_emote", "#1B2E24", "#A7F3D0", "", "#4410B981", mkMap(["emote", "👏 أحسنت!"]))),
+        ui.expanded(child: actionBtn("😅 يلا", "send_emote", "#1B2E24", "#FDE68A", "", "#44F59E0B", mkMap(["emote", "😅 يلا بسرعة!"]))),
+        ui.expanded(child: actionBtn("⏳ لحظة", "send_emote", "#1B2E24", "#CBD5E1", "", "#3394A3B8", mkMap(["emote", "⏳ لحظة!"])))
+      ])
+    ))
+
+  if "{view['lastEmote']}".isNotEmpty:
+    bodyChildren.add(ui.box(
+      bg: "#26EAB308",
+      borderColor: "#55EAB308",
+      borderWidth: 0.8,
+      radius: 9,
+      px: 9,
+      py: 4,
+      child: ui.text("{view['lastEmote']}", size: 11.0, weight: "bold", color: "#FEF3C7", align: "center", maxLines: 1, overflow: "ellipsis")
+    ))
+
+  # Opponents Strip
+  if oppWidgets.length > 0:
+    bodyChildren.add(ui.row(mainSize: "max", gap: 6, children: oppWidgets))
+
+  # Round Over / Scoreboard Panel
+  if view["roundOver"] == true:
+    winIdx = asInt(view["roundWinner"], 0)
+    winName = if winIdx >= 0 and winIdx < seats.length: "{(seats[winIdx] as Map)['name']}" else: ""
+    var badges = []
+    if view["winnerPureHand"] == true:
+      badges.add("🔥 " + tr(st, "هاند صافي ×2!", "PURE HAND ×2!"))
+    if view["winnerJokerFinish"] == true:
+      badges.add("★ " + tr(st, "تقفيل بالجوكر ×2!", "JOKER FINISH ×2!"))
+    bodyChildren.add(ui.box(
+      bg: "#E6081E15",
+      borderColor: "#FACC15",
+      borderWidth: 1.5,
+      radius: 16,
+      padding: 12,
+      child: ui.column(gap: 7, crossAlign: "stretch", children: [
+        ui.text(
+          if view["matchOver"] == true: "🏆 {tr(st, 'انتهت المباراة!', 'Match Complete!')} · {winName}" else: "🎉 {tr(st, 'انتهت الجولة!', 'Round Complete!')} · {winName}",
+          size: 14.4,
+          weight: "bold",
+          color: "#FACC15",
+          align: "center"
+        ),
+        if badges.length > 0:
+          ui.text(badges.join("  ·  "), size: 11.6, weight: "bold", color: "#FB923C", align: "center"),
+        ui.column(gap: 4, crossAlign: "stretch", children: scoreRows),
+        if "{st['lanRole']}" != "client":
+          ui.row(mainSize: "max", gap: 7, children: [
+            ui.expanded(child: actionBtn(
+              if view["matchOver"] == true: tr(st, "مباراة جديدة 🃏", "New Match 🃏") else: tr(st, "الجولة التالية ▶", "Next Round ▶"),
+              "next_round",
+              "#EAB308",
+              "#1C1303",
+              "skip_next",
+              "#FEF08A"
+            )),
+            actionBtn(tr(st, "القائمة", "Menu"), "leave_lan", "#11281F", "#FEF3C7", "home", "#44EAB308")
+          ])
+        else:
+          ui.text(tr(st, "بانتظار المضيف لبدء الجولة التالية...", "Waiting for host to start the next round..."), size: 11.0, color: "#A7F3D0", align: "center")
+      ])
+    ))
+  else if st["showScores"] == true:
+    bodyChildren.add(ui.box(
+      bg: "#DD061711",
+      borderColor: "#55EAB308",
+      borderWidth: 1.0,
+      radius: 13,
+      padding: 10,
+      child: ui.column(gap: 5, crossAlign: "stretch", children: [
+        ui.text(tr(st, "📊 لوحة النقاط التراكمية (الأقل هو الفائز)", "📊 Cumulative Scoreboard (Lowest Wins)"), size: 11.6, weight: "bold", color: "#FACC15"),
+        ui.column(gap: 4, crossAlign: "stretch", children: scoreRows)
+      ])
+    ))
+
+  # Center Piles (Stock + Discard)
+  canDrawNow = isMyTurn and phase == "draw"
+  bodyChildren.add(ui.box(
+    bg: "#26000000",
+    borderColor: "{pal['border']}",
+    borderWidth: 0.9,
+    radius: 14,
+    padding: 9,
+    child: ui.row(mainSize: "max", align: "center", crossAlign: "center", gap: 16, children: [
+      # Stock Pile
+      ui.column(gap: 3, crossAlign: "center", children: [
+        ui.box(
+          width: 58,
+          height: 78,
+          bg: "#123426",
+          borderColor: if canDrawNow: "#FACC15" else: "#55EAB308",
+          borderWidth: if canDrawNow: 2.2 else: 1.1,
+          radius: 10,
+          shadow: canDrawNow,
+          shadowColor: "#88FACC15",
+          shadowBlur: 10,
+          onTap: "draw_stock",
+          child: ui.column(align: "center", crossAlign: "center", gap: 2, children: [
+            ui.text("🃏", size: 20.0),
+            ui.text("{stockCnt}", size: 12.0, weight: "bold", color: "#FACC15")
+          ])
+        ),
+        ui.text(tr(st, "سحب", "Stock"), size: 10.2, weight: "bold", color: if canDrawNow: "#FACC15" else: "#CBD5E1")
+      ]),
+      # Discard Pile
+      ui.column(gap: 3, crossAlign: "center", children: [
+        if topDisc >= 0:
+          renderPlayingCard(topDisc, canDrawNow, false, "draw_discard")
+        else:
+          ui.box(
+            width: 52,
+            height: 76,
+            bg: "#1A000000",
+            borderColor: "#33FFFFFF",
+            borderWidth: 1.0,
+            radius: 10,
+            child: ui.center(child: ui.text("—", size: 16.0, color: "#64748B"))
+          ),
+        ui.text(tr(st, "الأرض", "Discard"), size: 10.2, weight: "bold", color: if (canDrawNow and topDisc >= 0): "#34D399" else: "#CBD5E1")
+      ])
+    ])
+  ))
+
+  # Table Melds Zone
+  bodyChildren.add(ui.box(
+    bg: "#24000000",
+    borderColor: "#33FFFFFF",
+    borderWidth: 0.8,
+    radius: 13,
+    padding: 8,
+    child: ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+        ui.expanded(child: ui.text(tr(st, "الأوراق النازلة ({tMelds.length})", "Table Melds ({tMelds.length})"), size: 11.0, weight: "bold", color: "#A7F3D0", maxLines: 1, overflow: "ellipsis")),
+        if myOpened:
+          ui.flexible(child: ui.text(tr(st, "اضغط للإلصاق أو تبديل الجوكر", "Tap to Lay-Off / Swap Joker"), size: 9.6, color: "#FDE68A", maxLines: 1, overflow: "ellipsis"))
+      ]),
+      if meldWidgets.length == 0:
+        ui.text(tr(st, "لا توجد مجموعات نازلة بعد — اجمع {view['openThreshold']} نقطة للنزول.", "No melds yet — collect {view['openThreshold']} pts to open."), size: 10.6, color: "#94A3B8", align: "center")
+      else:
+        ui.row(gap: 6, wrap: true, children: meldWidgets)
+    ])
+  ))
+
+  # Staged Melds Bar (when staging multiple melds to reach 51)
+  if staged.length > 0:
+    bodyChildren.add(ui.box(
+      bg: "#331D08",
+      borderColor: "#FACC15",
+      borderWidth: 1.1,
+      radius: 11,
+      px: 9,
+      py: 7,
+      child: ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+        ui.expanded(child: ui.text(
+          "{tr(st, 'مجموعات مجهّزة:', 'Staged:')} {staged.length} ({stagedPts}/{view['openThreshold']} {tr(st, 'نقطة', 'pts')})",
+          size: 11.0,
+          weight: "bold",
+          color: "#FDE68A",
+          maxLines: 1,
+          overflow: "ellipsis"
+        )),
+        actionBtn(tr(st, "إلغاء", "Clear"), "clear_staged", "#3F111A", "#FCA5A5", "close", "#EF4444")
+      ])
+    ))
+
+  # Status / Guidance / Selection Toast
+  var promptStr = ""
+  if "{st['toast']}".isNotEmpty:
+    promptStr = "{st['toast']}"
+  else if selHintText.isNotEmpty:
+    promptStr = selHintText
+  else if isMyTurn and phase == "draw":
+    promptStr = tr(st, "👆 اسحب ورقة من كومة السحب أو من ورقة الأرض", "👆 Tap Stock or Discard pile to draw a card")
+  else if isMyTurn and phase == "play":
+    promptStr = tr(st, "🃏 حدد أوراقاً للنزول (أو حدد ورقة واحدة ثم اضغط «رمي»)", "🃏 Select cards to Meld, or pick 1 card and tap Discard")
+  else:
+    promptStr = tr(st, "⏳ بانتظار دور {turnName}...", "⏳ Waiting for {turnName}...")
+
+  bodyChildren.add(ui.box(
+    bg: "#CC05150E",
+    borderColor: if isMyTurn: "#55FACC15" else: "#22FFFFFF",
+    borderWidth: 0.9,
+    radius: 10,
+    px: 9,
+    py: 6,
+    child: ui.text(promptStr, size: 11.0, weight: "bold", color: if isMyTurn: "#FEF3C7" else: "#94A3B8", align: "center", maxLines: 2, overflow: "ellipsis")
+  ))
+
+  # Player Hand Horizontal Fan (`ui.scrollRow`)
+  bodyChildren.add(ui.box(
+    bg: "#33000000",
+    borderColor: "{pal['border']}",
+    borderWidth: 1.0,
+    radius: 14,
+    px: 6,
+    py: 8,
+    child: ui.column(gap: 6, crossAlign: "stretch", children: [
+      ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 6, children: [
+        ui.expanded(child: ui.text("{tr(st, 'أوراقك', 'Hand')} ({handWidgets.length}) · {if myOpened: tr(st, 'نازل ✓', 'Opened ✓') else: tr(st, 'لم تنزل', 'Closed')}", size: 10.6, weight: "bold", color: "#FEF3C7", maxLines: 1, overflow: "ellipsis")),
+        ui.text("{tr(st, 'محدد:', 'Sel:')} {selIds.length}", size: 10.4, weight: "bold", color: "#FACC15", maxLines: 1)
+      ]),
+      ui.scrollRow(gap: 5, height: 80, children: handWidgets)
+    ])
+  ))
+
+  # Action Toolbar (responsive wrap — ZERO overflow on 360px!)
+  bodyChildren.add(ui.row(gap: 6, wrap: true, children: [
+    actionBtn(
+      if "{st['sortMode']}" == "suit": tr(st, "ترتيب: لون", "Sort: Suit") else: tr(st, "ترتيب: رقم", "Sort: Rank"),
+      "toggle_sort",
+      "#11281F",
+      "#A7F3D0",
+      "sort",
+      "#3334D399"
+    ),
+    actionBtn(tr(st, "تلميح", "Hint"), "smart_hint", "#1A2538", "#93C5FD", "lightbulb", "#3B82F6"),
+    actionBtn(tr(st, "+ جهّز", "+ Stage"), "stage_selected", "#2E230B", "#FDE68A", "layers", "#EAB308"),
+    actionBtn(tr(st, "نزول ✓", "Meld ✓"), "commit_meld", "#10B981", "#022C22", "check_circle", "#6EE7B7"),
+    actionBtn(tr(st, "رمي ↩", "Discard ↩"), "discard_selected", "#EAB308", "#1C1303", "send", "#FEF08A")
+  ]))
+
+  return ui.ticker(
+    key: "hand_table_ticker",
+    intervalMs: 550,
+    running: needsTick,
+    onTick: "table_tick",
+    child: ui.box(
+      gradient: ["{pal['bg1']}", "{pal['bg2']}"],
+      child: ui.column(scroll: true, padding: 9, gap: 8, crossAlign: "stretch", children: bodyChildren)
+    )
+  )
+
+# =============================================================================
+# SCREEN 5: RULES & OFFLINE LAN / HOTSPOT GUIDE
+# =============================================================================
+
+ruleCard(st: Map, arHead: String, enHead: String, arBody: String, enBody: String, accent: String = "#FACC15") -> Map:
+  return glassPanel(
+    ui.column(gap: 5, crossAlign: "stretch", children: [
+      ui.text(tr(st, arHead, enHead), size: 12.6, weight: "bold", color: accent),
+      ui.text(tr(st, arBody, enBody), size: 11.2, color: "#E2E8F0")
+    ]),
+    11.0,
+    "#33EAB308"
+  )
 
 buildRulesScreen(st: Map) -> Map:
   return ui.column(scroll: true, padding: 11, gap: 9, crossAlign: "stretch", children: [
-    headerBar(st, "قوانين الهاند ودليل الهوتسبوت", "Hand Rules & Hotspot Guide"),
-    glassPanel(
-      ui.column(gap: 6, crossAlign: "stretch", children: [
-        ui.text(tr(st, "1. اللعب عبر الهوتسبوت أو الواي فاي بدون إنترنت", "1. Offline Hotspot & Wi-Fi Setup"), size: 13.6, weight: "bold", color: "#FACC15"),
-        ui.text(tr(st, "• الجهاز الأول (المضيف): يشغّل نقطة الاتصال (Hotspot) أو يتصل بواي فاي المنزل ثم يضغط «استضافة غرفة».", "• Host device enables Personal Hotspot (or joins local Wi-Fi) and taps Host LAN Room."), size: 11.8, color: "#E2E8F0"),
-        ui.text(tr(st, "• الأجهزة الأخرى (2 إلى 4): تتصل بنفس الشبكة ثم تضغط «انضمام لغرفة» — ستظهر الغرفة تلقائياً أو اضغط «اتصال سريع بالهوتسبوت».", "• Guest devices connect to the same Hotspot/Wi-Fi and tap Join LAN Room — auto-discovery or 1-tap Hotspot Quick-Connect joins instantly!"), size: 11.8, color: "#E2E8F0"),
-        ui.text(tr(st, "• المقاعد الفارغة يكملها بوت ذكي تلقائياً، ولكل جهاز أوراقه السرية الخاصة.", "• Empty seats are auto-filled with Smart AI Bots, and every player sees ONLY their own private hand."), size: 11.8, color: "#A7F3D0")
-      ]),
-      11.0,
-      "#66EAB308"
+    headerBar(st, "دليل اللعب والشبكة المحلية", "Rules & Offline LAN Guide"),
+    ruleCard(
+      st,
+      "📶 اللعب عبر الهوتسبوت بدون إنترنت (Hotspot)",
+      "📶 Offline Mobile Hotspot Play",
+      "1) الجهاز الأول يفعّل نقطة الاتصال (Hotspot) ويضغط «استضافة غرفة».\n2) باقي الأجهزة تشبك على الواي فاي الخاص به وتضغط «انضمام لغرفة».\n3) اضغط «اتصال فوري بالهوتسبوت» أو اختر الغرفة المكتشفة تلقائياً — تعمل 100% عبر مكتبة quds:lan بدون إنترنت!",
+      "1) Device 1 turns on Mobile Hotspot and taps Host LAN / Hotspot.\n2) Friends join that Wi-Fi and tap Join LAN Room.\n3) Tap 1-Tap Hotspot Connect or pick the auto-discovered room — 100% offline via generic quds:lan!",
+      "#34D399"
     ),
-    glassPanel(
-      ui.column(gap: 6, crossAlign: "stretch", children: [
-        ui.text(tr(st, "2. قواعد لعبة الهاند الأصيلة (108 أوراق)", "2. Authentic 108-Card Hand Rules"), size: 13.6, weight: "bold", color: "#34D399"),
-        ui.text(tr(st, "• يأخذ اللاعب الأول 15 ورقة والبقية 14 ورقة (شدّتان + 4 جوكر).", "• Starter gets 15 cards, others get 14 (2 decks + 4 Jokers)."), size: 11.8, color: "#E2E8F0"),
-        ui.text(tr(st, "• المجموعة (Set): 3 أو 4 أوراق بنفس الرقم وألوان مختلفة (مثلاً K♠ K♥ K♦).", "• Set: 3 or 4 cards of the same rank with distinct suits."), size: 11.8, color: "#E2E8F0"),
-        ui.text(tr(st, "• السيريا (Run): 3 أوراق أو أكثر متتالية من نفس اللون (مثل 4♥ 5♥ 6♥ أو Q♠ K♠ A♠).", "• Run: 3+ consecutive cards of the same suit (Ace-low or Ace-high)."), size: 11.8, color: "#E2E8F0"),
-        ui.text(tr(st, "• النزول الأول: اجمع 51 نقطة (استخدم زر «+ جهّز» لتجهيز أكثر من مجموعة معاً ثم «نزّل ✓»).", "• Opening: Reach 51 pts (use + Stage to combine multiple groups, then tap Meld)."), size: 11.8, color: "#E2E8F0"),
-        ui.text(tr(st, "• التطعيم وتبديل الجوكر: بعد النزول، اختر ورقة واضغط على أي مجموعة بالأرض لإضافتها — وإذا كانت تحل محل جوكر فستأخذ الجوكر إلى يدك فوراً!", "• Lay-Off & Joker Swap: Once opened, select 1 card and tap any table meld to extend it — or swap a table Joker straight into your hand!"), size: 11.8, color: "#FEF08A"),
-        ui.text(tr(st, "• الهاند الصافي (×2): إذا نزّلت كامل أوراقك بدور واحد دون نزول سابق تأخذ -60 نقطة وتُضاعف عقوبة الخصوم!", "• Pure Hand (×2): Going out in one turn without opening earlier grants -60 pts and doubles opponents' penalties!"), size: 11.8, color: "#F97316")
-      ]),
-      11.0
+    ruleCard(
+      st,
+      "🃏 قواعد لعبة الهاند العربية (108 أوراق)",
+      "🃏 Authentic 108-Card Hand Rules",
+      "• مجموعتان كاملتان + 4 جوكر (108 أوراق). البادئ يستلم 15 ورقة والبقية 14.\n• في كل دور: اسحب ورقة من السحب أو الأرض، ثم انزل مجموعات صالحة إن شئت، ثم ارمِ ورقة.\n• المجموعة (Set): 3 أو 4 أوراق بنفس الرقم ومن ألوان مختلفة.\n• السلسلة (Run): 3 أوراق متتالية فأكثر من نفس اللون (الآس يصلح A-2-3 أو Q-K-A).",
+      "• Two full decks + 4 Jokers (108 cards). Starter gets 15 cards, others get 14.\n• Each turn: Draw from Stock or Discard, optionally Meld, then Discard 1 card.\n• Set: 3 or 4 cards of same rank & distinct suits.\n• Run: 3+ consecutive cards of same suit (Ace works low A-2-3 or high Q-K-A).",
+      "#FACC15"
     ),
-    ui.box(height: 10)
+    ruleCard(
+      st,
+      "🔥 الهاند الصافي وتبديل الجوكر",
+      "🔥 Pure Hand & Joker Swap",
+      "• حد النزول الأول: 51 أو 30 أو مفتوح. استخدم زر «+ جهّز» لدمج أكثر من مجموعة معاً.\n• هاند صافي: تنزيل كامل أوراقك بدور واحد دون نزول مسبق يضاعف نقاط الخصوم (×2) ويمنحك -60!\n• تبديل الجوكر: بعد نزولك، حدد الورقة الطبيعية المطابقة واضغط على المجموعة التي فيها الجوكر لتأخذه إلى يدك!",
+      "• Opening Threshold: 51, 30, or Open. Use + Stage to combine multiple melds.\n• Pure Hand: Lay down your entire hand in one turn before opening to double opponent penalties (×2) and score -60!\n• Joker Swap: Once opened, select the matching natural card and tap a table meld containing a Joker to take the Joker!",
+      "#FB923C"
+    )
   ])
 
 # =============================================================================
-# SCREEN 4: STATS
+# SCREEN 6: CAREER STATS
 # =============================================================================
+
+statTile(arLbl: String, enLbl: String, val: String, col: String, st: Map) -> Map:
+  return ui.box(
+    bg: "#0B2017",
+    borderColor: "#33EAB308",
+    borderWidth: 0.9,
+    radius: 13,
+    padding: 11,
+    child: ui.column(gap: 3, crossAlign: "center", children: [
+      ui.text(val, size: 19.0, weight: "bold", color: col, align: "center"),
+      ui.text(tr(st, arLbl, enLbl), size: 10.6, color: "#CBD5E1", align: "center", maxLines: 1, overflow: "ellipsis")
+    ])
+  )
 
 buildStatsScreen(st: Map) -> Map:
-  return ui.column(scroll: true, padding: 11, gap: 9, crossAlign: "stretch", children: [
-    headerBar(st, "الإحصائيات وسجل الديوانية", "Career Statistics"),
-    glassPanel(
-      ui.column(gap: 8, crossAlign: "stretch", children: [
-        ui.row(mainSize: "max", gap: 6, children: [
-          ui.expanded(child: ui.box(bg: "#0D241B", radius: 12, padding: 10, child: ui.column(gap: 2, children: [
-            ui.text("{st['matchesWon']}", size: 22.0, weight: "bold", color: "#FACC15"),
-            ui.text(tr(st, "مباريات فزت بها", "Matches Won"), size: 11.0, color: "#94A3B8")
-          ]))),
-          ui.expanded(child: ui.box(bg: "#0D241B", radius: 12, padding: 10, child: ui.column(gap: 2, children: [
-            ui.text("{st['roundsWon']}", size: 22.0, weight: "bold", color: "#34D399"),
-            ui.text(tr(st, "جولات فزت بها", "Rounds Won"), size: 11.0, color: "#94A3B8")
-          ])))
-        ]),
-        ui.row(mainSize: "max", gap: 6, children: [
-          ui.expanded(child: ui.box(bg: "#0D241B", radius: 12, padding: 10, child: ui.column(gap: 2, children: [
-            ui.text("{st['pureHands']}", size: 22.0, weight: "bold", color: "#F97316"),
-            ui.text(tr(st, "هاند صافي 🔥", "Pure Hands 🔥"), size: 11.0, color: "#94A3B8")
-          ]))),
-          ui.expanded(child: ui.box(bg: "#0D241B", radius: 12, padding: 10, child: ui.column(gap: 2, children: [
-            ui.text("{st['roundsPlayed']}", size: 22.0, weight: "bold", color: "#38BDF8"),
-            ui.text(tr(st, "إجمالي الجولات", "Rounds Played"), size: 11.0, color: "#94A3B8")
-          ])))
-        ])
-      ]),
-      12.0
-    ),
-    ui.box(height: 10)
+  return ui.column(scroll: true, padding: 11, gap: 10, crossAlign: "stretch", children: [
+    headerBar(st, "سجل وإحصائيات اللاعب", "Career Statistics"),
+    ui.row(mainSize: "max", gap: 8, children: [
+      ui.expanded(child: statTile("المباريات الفائزة", "Matches Won", "{st['matchesWon']}", "#FACC15", st)),
+      ui.expanded(child: statTile("الجولات الفائزة", "Rounds Won", "{st['roundsWon']}", "#34D399", st))
+    ]),
+    ui.row(mainSize: "max", gap: 8, children: [
+      ui.expanded(child: statTile("هاند صافي", "Pure Hands", "{st['pureHands']}", "#FB923C", st)),
+      ui.expanded(child: statTile("إجمالي الجولات", "Rounds Played", "{st['roundsPlayed']}", "#60A5FA", st))
+    ]),
+    actionBtn(tr(st, "تصفير الإحصائيات", "Reset Career Stats"), "reset_stats", "#3F111A", "#FCA5A5", "delete_outline", "#EF4444")
   ])
 
 # =============================================================================
-# SCREEN 5: SETTINGS (PLAYER NAME, ROOM NAME, AUDIO, LANGUAGE)
+# SCREEN 7: SETTINGS
 # =============================================================================
 
 buildSettingsScreen(st: Map) -> Map:
-  presets = ["محمد", "أحمد", "خالد", "طارق", "سارة", "عمر"]
-  var nameChips = []
-  for n0 in presets:
-    nm = "{n0}"
-    nameChips.add(pillOption(nm, "{st['playerName']}" == nm, "set_str", mkMap(["key", "playerName", "val", nm])))
-
-  return ui.column(scroll: true, padding: 11, gap: 9, crossAlign: "stretch", children: [
+  return ui.column(scroll: true, padding: 11, gap: 10, crossAlign: "stretch", children: [
     headerBar(st, "الإعدادات والملف الشخصي", "Settings & Profile"),
     glassPanel(
-      ui.column(gap: 7, crossAlign: "stretch", children: [
-        ui.text(tr(st, "اسم اللاعب على الشبكة", "Player Display Name"), size: 12.6, weight: "bold", color: "#FACC15"),
+      ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.text(tr(st, "اسم اللاعب الظاهر على الشبكة", "Player Display Name on LAN"), size: 11.8, weight: "bold", color: "#FACC15"),
         ui.textField(
-          key: "player_name_in",
+          key: "player_name_field",
           value: "{st['playerName']}",
-          hint: tr(st, "اكتب اسمك...", "Enter your name..."),
+          hint: tr(st, "أدخل اسمك...", "Enter your name..."),
           onChanged: "set_player_name"
         ),
-        ui.row(gap: 5, wrap: true, children: nameChips)
-      ]),
-      10.0
-    ),
-    glassPanel(
-      ui.column(gap: 7, crossAlign: "stretch", children: [
-        ui.text(tr(st, "اسم الغرفة عند الاستضافة", "Host Room Title"), size: 12.6, weight: "bold", color: "#6EE7B7"),
+        ui.text(tr(st, "اسم غرفة الاستضافة الافتراضي", "Default Host Room Name"), size: 11.8, weight: "bold", color: "#6EE7B7"),
         ui.textField(
-          key: "room_name_in",
+          key: "room_name_field",
           value: "{st['roomName']}",
-          hint: tr(st, "ديوانية الهاند", "Hand Majlis"),
+          hint: tr(st, "ديوانية الهاند", "Quds Hand Room"),
           onChanged: "set_room_name"
         )
       ]),
-      10.0
+      11.0,
+      "#44EAB308"
     ),
-    glassPanel(
-      ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
-        ui.expanded(child: ui.text(tr(st, "اللغة (العربية / English)", "Language (AR / EN)"), size: 12.2, weight: "bold", color: "#ECFDF5", maxLines: 1, overflow: "ellipsis")),
-        actionBtn(if isAr(st): "العربية → EN" else: "English → عربي", "toggle_lang", "#EAB308", "#1C1303")
-      ]),
-      10.0
-    ),
-    toggleRow(st, "أصوات الأوراق والمؤثرات (SFX)", "Card Sound Effects (SFX)", st["sfx"] != false, "sfx"),
-    toggleRow(st, "الاهتزاز الحسي (Haptics)", "Haptic Feedback", st["haptics"] != false, "haptics"),
-    glassPanel(
-      ui.row(mainSize: "max", align: "between", crossAlign: "center", gap: 8, children: [
-        ui.expanded(child: ui.text(tr(st, "تصفير الإحصائيات المحلية", "Reset Local Stats"), size: 12.0, weight: "bold", color: "#F87171", maxLines: 1, overflow: "ellipsis")),
-        actionBtn(tr(st, "تصفير", "Reset"), "reset_save", "#EF4444", "#FFFFFF", "delete")
-      ]),
-      10.0,
-      "#44EF4444"
-    ),
-    ui.box(height: 10)
+    toggleRow(st, "المؤثرات الصوتية", "Sound Effects", st["sfx"] == true, "sfx"),
+    toggleRow(st, "الاهتزاز اللمسي", "Haptic Feedback", st["haptics"] == true, "haptics"),
+    actionBtn(
+      tr(st, "تبديل اللغة إلى الإنجليزية (English)", "Switch Language to Arabic (العربية)"),
+      "toggle_lang",
+      "#11281F",
+      "#FACC15",
+      "translate",
+      "#EAB308"
+    )
   ])
 
 # =============================================================================
-# ACTION DISPATCHER
+# ROOT RENDER & ASYNC ACTION DISPATCHER
 # =============================================================================
 
-onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
-  st = await hydrateState(state)
+render(rawState: Map) async -> Future<Map>:
+  st = await hydrateState(rawState)
+  scr = "{st['screen']}"
+  var content = buildMenuScreen(st)
+  if scr == "host_lobby":
+    content = buildHostLobbyScreen(st)
+  else if scr == "join_lobby":
+    content = buildJoinLobbyScreen(st)
+  else if scr == "table":
+    content = buildTableScreen(st)
+  else if scr == "rules":
+    content = buildRulesScreen(st)
+  else if scr == "stats":
+    content = buildStatsScreen(st)
+  else if scr == "settings":
+    content = buildSettingsScreen(st)
+
+  return ui.page(
+    title: tr(st, "هاند قدس", "Quds Hand LAN"),
+    theme: "dark",
+    rtl: isAr(st),
+    bg: "#04120D",
+    canPop: scr == "menu",
+    onBack: "go_back",
+    body: ui.safeArea(child: content)
+  )
+
+# Processes incoming LAN messages on Host or Client
+processLanEvents(st: Map) -> Map:
+  role = "{st['lanRole']}"
+  if role == "none":
+    return st
+  evs = lan.poll()
+  for evRaw in evs:
+    ev = evRaw as Map
+    evType = "{ev['type']}"
+    pid = "{ev['peerId']}"
+
+    if role == "host":
+      peersMap = st["lanPeers"] as Map
+      if evType == "peer_joined":
+        if peersMap[pid] == null:
+          peersMap[pid] = mkMap(["name", "Player {peersMap.keys.length + 2}", "seat", -1])
+          st["lanPeers"] = peersMap
+          syncAllLanPeers(st)
+      else if evType == "peer_left":
+        peersMap.remove(pid)
+        st["lanPeers"] = peersMap
+        # If gm is running, convert disconnected player's seat into a Smart AI Bot!
+        if st["match"] is Map:
+          gm = st["match"] as Map
+          seats = asList(gm["seats"])
+          var si = 0
+          while si < seats.length:
+            s = seats[si] as Map
+            if "{s['peerId']}" == pid:
+              s["isBot"] = true
+              s["peerId"] = ""
+              s["name"] = "{s['name']} (AI)"
+              seats[si] = s
+            si = si + 1
+          gm["seats"] = seats
+          st["match"] = gm
+        syncAllLanPeers(st)
+      else if evType == "message":
+        d = ev["data"] as Map
+        kind = "{d['kind']}"
+        if kind == "hello":
+          nm = "{d['name']}".trim()
+          peersMap[pid] = mkMap(["name", if nm.isNotEmpty: nm else: "Guest", "seat", -1])
+          st["lanPeers"] = peersMap
+          syncAllLanPeers(st)
+        else if kind == "emote":
+          st["lastEmote"] = "{d['sender']}: {d['emote']}"
+          syncAllLanPeers(st)
+        else if kind == "action" and (st["match"] is Map):
+          gm = st["match"] as Map
+          seats = asList(gm["seats"])
+          var peerSeat = -1
+          var si = 0
+          while si < seats.length:
+            if "{(seats[si] as Map)['peerId']}" == pid:
+              peerSeat = si
+            si = si + 1
+          if peerSeat >= 0:
+            act = "{d['act']}"
+            if act == "draw_stock":
+              res = applyDrawStock(gm, peerSeat)
+              if res["ok"] == true:
+                st["match"] = res["match"]
+            else if act == "draw_discard":
+              res = applyDrawDiscard(gm, peerSeat)
+              if res["ok"] == true:
+                st["match"] = res["match"]
+            else if act == "lay_melds":
+              res = applyLayMelds(gm, peerSeat, asList(d["groups"]))
+              if res["ok"] == true:
+                st["match"] = res["match"]
+            else if act == "meld_interact":
+              res = applyMeldInteract(gm, peerSeat, asInt(d["meldIdx"], -1), asList(d["cards"]))
+              if res["ok"] == true:
+                st["match"] = res["match"]
+            else if act == "discard":
+              res = applyDiscard(gm, peerSeat, asInt(d["cardId"], -1))
+              if res["ok"] == true:
+                st["match"] = res["match"]
+            syncAllLanPeers(st)
+
+    else if role == "client":
+      if evType == "disconnected":
+        st["lanConnected"] = false
+        st["toast"] = tr(st, "انقطع الاتصال بالمضيف", "Disconnected from Host")
+        st["screen"] = "join_lobby"
+        st["clientView"] = null
+      else if evType == "message":
+        d = ev["data"] as Map
+        kind = "{d['kind']}"
+        if kind == "lobby_sync":
+          rList = asList(d["roster"])
+          st["lanStatusText"] = "📡 {d['roomName']} ({rList.length}/{d['maxPlayers']})"
+        else if kind == "state_sync":
+          st["clientView"] = d
+          st["screen"] = "table"
+
+  if role == "client" and st["lanConnected"] != true:
+    st["lanRooms"] = lan.rooms()
+
+  return st
+
+recordRoundStatsIfNeeded(st: Map, gm: Map) async -> Future<Map>:
+  if gm["roundOver"] != true or gm["_statsRecorded"] == true:
+    return st
+  gm["_statsRecorded"] = true
+  st["roundsPlayed"] = asInt(st["roundsPlayed"], 0) + 1
+  if asInt(gm["roundWinner"], -1) == 0:
+    st["roundsWon"] = asInt(st["roundsWon"], 0) + 1
+    if gm["winnerPureHand"] == true:
+      st["pureHands"] = asInt(st["pureHands"], 0) + 1
+  if gm["matchOver"] == true:
+    seats = asList(gm["seats"])
+    mySc = asInt((seats[0] as Map)["score"], 999999)
+    var bestSc = mySc
+    for s in seats:
+      sc = asInt((s as Map)["score"], 999999)
+      if sc < bestSc:
+        bestSc = sc
+    if mySc == bestSc:
+      st["matchesWon"] = asInt(st["matchesWon"], 0) + 1
+  st["match"] = gm
+  await saveProgress(st)
+  return st
+
+onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
+  var st = await hydrateState(rawState)
   st["toast"] = ""
 
-  if action == "go_screen":
-    st["screen"] = "{payload['screen'] ?? 'menu'}"
+  if action == "go_back":
+    if "{st['screen']}" != "menu":
+      await lan.stop()
+      st["lanRole"] = "none"
+      st["lanConnected"] = false
+      st["match"] = null
+      st["clientView"] = null
+      st["selectedIds"] = []
+      st["stagedMelds"] = []
+      st["screen"] = "menu"
     return st
 
-  if action == "start_table":
-    st["tableMode"] = "{payload['mode'] ?? 'solo'}"
-    st["screen"] = "table"
-    await saveProgress(st)
+  if action == "go_screen":
+    scr = "{payload['screen']}"
+    if scr.isNotEmpty:
+      st["screen"] = scr
     return st
 
   if action == "toggle_lang":
@@ -491,104 +2294,394 @@ onAction(action: String, state: Map, payload: Map) async -> Future<Map>:
     return st
 
   if action == "set_int":
-    k = "{payload['key'] ?? ''}"
+    k = "{payload['key']}"
+    v = asInt(payload["val"], 0)
     if k.isNotEmpty:
-      st[k] = asInt(payload["val"], 0)
-      if k == "playerCount" and asInt(payload["val"], 4) != 4:
+      st[k] = v
+      if k == "playerCount" and v != 4:
         st["partnership"] = false
       await saveProgress(st)
     return st
 
   if action == "set_str":
-    k = "{payload['key'] ?? ''}"
+    k = "{payload['key']}"
+    v = "{payload['val']}"
     if k.isNotEmpty:
-      st[k] = "{payload['val'] ?? ''}"
+      st[k] = v
+      await saveProgress(st)
+    return st
+
+  if action == "toggle_setting":
+    k = "{payload['key']}"
+    if k.isNotEmpty:
+      st[k] = not (st[k] == true)
       await saveProgress(st)
     return st
 
   if action == "set_player_name":
-    v = "{payload['value'] ?? ''}"
+    v = "{payload['value']}".trim()
     if v.isNotEmpty:
       st["playerName"] = v
       await saveProgress(st)
     return st
 
   if action == "set_room_name":
-    v = "{payload['value'] ?? ''}"
+    v = "{payload['value']}".trim()
     if v.isNotEmpty:
       st["roomName"] = v
       await saveProgress(st)
     return st
 
-  if action == "toggle_setting":
-    k = "{payload['key'] ?? ''}"
-    if k.isNotEmpty:
-      st[k] = not (st[k] == true)
-      await saveProgress(st)
+  if action == "set_manual_ip":
+    st["manualIp"] = "{payload['value']}".trim()
     return st
 
-  if action == "table_event":
-    ev = "{payload['event'] ?? ''}"
-    if ev == "exit_table":
-      st["screen"] = "menu"
+  if action == "reset_stats":
+    st["roundsWon"] = 0
+    st["matchesWon"] = 0
+    st["pureHands"] = 0
+    st["roundsPlayed"] = 0
+    await saveProgress(st)
+    return st
+
+  # --- SOLO VS SMART AI BOTS ---
+  if action == "start_solo":
+    await lan.stop()
+    st["lanRole"] = "none"
+    st["lanConnected"] = false
+    pCount = asInt(st["playerCount"], 4)
+    var specs = [mkMap(["name", "{st['playerName']}", "isBot", false, "peerId", ""])]
+    var b = 1
+    while b < pCount:
+      specs.add(mkMap(["name", botNameForSeat(st, b), "isBot", true, "peerId", ""]))
+      b = b + 1
+    st["rngSeed"] = nextRng(asInt(st["rngSeed"], 7919) + 19)
+    st["match"] = createMatchState(st, specs)
+    st["selectedIds"] = []
+    st["stagedMelds"] = []
+    st["showScores"] = false
+    st["showEmotes"] = false
+    st["lastEmote"] = ""
+    st["screen"] = "table"
+    return st
+
+  # --- LAN / HOTSPOT HOST LOBBY ---
+  if action == "start_host_lobby":
+    portArg = asInt(payload["port"], DEFAULT_PORT)
+    discArg = payload["discovery"] != false
+    info = await lan.host(
+      appId: APP_LAN_ID,
+      roomName: "{st['roomName']}",
+      hostName: "{st['playerName']}",
+      maxPeers: asInt(st["playerCount"], 4),
+      port: portArg,
+      discovery: discArg
+    )
+    st["lanRole"] = "host"
+    st["lanConnected"] = true
+    st["lanIp"] = "{info['ip']}"
+    st["lanPort"] = asInt(info["port"], DEFAULT_PORT)
+    st["lanIps"] = asList(info["ips"])
+    st["lanPeers"] = mkMap([])
+    st["match"] = null
+    st["screen"] = "host_lobby"
+    return st
+
+  if action == "host_start_match":
+    pCount = asInt(st["playerCount"], 4)
+    peersMap = st["lanPeers"] as Map
+    var specs = [mkMap(["name", "{st['playerName']}", "isBot", false, "peerId", ""])]
+    for pid in peersMap.keys:
+      if specs.length < pCount:
+        pInfo = peersMap[pid] as Map
+        specs.add(mkMap(["name", "{pInfo['name']}", "isBot", false, "peerId", pid]))
+    var b = specs.length
+    while b < pCount:
+      specs.add(mkMap(["name", botNameForSeat(st, b), "isBot", true, "peerId", ""]))
+      b = b + 1
+    st["rngSeed"] = nextRng(asInt(st["rngSeed"], 7919) + 41)
+    st["match"] = createMatchState(st, specs)
+    st["selectedIds"] = []
+    st["stagedMelds"] = []
+    st["showScores"] = false
+    st["showEmotes"] = false
+    st["lastEmote"] = ""
+    st["screen"] = "table"
+    syncAllLanPeers(st)
+    return st
+
+  # --- LAN / HOTSPOT JOIN LOBBY ---
+  if action == "start_join_lobby":
+    await lan.stop()
+    gw = await lan.guessGateway()
+    await lan.scan(appId: APP_LAN_ID, port: DEFAULT_PORT)
+    st["lanRole"] = "client"
+    st["lanConnected"] = false
+    st["lanGateway"] = gw
+    if "{st['manualIp']}".isEmpty:
+      st["manualIp"] = gw
+    st["lanRooms"] = lan.rooms()
+    st["clientView"] = null
+    st["screen"] = "join_lobby"
+    return st
+
+  if action == "lan_rescan":
+    await lan.scan(appId: APP_LAN_ID, port: DEFAULT_PORT)
+    st["lanRooms"] = lan.rooms()
+    return st
+
+  if action == "lan_connect" or action == "lan_connect_manual":
+    ip = if action == "lan_connect_manual": "{st['manualIp']}".trim() else: "{payload['ip']}".trim()
+    port = asInt(payload["port"], DEFAULT_PORT)
+    ok = await lan.connect(ip: ip, port: port)
+    if ok:
+      st["lanRole"] = "client"
+      st["lanConnected"] = true
+      st["lanIp"] = ip
+      st["lanPort"] = port
+      st["lanStatusText"] = "{ip}:{port}"
+      helloMsg = mkMap(["kind", "hello", "name", "{st['playerName']}"])
+      lan.send(data: helloMsg)
+    else:
+      st["toast"] = tr(st, "تعذّر الاتصال بـ {ip}:{port} — تأكد أن المضيف فتح الغرفة.", "Failed to connect to {ip}:{port} — ensure Host opened the room.")
+    return st
+
+  if action == "leave_lan":
+    await lan.stop()
+    st["lanRole"] = "none"
+    st["lanConnected"] = false
+    st["lanPeers"] = mkMap([])
+    st["match"] = null
+    st["clientView"] = null
+    st["selectedIds"] = []
+    st["stagedMelds"] = []
+    st["screen"] = "menu"
+    return st
+
+  if action == "lan_tick":
+    return processLanEvents(st)
+
+  # --- LIVE TABLE TICKER (POLL LAN + STEP AI BOTS) ---
+  if action == "table_tick":
+    st = processLanEvents(st)
+    if "{st['lanRole']}" != "client" and (st["match"] is Map):
+      var gm = st["match"] as Map
+      if gm["roundOver"] != true:
+        seats = asList(gm["seats"])
+        tIdx = asInt(gm["turn"], 0)
+        if tIdx >= 0 and tIdx < seats.length and (seats[tIdx] as Map)["isBot"] == true:
+          gm = runSmartBotTurn(gm)
+          st["match"] = gm
+          if gm["roundOver"] == true:
+            st = await recordRoundStatsIfNeeded(st, gm)
+          syncAllLanPeers(st)
+    return st
+
+  # --- TABLE UI CONTROLS ---
+  if action == "toggle_sort":
+    st["sortMode"] = if "{st['sortMode']}" == "suit": "rank" else: "suit"
+    await saveProgress(st)
+    return st
+
+  if action == "toggle_scores":
+    st["showScores"] = not (st["showScores"] == true)
+    return st
+
+  if action == "toggle_emotes":
+    st["showEmotes"] = not (st["showEmotes"] == true)
+    return st
+
+  if action == "send_emote":
+    em = "{payload['emote']}"
+    st["showEmotes"] = false
+    if "{st['lanRole']}" == "client":
+      msg = mkMap(["kind", "emote", "sender", "{st['playerName']}", "emote", em])
+      lan.send(data: msg)
+    else:
+      st["lastEmote"] = "{st['playerName']}: {em}"
+      syncAllLanPeers(st)
+    return st
+
+  if action == "toggle_card":
+    cid = asInt(payload["id"], -1)
+    if cid >= 0:
+      var sel = copyIntList(asList(st["selectedIds"]))
+      if listContainsInt(sel, cid):
+        sel = removeIntOnce(sel, cid)
+      else:
+        sel.add(cid)
+      st["selectedIds"] = sel
+    return st
+
+  if action == "smart_hint":
+    view = activeTableView(st)
+    if view != null:
+      hand = asList(view["myHand"])
+      best = findBestMeldInHand(hand)
+      if best["valid"] == true:
+        st["selectedIds"] = asList(best["cards"])
+        st["toast"] = tr(st, "💡 تم تحديد أفضل مجموعة ({best['points']} نقطة)!", "💡 Selected best meld ({best['points']} pts)!")
+      else:
+        st["toast"] = tr(st, "💡 لا توجد مجموعة مكتملة بعد — احتفظ بالمتقاربات وارمِ الورقة الأعلى.", "💡 No complete meld yet — keep near pairs/runs and discard high deadwood.")
+    return st
+
+  if action == "stage_selected":
+    sel = copyIntList(asList(st["selectedIds"]))
+    vr = validateMeld(sel)
+    if vr["valid"] != true:
+      st["toast"] = tr(st, "الأوراق المحددة لا تشكّل مجموعة أو سلسلة صالحة!", "Selected cards do not form a valid Set or Run!")
       return st
-    if ev == "round_finished" or ev == "match_finished":
-      st["roundsPlayed"] = asInt(st["roundsPlayed"], 0) + 1
-      if payload["won"] == true:
-        st["roundsWon"] = asInt(st["roundsWon"], 0) + 1
-        if payload["pureHand"] == true:
-          st["pureHands"] = asInt(st["pureHands"], 0) + 1
-        if ev == "match_finished":
-          st["matchesWon"] = asInt(st["matchesWon"], 0) + 1
-      await saveProgress(st)
+    var staged = asList(st["stagedMelds"])
+    staged.add(vr["ordered"])
+    st["stagedMelds"] = staged
+    st["selectedIds"] = []
+    st["toast"] = tr(st, "تم تجهيز المجموعة ({vr['points']} نقطة) — جهّز المزيد أو اضغط «نزول ✓».", "Staged meld ({vr['points']} pts) — stage more or tap Meld ✓.")
     return st
 
-  if action == "reset_save":
-    fresh = defaultState()
-    fresh["screen"] = "settings"
-    fresh["lang"] = "{st['lang']}"
-    await saveProgress(fresh)
-    return fresh
+  if action == "clear_staged":
+    st["stagedMelds"] = []
+    return st
 
-  if action == "system_back":
-    if "{st['screen']}" != "menu":
-      st["screen"] = "menu"
+  # --- GAMEPLAY ACTIONS (LOCAL AUTHORITATIVE OR FORWARDED TO LAN HOST) ---
+  if action == "draw_stock":
+    if "{st['lanRole']}" == "client":
+      msg = mkMap(["kind", "action", "act", "draw_stock"])
+      lan.send(data: msg)
+      return st
+    if st["match"] is Map:
+      res = applyDrawStock(st["match"] as Map, 0)
+      if res["ok"] == true:
+        st["match"] = res["match"]
+        syncAllLanPeers(st)
+      else:
+        st["toast"] = tr(st, "ليس وقت السحب الآن", "Not your draw phase")
+    return st
+
+  if action == "draw_discard":
+    if "{st['lanRole']}" == "client":
+      msg = mkMap(["kind", "action", "act", "draw_discard"])
+      lan.send(data: msg)
+      return st
+    if st["match"] is Map:
+      res = applyDrawDiscard(st["match"] as Map, 0)
+      if res["ok"] == true:
+        st["match"] = res["match"]
+        syncAllLanPeers(st)
+      else:
+        st["toast"] = tr(st, "لا يمكن السحب من الأرض الآن", "Cannot draw discard now")
+    return st
+
+  if action == "commit_meld":
+    var groups = []
+    for sg in asList(st["stagedMelds"]):
+      groups.add(copyIntList(asList(sg)))
+    sel = copyIntList(asList(st["selectedIds"]))
+    if sel.length > 0:
+      groups.add(sel)
+    if groups.length == 0:
+      st["toast"] = tr(st, "حدد 3 أوراق على الأقل أولاً للنزول", "Select at least 3 cards to meld")
+      return st
+    if "{st['lanRole']}" == "client":
+      msg = mkMap(["kind", "action", "act", "lay_melds", "groups", groups])
+      lan.send(data: msg)
+      st["selectedIds"] = []
+      st["stagedMelds"] = []
+      return st
+    if st["match"] is Map:
+      res = applyLayMelds(st["match"] as Map, 0, groups)
+      if res["ok"] == true:
+        gm = res["match"] as Map
+        st["match"] = gm
+        st["selectedIds"] = []
+        st["stagedMelds"] = []
+        st["toast"] = tr(st, "✓ تم النزول بنجاح ({res['points']} نقطة)!", "✓ Melded successfully ({res['points']} pts)!")
+        if gm["roundOver"] == true:
+          st = await recordRoundStatsIfNeeded(st, gm)
+        syncAllLanPeers(st)
+      else if "{res['msg']}" == "below_threshold":
+        st["toast"] = tr(st, "المجموع {res['points']} أقل من حد النزول ({res['threshold']}) — استخدم «+ جهّز» لإضافة مجموعة أخرى.", "Total {res['points']} is below open threshold ({res['threshold']}) — use + Stage to combine melds.")
+      else:
+        st["toast"] = tr(st, "المجموعة غير صالحة أو ليس دور اللعب", "Invalid meld or not your play phase")
+    return st
+
+  if action == "meld_interact":
+    mIdx = asInt(payload["meldIdx"], -1)
+    sel = copyIntList(asList(st["selectedIds"]))
+    if sel.length == 0:
+      return st
+    if "{st['lanRole']}" == "client":
+      msg = mkMap(["kind", "action", "act", "meld_interact", "meldIdx", mIdx, "cards", sel])
+      lan.send(data: msg)
+      st["selectedIds"] = []
+      return st
+    if st["match"] is Map:
+      res = applyMeldInteract(st["match"] as Map, 0, mIdx, sel)
+      if res["ok"] == true:
+        gm = res["match"] as Map
+        st["match"] = gm
+        st["selectedIds"] = []
+        if "{res['action']}" == "joker_swap":
+          st["toast"] = tr(st, "★ تم تبديل الجوكر وإضافته ليدك!", "★ Swapped Joker into your hand!")
+        else:
+          st["toast"] = tr(st, "✓ تم إلصاق الورقة على الأرض!", "✓ Laid off card onto table meld!")
+        if gm["roundOver"] == true:
+          st = await recordRoundStatsIfNeeded(st, gm)
+        syncAllLanPeers(st)
+      else if "{res['msg']}" == "must_open_first":
+        st["toast"] = tr(st, "يجب أن تنزل أولاً قبل الإلصاق أو تبديل الجوكر", "You must open first before laying off or swapping Joker")
+      else:
+        st["toast"] = tr(st, "هذه الورقة لا تناسب هذه المجموعة", "Selected card does not fit that meld")
+    return st
+
+  if action == "discard_selected":
+    sel = copyIntList(asList(st["selectedIds"]))
+    if sel.length != 1:
+      st["toast"] = tr(st, "حدد ورقة واحدة فقط للرمي!", "Select exactly 1 card to discard!")
+      return st
+    cid = asInt(sel[0], -1)
+    if "{st['lanRole']}" == "client":
+      msg = mkMap(["kind", "action", "act", "discard", "cardId", cid])
+      lan.send(data: msg)
+      st["selectedIds"] = []
+      return st
+    if st["match"] is Map:
+      res = applyDiscard(st["match"] as Map, 0, cid)
+      if res["ok"] == true:
+        gm = res["match"] as Map
+        st["match"] = gm
+        st["selectedIds"] = []
+        st["stagedMelds"] = []
+        if gm["roundOver"] == true:
+          st = await recordRoundStatsIfNeeded(st, gm)
+        syncAllLanPeers(st)
+      else:
+        st["toast"] = tr(st, "اسحب ورقة أولاً قبل الرمي", "Draw a card first before discarding")
+    return st
+
+  if action == "next_round":
+    if "{st['lanRole']}" == "client":
+      return st
+    if st["match"] is Map:
+      gm = st["match"] as Map
+      if gm["matchOver"] == true:
+        # Reset scores for fresh gm with same seats
+        seats = asList(gm["seats"])
+        var i = 0
+        while i < seats.length:
+          s = seats[i] as Map
+          s["score"] = 0
+          seats[i] = s
+          i = i + 1
+        gm["seats"] = seats
+        gm["round"] = 1
+      else:
+        gm["round"] = asInt(gm["round"], 1) + 1
+      gm["_statsRecorded"] = false
+      st["rngSeed"] = nextRng(asInt(st["rngSeed"], 7919) + 73)
+      st["match"] = dealNewRound(gm, asInt(st["rngSeed"], 7919))
+      st["selectedIds"] = []
+      st["stagedMelds"] = []
+      syncAllLanPeers(st)
     return st
 
   return st
-
-# =============================================================================
-# ROOT VIEW RENDERER
-# =============================================================================
-
-render(state: Map) async -> Future<Map>:
-  st = await hydrateState(state)
-  scr = "{st['screen']}"
-
-  body = if scr == "table":
-    buildTableScreen(st)
-  else if scr == "rules":
-    buildRulesScreen(st)
-  else if scr == "stats":
-    buildStatsScreen(st)
-  else if scr == "settings":
-    buildSettingsScreen(st)
-  else:
-    buildMenuScreen(st)
-
-  stage = ui.stack(fit: "expand", children: [
-    ui.box(gradient: ["#030E0A", "#08251A", "#04110C"], gradientDir: "vertical"),
-    ui.positioned(top: -60, right: -50, child: ui.box(width: 210, height: 210, circle: true, bg: "#1AEAB308")),
-    ui.positioned(bottom: -50, left: -50, child: ui.box(width: 220, height: 220, circle: true, bg: "#1810B981")),
-    body
-  ])
-
-  return ui.page(
-    bg: "#030E0A",
-    rtl: isAr(st),
-    scroll: false,
-    theme: "dark",
-    canPop: scr == "menu",
-    onBack: "system_back",
-    body: stage
-  )

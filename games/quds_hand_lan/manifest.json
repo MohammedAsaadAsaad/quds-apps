@@ -3,10 +3,10 @@
   "id": "org.quds.hand_lan",
   "name": "Quds Hand LAN",
   "nameAr": "هاند قدس — شبكة محلية وهوتسبوت",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "author": "Quds Runtime Studio",
-  "description": "Authentic Arab/Levantine 108-card Hand (Rummy) game designed for 100% offline Wi-Fi LAN & Mobile Hotspot multiplayer (2-4 players + Smart AI Bot backfill + Solo vs AI). Features auto room discovery, 1-tap Hotspot gateway quick-connect, anti-cheat private hands, classic 51/30/0 opening thresholds, Pure Hand x2, Joker swap on table melds, multi-meld staging, smart hints, 3 royal felt themes, quick LAN emotes, and full Arabic RTL / English LTR UI.",
-  "descriptionAr": "لعبة الهاند العربية الأصلية (108 أوراق مع الجوكر) للعب الجماعي عبر الشبكة المحلية أو الهوتسبوت بدون إنترنت (2 إلى 4 لاعبين + إكمال تلقائي ببوتات ذكية + وضع فردي). تدعم اكتشاف الغرف تلقائياً، اتصال سريع بالهوتسبوت بضغطة زر، أوراق سرية لكل جهاز، قواعد النزول 51/30/0، هاند صافي ×2، تبديل الجوكر من الأرض، تجهيز عدة مجموعات للنزول، تلميح ذكي، 3 طاولات فاخرة، وإيموجي تفاعلي مباشر.",
+  "description": "100% pure-Quds Arab/Levantine 108-card Hand (Rummy) game for offline Wi-Fi LAN & Mobile Hotspot multiplayer (2-4 players + Smart AI Bot backfill + Solo vs AI). Powered solely by generic quds:lan, quds:storage, and quds:ui — zero native game engines! Features auto LAN room discovery, 1-tap Hotspot gateway quick-connect, anti-cheat private hands, classic 51/30/0 opening thresholds, Pure Hand x2, Joker swap on table melds, multi-meld staging, smart hints, 3 royal felt themes, quick LAN emotes, and full Arabic RTL / English LTR UI.",
+  "descriptionAr": "لعبة الهاند العربية الأصلية (108 أوراق مع الجوكر) مكتوبة 100% بلغة قدس الخالصة للعب الجماعي عبر الشبكة المحلية أو الهوتسبوت بدون إنترنت (2 إلى 4 لاعبين + إكمال تلقائي ببوتات ذكية + وضع فردي). تعتمد بالكامل على مكتبات اللغة العامة quds:lan و quds:storage و quds:ui بدون أي كود مخصص في المشغل! تدعم اكتشاف الغرف تلقائياً، اتصال سريع بالهوتسبوت بضغطة زر، أوراق سرية لكل جهاز، قواعد النزول 51/30/0، هاند صافي ×2، تبديل الجوكر من الأرض، تجهيز عدة مجموعات للنزول، تلميح ذكي، 3 طاولات فاخرة، وإيموجي تفاعلي مباشر.",
   "category": "game",
   "tags": [
     "game",
@@ -17,7 +17,8 @@
     "hotspot",
     "multiplayer",
     "offline",
-    "arabic"
+    "arabic",
+    "pure-quds"
   ],
   "accentColor": "#EAB308",
   "entryPoint": "main.quds",
@@ -29,7 +30,8 @@
     "bytecodeAbi": 1
   },
   "requiredCapabilities": [
-    "storage"
+    "storage",
+    "network.lan"
   ],
   "optionalCapabilities": [],
   "supportedPlatforms": [
