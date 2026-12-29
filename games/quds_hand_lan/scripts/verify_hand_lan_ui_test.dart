@@ -8,13 +8,13 @@ import 'package:quds_codepush_flutter/quds_codepush_flutter.dart';
 
 void main() {
   testWidgets(
-    'Quds Hand LAN v4.0.0 (Jawaker Table + Auto Contiguous Meld Detection + Drag/Flick) renders ALL screens with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR & EN)',
+    'Quds Hand LAN v5.0.0 (Pro Casino Table + Smooth Glides + 4 Themes + History Peek) renders ALL screens with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR & EN)',
     (tester) async {
       const qappPath =
-          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_hand_lan/dist/quds_hand_lan_v4.0.0.qapp';
+          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_hand_lan/dist/quds_hand_lan_v5.0.0.qapp';
       final raw = File(qappPath).readAsBytesSync();
       final decoded = QappCodec.decode(raw);
-      final tmpWork = Directory.systemTemp.createTempSync('hand_lan_v4_ui_');
+      final tmpWork = Directory.systemTemp.createTempSync('hand_lan_v5_ui_');
 
       final flutterErrors = <String>[];
       var curStep = 'init';
@@ -82,11 +82,23 @@ void main() {
           st = r!.state ?? st;
           await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_join_lobby_ar', true);
 
-          // Live Jawaker Casino Table + Auto-Group Melds!
+          // Live Luxury Casino Table (test Burgundy theme on 360x640, Obsidian on 840x420!)
+          final th = size.width == 360 ? 'burgundy' : (size.width == 840 ? 'obsidian' : 'emerald');
+          r = await tester.runAsync(() => runner!.dispatchAction('set_str', st, {'key': 'theme', 'val': th}));
+          st = r!.state ?? st;
           r = await tester.runAsync(
               () => runner!.dispatchAction('start_solo', st, const {}));
           st = r!.state ?? st;
-          await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_table_ar', true);
+          await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_table_${th}_ar', true);
+
+          // Step 2 bot beats so center discard + turnNotice + history peek render live!
+          r = await tester.runAsync(() => runner!.dispatchAction('table_tick', st, const {}));
+          st = r!.state ?? st;
+          r = await tester.runAsync(() => runner!.dispatchAction('table_tick', st, const {}));
+          st = r!.state ?? st;
+          r = await tester.runAsync(() => runner!.dispatchAction('toggle_history', st, const {}));
+          st = r!.state ?? st;
+          await pumpTree(r.uiTree as Map<Object?, Object?>, '${sz}_table_history_ar', true);
 
           r = await tester.runAsync(
               () => runner!.dispatchAction('auto_arrange_hand', st, const {}));
