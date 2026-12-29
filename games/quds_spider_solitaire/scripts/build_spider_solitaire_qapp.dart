@@ -4,6 +4,29 @@ import 'dart:typed_data';
 import 'package:quds/interpreter.dart';
 import 'package:quds/interpreter_isolate.dart';
 
+double _colCenterX(int col) => 1.5 + col * 9.8 + 4.4;
+
+double _cardCenterY(List colCards, int idx) {
+  final n = colCards.length;
+  var faceDownCount = 0;
+  for (final c in colCards) {
+    if ((c as num).toInt() < 104) faceDownCount++;
+  }
+  final faceUpCount = n - faceDownCount;
+  var upStep = 6.2;
+  final rawSpan = faceDownCount * 2.2 + (faceUpCount > 1 ? faceUpCount - 1 : 0) * upStep;
+  if (rawSpan > 80.0 && faceUpCount > 1) {
+    final avail = 80.0 - faceDownCount * 2.2;
+    upStep = (avail / (faceUpCount - 1)).clamp(3.3, 6.2);
+  }
+  var y = 126.5;
+  for (var i = 0; i < idx; i++) {
+    final isUp = ((colCards[i] as num).toInt() >= 104);
+    y -= isUp ? upStep : 2.2;
+  }
+  return idx == n - 1 ? (y + 7.5) : (y + 15.0 - 1.5);
+}
+
 Future<void> main() async {
   const projectRoot =
       '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_spider_solitaire';
@@ -17,11 +40,11 @@ Future<void> main() async {
     id: 'org.quds.spider_solitaire',
     name: 'Quds Spider Solitaire (Win7 Edition)',
     nameAr: 'سوليتير العنكبوت · رونق ويندوز 7',
-    version: '1.0.0',
+    version: '2.0.0',
     description:
-        'Authentic Windows 7 Spider Solitaire crafted 100% in pure Quds! Features velvety Win7 emerald baize felt, frosted Aero glass HUD, 1/2/4-suit modes, 104-card rules with locked-card shading, cascading 10-card stock deal animation, instant K-to-A run completion celebration + Win7 fireworks victory show, smart 1-tap auto-move, glowing smart hints, unlimited Undo, 3 classic felt themes, 3 classic card backs, auto-resume saved game, and full Arabic RTL / English LTR UI.',
+        'Authentic Windows 7 Spider Solitaire crafted 100% in pure Quds! Features crisp glossy Win7 cards on emerald baize felt, true finger drag-and-drop and 100% manual card placement (zero unwanted auto-move), smooth curved card-flight animations between columns, flying 10-card Stock Deck cascade, sequential 13-card K-to-A run collection flying into the Foundation Area (+100 pts) + Win7 Fireworks victory, glowing hints, unlimited Undo, 3 felt themes, 3 card backs, auto-resume, and full AR RTL / EN LTR UI.',
     descriptionAr:
-        'لعبة سوليتير العنكبوت الكلاسيكية برونق وحركات ويندوز 7 الأصلية، مكتوبة 100% بلغة قدس الخالصة! تضم بساط الزمرد المخملي وشريط Aero الزجاجي، 3 مستويات (لون واحد / لونان / 4 ألوان)، 104 أوراق بقواعد ويندوز 7 الدقيقة وتظليل الكروت المقفلة، حركة توزيع متتابعة من كومة السحب، احتفالية إكمال السلسلة (K→A) مع ألعاب نارية عند الفوز، نقل ذكي بضغطة واحدة، تلميح متوهّج، تراجع غير محدود، 3 طاولات و3 ظهور بطاقات كلاسيكية، وحفظ تلقائي للمباراة.',
+        'سوليتير العنكبوت برونق وحركات ويندوز 7 الأصلية (100% بلغة قدس الخالصة)! سحب وإفلات حقيقي للأوراق باليد عبر طاولة الزمرد، تحكم يدوي كامل 100% بدون أي نقل تلقائي مفاجئ، حركة طيران سلسة وانسيابية للأوراق بين الأعمدة وعند سحب 10 أوراق من الكومة، وتجميع متسلسل لـ13 ورقة (K→A) تطير واحدة تلو الأخرى لمنطقة الكروت الجاهزة (+100 نقطة) مع ألعاب ويندوز 7 النارية عند الفوز، تراجع غير محدود، 3 طاولات و3 ظهور كلاسيكية، وحفظ تلقائي.',
     author: 'Quds Runtime Studio',
     category: 'game',
     accentColor: '#10B981',
@@ -47,7 +70,7 @@ Future<void> main() async {
   );
 
   stdout.writeln(
-    'Packing org.quds.spider_solitaire v1.0.0 (100% pure Quds Win7 Spider Solitaire)...',
+    'Packing org.quds.spider_solitaire v2.0.0 (100% pure Quds Win7 Spider Solitaire with true drag & flights)...',
   );
   final pkg = QappPackage.build(
     manifest: manifest,
@@ -56,7 +79,7 @@ Future<void> main() async {
     iconPng: iconPng,
   );
   final rawQapp = QappCodec.encode(pkg, signingSeed: seed);
-  final outPath = '$projectRoot/dist/quds_spider_solitaire_v1.0.0.qapp';
+  final outPath = '$projectRoot/dist/quds_spider_solitaire_v2.0.0.qapp';
   File(outPath).writeAsBytesSync(rawQapp, flush: true);
   final kb = (rawQapp.length / 1024.0).toStringAsFixed(1);
   stdout.writeln('Built $outPath (${rawQapp.length} bytes / $kb KB)');
@@ -78,7 +101,7 @@ Future<void> main() async {
     '  1/10 Package build, Ed25519 signature & ABI check PASSED ($kb KB)!',
   );
 
-  // 2. Direct Pure-Quds Spider Rules Verification (isMovableRun, canPlaceOnColumn, K->A completion +100 & Win7 victory, findBestHint)
+  // 2. Pure-Quds Spider Rules + Sequential 13-Card K->A Foundation Collection Flight Verification
   final basePol = QudsExecutionPolicy.scientific();
   final rulesSession = QudsSession(
     policy: basePol.copyWith(
@@ -114,7 +137,7 @@ canOnK = canPlaceOnColumn([encodeCard(12, true)], encodeCard(13 + 11, true))
 canOnEmpty = canPlaceOnColumn([], encodeCard(5, true))
 cantOnJ = canPlaceOnColumn([encodeCard(10, true)], encodeCard(12, true))
 
-# K->A complete Spades run auto-clear (+100 score & flips hidden card beneath)
+# K->A complete Spades run sequential 13-card collection flight into Foundation Area (+100 & flips hidden card beneath)
 stTest = defaultState()
 stTest["suitMode"] = 4
 var _tCols = []
@@ -131,11 +154,18 @@ _tCols[0] = _tRunCol
 stTest["columns"] = _tCols
 stTest["completedSuits"] = [0, 0, 1, 1, 2, 2, 3]
 stTest["score"] = 500
-cleared = checkAndClearCompletedRun(stTest, 0)
+
+started = startCompletedRunCollection(stTest, 0)
+firstFlightKind = (stTest["flight"] as Map)["kind"]
+var _fCount = 1
+while asList(stTest["collectQueue"]).length > 0:
+  launchNextCollectCard(stTest)
+  _fCount = _fCount + 1
+finishCollectedSuit(stTest)
 c0After = asList(asList(stTest["columns"])[0])
 flippedBeneath = c0After.length == 1 and isFaceUp(asInt(c0After[0], 0))
 
-[okSame, okMixedFull, okMixedTop, canOnK, canOnEmpty, cantOnJ, cleared, stTest["score"], asList(stTest["completedSuits"]).length, stTest["won"], flippedBeneath]
+[okSame, okMixedFull, okMixedTop, canOnK, canOnEmpty, cantOnJ, started, firstFlightKind, _fCount, stTest["score"], asList(stTest["completedSuits"]).length, stTest["won"], flippedBeneath]
 ''');
     if (!rulesRes.succeeded) {
       throw StateError('Spider rules test execution failed: ${rulesRes.error}');
@@ -148,6 +178,8 @@ flippedBeneath = c0After.length == 1 and isFaceUp(asInt(c0After[0], 0))
       true,
       false,
       true,
+      'collect',
+      13,
       600,
       8,
       true,
@@ -159,14 +191,14 @@ flippedBeneath = c0After.length == 1 and isFaceUp(asInt(c0After[0], 0))
       );
     }
     stdout.writeln(
-      '  2/10 Pure-Quds 104-Card Spider Rules, K→A Auto-Clear (+100) & Win7 Victory Trigger PASSED!',
+      '  2/10 Pure-Quds 104-Card Rules + Sequential 13-Card K→A Foundation Flight (+100 & Victory) PASSED!',
     );
   } finally {
     await rulesSession.dispose();
   }
 
   // 3-10. Isolated Runner E2E Lifecycle Verification
-  final tmpDir = Directory.systemTemp.createTempSync('quds_spider_v1_e2e_');
+  final tmpDir = Directory.systemTemp.createTempSync('quds_spider_v2_e2e_');
   try {
     final decoded = QappCodec.decode(rawQapp);
     var runner = await QappIsolatedRunner.spawn(
@@ -222,89 +254,188 @@ flippedBeneath = c0After.length == 1 and isFaceUp(asInt(c0After[0], 0))
         '  4/10 1-Suit, 2-Suit & 4-Suit 104-Card Deals (54 Tableau + 50 Stock, Score 500) PASSED!',
       );
 
-      // Start fresh 1-suit game for Hint -> Move -> Undo -> Cascade Stock Deal tests
+      // Start fresh 1-suit game & locate a valid move using smart_hint
       res = await runner.dispatchAction('start_new_game', st, {'suits': 1});
       st = res.state ?? st;
-
-      // 5. Smart Hint + Execute Move (moves=1, score=499)
-      var foundHint = false;
-      for (var attempt = 0; attempt < 6; attempt++) {
+      var hSrc = -1;
+      var hIdx = -1;
+      var hDst = -1;
+      for (var attempt = 0; attempt < 8; attempt++) {
         res = await runner.dispatchAction('smart_hint', st, const {});
         st = res.state ?? st;
-        final hSrc = (st['hintSrcCol'] as num?)?.toInt() ?? -1;
-        final hDst = (st['hintDstCol'] as num?)?.toInt() ?? -1;
-        if (hSrc >= 0 && hDst >= 0) {
-          foundHint = true;
-          final hIdx = (st['hintSrcIdx'] as num).toInt();
-          final dstColList = (st['columns'] as List)[hDst] as List;
-          if (dstColList.isEmpty) {
-            res = await runner.dispatchAction('tap_empty_col', st, {'col': hDst});
-          } else {
-            res = await runner.dispatchAction(
-              'tap_card',
-              st,
-              {'col': hDst, 'idx': dstColList.length - 1},
-            );
-          }
-          st = res.state ?? st;
-          if (!res.ok || st['moves'] != 1 || st['score'] != 499) {
-            throw StateError(
-              'Hinted move failed! src=($hSrc,$hIdx)->$hDst, moves=${st['moves']}, score=${st['score']}, err=${res.error}',
-            );
-          }
-          break;
-        }
+        hSrc = (st['hintSrcCol'] as num?)?.toInt() ?? -1;
+        hIdx = (st['hintSrcIdx'] as num?)?.toInt() ?? -1;
+        hDst = (st['hintDstCol'] as num?)?.toInt() ?? -1;
+        if (hSrc >= 0 && hDst >= 0) break;
         res = await runner.dispatchAction('start_new_game', st, {'suits': 1});
         st = res.state ?? st;
       }
-      if (!foundHint) {
-        throw StateError('Smart hint did not find any move across 6 deals!');
+      if (hSrc < 0 || hDst < 0) {
+        throw StateError('Smart hint did not find any move across 8 deals!');
       }
-      stdout.writeln(
-        '  5/10 Smart Glowing Hint + Tactile Card Move (Moves=1, Score=499) PASSED!',
-      );
 
-      // 6. Unlimited Undo restores board state cleanly
-      final beforeUndoCols = '${st['columns']}';
-      res = await runner.dispatchAction('undo_move', st, const {});
-      st = res.state ?? st;
-      if (!res.ok || st['moves'] != 0 || '${st['columns']}' == beforeUndoCols) {
-        throw StateError(
-          'Undo did not restore previous tableau state: moves=${st['moves']}, err=${res.error}',
-        );
-      }
-      stdout.writeln('  6/10 Unlimited Undo State Restoration PASSED!');
+      // 5. Verify 100% Manual Placement (NO auto-move on single board_tap!) + Smooth Curved Flight on Destination Tap
+      final srcColBefore = (st['columns'] as List)[hSrc] as List;
+      final dstColBeforeLen = ((st['columns'] as List)[hDst] as List).length;
+      final srcX = _colCenterX(hSrc);
+      final srcY = _cardCenterY(srcColBefore, hIdx);
+      final dstX = _colCenterX(hDst);
+      final dstY = 120.0;
 
-      // 7. Cascading Stock Deal (deal_stock_row + 9 game_tick frames -> 10 cards dealt, stock 50->40)
-      res = await runner.dispatchAction('deal_stock_row', st, const {});
+      // Single tap MUST ONLY select — ZERO auto-move!
+      res = await runner.dispatchAction('board_tap', st, {'x': srcX, 'y': srcY});
       st = res.state ?? st;
       if (!res.ok ||
-          (st['stock'] as List).length != 40 ||
-          (st['dealAnimQueue'] as List).length != 9) {
+          st['moves'] != 0 ||
+          st['flight'] != null ||
+          st['selCol'] != hSrc ||
+          st['selIdx'] != hIdx) {
         throw StateError(
-          'Cascade stock deal start failed: stock=${(st['stock'] as List).length}, queue=${(st['dealAnimQueue'] as List).length}, err=${res.error}',
+          'Single tap should ONLY select (no auto-move)! sel=(${st['selCol']},${st['selIdx']}), moves=${st['moves']}, flight=${st['flight']}',
         );
       }
-      for (var t = 0; t < 9; t++) {
+
+      // Second tap on chosen destination column launches smooth curved card flight!
+      res = await runner.dispatchAction('board_tap', st, {'x': dstX, 'y': dstY});
+      st = res.state ?? st;
+      final moveFl = st['flight'] as Map?;
+      if (!res.ok ||
+          moveFl == null ||
+          moveFl['kind'] != 'move' ||
+          moveFl['dstCol'] != hDst ||
+          st['moves'] != 1 ||
+          st['score'] != 499) {
+        throw StateError(
+          'Destination tap did not launch smooth flight! flight=$moveFl, moves=${st['moves']}, score=${st['score']}, err=${res.error}',
+        );
+      }
+      // Step game_tick until flight lands cleanly!
+      var ticks = 0;
+      while (st['flight'] != null && ticks < 20) {
+        res = await runner.dispatchAction('game_tick', st, const {});
+        st = res.state ?? st;
+        ticks++;
+      }
+      final dstColAfterLen = ((st['columns'] as List)[hDst] as List).length;
+      if (st['flight'] != null || dstColAfterLen <= dstColBeforeLen) {
+        throw StateError(
+          'Card flight did not land cleanly! ticks=$ticks, dstLen=$dstColAfterLen vs $dstColBeforeLen',
+        );
+      }
+      stdout.writeln(
+        '  5/10 Zero Auto-Move Selection + Smooth Curved Card-Flight Landing ($ticks ticks, Moves=1, Score=499) PASSED!',
+      );
+
+      // 6. Undo + True Finger Drag-and-Drop (down -> move -> up) + Invalid Drop Snap-Back!
+      final colsBeforeUndo = '${st['columns']}';
+      res = await runner.dispatchAction('undo_move', st, const {});
+      st = res.state ?? st;
+      if (!res.ok || st['moves'] != 0 || '${st['columns']}' == colsBeforeUndo) {
+        throw StateError('Undo failed before drag test: moves=${st['moves']}');
+      }
+
+      // Drag from source card to invalid column (same column) -> smooth snap-back flight!
+      res = await runner.dispatchAction(
+        'board_drag',
+        st,
+        {'phase': 'down', 'x': srcX, 'y': srcY},
+      );
+      st = res.state ?? st;
+      res = await runner.dispatchAction(
+        'board_drag',
+        st,
+        {'phase': 'move', 'x': srcX + 2.0, 'y': srcY - 10.0},
+      );
+      st = res.state ?? st;
+      if (st['dragActive'] != true || st['dragPendingCol'] != hSrc) {
+        throw StateError('Drag did not lift card stack cleanly!');
+      }
+      res = await runner.dispatchAction(
+        'board_drag',
+        st,
+        {'phase': 'up', 'x': srcX, 'y': srcY - 10.0},
+      );
+      st = res.state ?? st;
+      if ((st['flight'] as Map?)?['kind'] != 'snap') {
+        throw StateError('Invalid drag drop did not trigger smooth snap-back flight!');
+      }
+      while (st['flight'] != null) {
         res = await runner.dispatchAction('game_tick', st, const {});
         st = res.state ?? st;
       }
-      if ((st['dealAnimQueue'] as List).isNotEmpty) {
-        throw StateError('Cascade deal queue did not drain after 9 ticks!');
+
+      // Now drag from source card -> valid destination column hDst!
+      res = await runner.dispatchAction(
+        'board_drag',
+        st,
+        {'phase': 'down', 'x': srcX, 'y': srcY},
+      );
+      st = res.state ?? st;
+      res = await runner.dispatchAction(
+        'board_drag',
+        st,
+        {'phase': 'move', 'x': dstX, 'y': dstY},
+      );
+      st = res.state ?? st;
+      res = await runner.dispatchAction(
+        'board_drag',
+        st,
+        {'phase': 'up', 'x': dstX, 'y': dstY},
+      );
+      st = res.state ?? st;
+      if ((st['flight'] as Map?)?['kind'] != 'move' || st['moves'] != 1) {
+        throw StateError('Drag-and-drop onto valid column did not launch move flight!');
+      }
+      while (st['flight'] != null) {
+        res = await runner.dispatchAction('game_tick', st, const {});
+        st = res.state ?? st;
+      }
+      stdout.writeln(
+        '  6/10 True Finger Drag-and-Drop (Lift, Hover, Snap-Back & Glide-In Landing) PASSED!',
+      );
+
+      // 7. Unlimited Undo restores exact board state cleanly
+      final beforeUndo2 = '${st['columns']}';
+      res = await runner.dispatchAction('undo_move', st, const {});
+      st = res.state ?? st;
+      if (!res.ok || st['moves'] != 0 || '${st['columns']}' == beforeUndo2) {
+        throw StateError('Unlimited Undo failed to restore board state!');
+      }
+      stdout.writeln('  7/10 Unlimited Undo State Restoration PASSED!');
+
+      // 8. Flying 10-Card Stock Deal Cascade (tap bottom-right stock OR deal_stock_row -> 10 flying cards -> stock 50->40)
+      res = await runner.dispatchAction('board_tap', st, {'x': 88.0, 'y': 10.0});
+      st = res.state ?? st;
+      if (!res.ok ||
+          (st['stock'] as List).length != 40 ||
+          (st['dealQueue'] as List).length != 9 ||
+          (st['flight'] as Map?)?['kind'] != 'deal') {
+        throw StateError(
+          'Flying stock deal start failed: stock=${(st['stock'] as List).length}, queue=${(st['dealQueue'] as List).length}, flight=${st['flight']}',
+        );
+      }
+      var dealTicks = 0;
+      while ((st['flight'] != null || (st['dealQueue'] as List).isNotEmpty) &&
+          dealTicks < 120) {
+        res = await runner.dispatchAction('game_tick', st, const {});
+        st = res.state ?? st;
+        dealTicks++;
+      }
+      if (st['flight'] != null || (st['dealQueue'] as List).isNotEmpty) {
+        throw StateError('Flying 10-card deal cascade did not complete in $dealTicks ticks!');
       }
       var tabAfterDeal = 0;
       for (final c in (st['columns'] as List)) {
         tabAfterDeal += (c as List).length;
       }
       if (tabAfterDeal < 51) {
-        // Could be 64, or 51 if a K->A miraculously completed!
-        throw StateError('Unexpected tableau card count after stock deal: $tabAfterDeal');
+        throw StateError('Unexpected tableau card count after flying deal: $tabAfterDeal');
       }
       stdout.writeln(
-        '  7/10 Windows 7 Cascading 10-Card Stock Deal Animation (Stock 50→40) PASSED!',
+        '  8/10 Flying 10-Card Stock Deal Cascade (Stock 50→40 in $dealTicks ticks) PASSED!',
       );
 
-      // 8. Felt Themes, Card Backs, Stats, Rules, Settings & EN Localization
+      // 9. Felt Themes, Card Backs, Stats, Rules, Settings, EN Localization & 100% Pure Generic ui.canvas Architecture
       res = await runner.dispatchAction('toggle_themes', st, const {});
       st = res.state ?? st;
       res = await runner.dispatchAction(
@@ -332,21 +463,20 @@ flippedBeneath = c0After.length == 1 and isFaceUp(asInt(c0After[0], 0))
       if (st['lang'] != 'en' || !'${res.uiTree}'.contains('Game Options')) {
         throw StateError('English localization switch failed: ${res.error}');
       }
-      stdout.writeln(
-        '  8/10 Win7 Themes, Card Backs, Stats, Rules, Settings & AR/EN Localization PASSED!',
-      );
-
-      // 9. Verify 100% Pure Generic Quds UI (Zero custom game widget nodes)
       res = await runner.dispatchAction('resume_game', st, const {});
       st = res.state ?? st;
       final liveTree = '${res.uiTree}';
       if (!res.ok ||
-          !liveTree.contains('positioned') ||
+          !liveTree.contains('canvas') ||
+          !liveTree.contains('board_drag') ||
+          !liveTree.contains('board_tap') ||
           !liveTree.contains('ticker') ||
           liveTree.contains('spiderTable')) {
-        throw StateError('Expected 100% pure generic quds:ui tree!');
+        throw StateError('Expected 100% pure generic ui.canvas + ui.ticker tree!');
       }
-      stdout.writeln('  9/10 100% Pure Generic quds:ui Architecture Verified PASSED!');
+      stdout.writeln(
+        '  9/10 Win7 Themes, Card Backs, Screens, AR/EN Localization & Pure Generic ui.canvas PASSED!',
+      );
 
       // Snapshot saved state before cold restart
       final expectedScore = st['score'];
@@ -392,6 +522,6 @@ flippedBeneath = c0After.length == 1 and isFaceUp(asInt(c0After[0], 0))
   }
 
   stdout.writeln(
-    '\nALL 10/10 E2E CHECKS PASSED FOR Quds Spider Solitaire (Win7 Edition) v1.0.0!',
+    '\nALL 10/10 E2E CHECKS PASSED FOR Quds Spider Solitaire (Win7 Edition) v2.0.0!',
   );
 }

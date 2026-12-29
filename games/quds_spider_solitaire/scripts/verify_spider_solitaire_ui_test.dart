@@ -8,13 +8,13 @@ import 'package:quds_codepush_flutter/quds_codepush_flutter.dart';
 
 void main() {
   testWidgets(
-    'Quds Spider Solitaire (Win7 Edition) v1.0.0 renders ALL screens (Menu, 10-Column Tableau, Theme Sheet, Victory Fireworks, Stats, Rules, Settings) with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR RTL & EN LTR)',
+    'Quds Spider Solitaire (Win7 Edition) v2.0.0 renders ALL screens (Menu, Win7 Baize Canvas Board, Active Flight, Live Drag Stack, Theme Sheet, Victory Fireworks, Stats, Rules, Settings) with ZERO Flutter overflow across 412x860, 360x640, and 840x420 (AR RTL & EN LTR)',
     (tester) async {
       const qappPath =
-          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_spider_solitaire/dist/quds_spider_solitaire_v1.0.0.qapp';
+          '/home/antigravity/MohammedAsaadAsaad/quds-apps/games/quds_spider_solitaire/dist/quds_spider_solitaire_v2.0.0.qapp';
       final raw = File(qappPath).readAsBytesSync();
       final decoded = QappCodec.decode(raw);
-      final tmpWork = Directory.systemTemp.createTempSync('spider_v1_ui_');
+      final tmpWork = Directory.systemTemp.createTempSync('spider_v2_ui_');
 
       final flutterErrors = <String>[];
       var curStep = 'init';
@@ -89,7 +89,7 @@ void main() {
             );
           }
 
-          // Live 10-Column Win7 Emerald Tableau (4-suit to exercise all 4 suits + locked shading!)
+          // Live Win7 Emerald Baize Board (4-suit to exercise all 4 suits, court frames & locked shading)
           r = await tester.runAsync(
             () => runner!.dispatchAction('start_new_game', st, {'suits': 4}),
           );
@@ -100,7 +100,38 @@ void main() {
             true,
           );
 
-          // Smart Hint Overlay + Toast + Selected Card Highlight
+          // Active Flying Stock Deal Cascade frame!
+          r = await tester.runAsync(
+            () => runner!.dispatchAction('deal_stock_row', st, const {}),
+          );
+          st = r!.state ?? st;
+          await pumpTree(
+            r.uiTree as Map<Object?, Object?>,
+            '${sz}_game_flight_ar',
+            true,
+          );
+
+          // Reset to fresh 1-suit for Live Drag Overlay + Hint + Theme Sheet
+          r = await tester.runAsync(
+            () => runner!.dispatchAction('start_new_game', st, {'suits': 1}),
+          );
+          st = r!.state ?? st;
+
+          // Live Dragging Stack State
+          final dragState = Map<String, Object?>.from(st)
+            ..['dragActive'] = true
+            ..['dragPendingCol'] = 0
+            ..['dragPendingIdx'] = 5
+            ..['dragX'] = 52.0
+            ..['dragY'] = 88.0;
+          final dragRes = await tester.runAsync(() => runner!.render(dragState));
+          await pumpTree(
+            dragRes!.uiTree as Map<Object?, Object?>,
+            '${sz}_game_drag_ar',
+            true,
+          );
+
+          // Smart Hint Overlay + Toast
           r = await tester.runAsync(
             () => runner!.dispatchAction('smart_hint', st, const {}),
           );
@@ -111,7 +142,7 @@ void main() {
             true,
           );
 
-          // Theme & Card Back Aero Sheet open on Game Screen
+          // Theme & Card Back Sheet open on Game Screen
           r = await tester.runAsync(
             () => runner!.dispatchAction('toggle_themes', st, const {}),
           );
@@ -126,7 +157,7 @@ void main() {
           );
           st = r!.state ?? st;
 
-          // Win7 Fireworks Victory Overlay!
+          // Win7 Fireworks Victory Overlay + Full 8 Foundation Slots!
           final winState = Map<String, Object?>.from(st)
             ..['won'] = true
             ..['completedSuits'] = [0, 1, 2, 3, 0, 1, 2, 3]
