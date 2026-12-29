@@ -1,17 +1,18 @@
-# موسوعة الكتب التسعة والأسانيد — Quds Hadith v6.1.0 (Ultra-Light + 9-Book Aggregated Narrator Stats)
+# موسوعة الكتب التسعة والأسانيد — Quds Hadith v6.2.0 (Ultra-Light + Mustalah Encyclopedia & Visual Diagrams)
 # الكتب الستة + موطأ مالك + مسند الإمام أحمد + سنن الدارمي (٤٠٬٩٤٣ حديثاً · ٤٢٩ باباً)
-# حزمة خفيفة جداً (< ٧٠٠ كب) مع تحميل الفهارس العلمية وإحصائيات رواة جميع الكتب التسعة عند الطلب (٢.٧ مب)
+# حزمة خفيفة جداً (< ٧٥٠ كب) مع موسوعة «مصطلح الحديث من البداية» بالرسوم التوضيحية ونصوص الأئمة
 use quds:ui as ui
 use quds:assets as assets
 use quds:storage as storage
 use quds:runtime as rt
 use quds:json as qjson
+use quds:math as qmath
 
 # =============================================================================
 # 1. CONSTANTS & MODULE-LEVEL CACHES
 # =============================================================================
 CDN_CHAPTER_BASE = "https://cdn.jsdelivr.net/gh/AhmedBaset/hadith-json@main/db/by_chapter/the_9_books"
-RAW_CHAPTER_BASE = "https://raw.githubusercontent.com/AhmedBaset/hadith-json/main/db/by_chapter/the_9_books"
+RAW_CHAPTER_BASE = "https://raw.githubusercontent.com/AhmedBaset/hadith-json@main/db/by_chapter/the_9_books"
 INDEX_PACK_URL = "https://raw.githubusercontent.com/MohammedAsaadAsaad/quds-apps-data/main/hadith/v6/hadith_indexes_v6_1.zip"
 INDEX_PACK_CDN_URL = "https://cdn.jsdelivr.net/gh/MohammedAsaadAsaad/quds-apps-data@main/hadith/v6/hadith_indexes_v6_1.zip"
 SIX_BOOK_IDS = ["bukhari", "muslim", "abudawud", "tirmidhi", "nasai", "ibnmajah"]
@@ -19,6 +20,7 @@ EXTRA_BOOK_IDS = ["malik", "ahmed", "darimi"]
 ALL_BOOK_IDS = ["bukhari", "muslim", "abudawud", "tirmidhi", "nasai", "ibnmajah", "malik", "ahmed", "darimi"]
 
 var _catalogCache: Map? = null
+var _mustalahCache: Map? = null
 var _gradesCache: Map? = null
 var _matnSimCache: Map? = null
 var _rijalMetaCache: Map? = null
@@ -692,6 +694,7 @@ buildGradeDialog(st: Map, pal: Map) -> Map?:
       onDismiss: "close_grade_dialog",
       content: ui.column(gap: 8, crossAlign: "stretch", children: rows),
       actions: [
+        pillBtn("مصطلح الحديث", "open_mustalah", "{pal['gold']}", "#FFFFFF", "auto_stories"),
         pillBtn("إغلاق", "close_grade_dialog", "{pal['accent']}", "#FFFFFF", "close")
       ]
     )
@@ -2066,6 +2069,12 @@ hydrateState(raw: Map) async -> Future<Map>:
     "gradeDialogScholar", "",
     "gradeDialogFromGuide", false,
     "gradeGuideCat", "all",
+    # Mustalah al-Hadith from the Beginning Encyclopedia (مصطلح الحديث من البداية + الرسوم التوضيحية)
+    "mustalahOpen", false,
+    "mustalahSec", "all",
+    "mustalahQuery", "",
+    "mustalahOpenTerm", "",
+    "mustalahReturnTab", -1,
     # Prophetic Isnad Tree Interactive Board (شجرة مستقلة لكل كتاب من الكتب التسعة)
     "treeBook", "bukhari",
     "treeNodeIdx", 0,
@@ -3942,7 +3951,12 @@ buildNarratorProfileView(st: Map, pal: Map) -> Map:
                 radius: 9,
                 px: 9,
                 py: 3,
-                child: ui.text(grade, size: 11, weight: "bold", color: "#FDE68A")
+                onTap: "open_mustalah_for_rijal_term",
+                payload: mkMap(["term", grade]),
+                child: ui.row(gap: 4, mainSize: "min", children: [
+                  ui.text(grade, size: 11, weight: "bold", color: "#FDE68A"),
+                  ui.icon("help_outline", size: 12, color: "#FDE68A")
+                ])
               )
             ]),
           if metaLine.isNotEmpty:
@@ -4080,6 +4094,8 @@ buildNarratorProfileView(st: Map, pal: Map) -> Map:
               radius: 9,
               px: 8,
               py: 4,
+              onTap: "open_mustalah_for_rijal_term",
+              payload: mkMap(["term", "عدالة الصحابة"]),
               child: ui.row(gap: 3, children: [
                 ui.icon("star", size: 13, color: "#FDE68A"),
                 ui.text("صحابي", size: 10, weight: "bold", color: "#FDE68A")
@@ -4095,7 +4111,12 @@ buildNarratorProfileView(st: Map, pal: Map) -> Map:
               radius: 9,
               px: 9,
               py: 3,
-              child: ui.text(grade, size: 11, weight: "bold", color: "#FDE68A")
+              onTap: "open_mustalah_for_rijal_term",
+              payload: mkMap(["term", grade]),
+              child: ui.row(gap: 4, mainSize: "min", children: [
+                ui.text(grade, size: 11, weight: "bold", color: "#FDE68A"),
+                ui.icon("help_outline", size: 12, color: "#FDE68A")
+              ])
             )
           ]),
         if metaLine.isNotEmpty:
@@ -4980,7 +5001,619 @@ buildLibraryBookCard(bId: String, st: Map, pal: Map) -> Map:
     ])
   )
 
+# =============================================================================
+# 13B. MUSTALAH AL-HADITH FROM THE BEGINNING (مصطلح الحديث من البداية + رسوم توضيحية)
+# =============================================================================
+getMustalahData() -> Map:
+  if _mustalahCache != null:
+    return _mustalahCache!
+  raw = assets.readJson("assets/data/mustalah_encyclopedia.json")
+  if raw != null and (raw is Map):
+    _mustalahCache = raw as Map
+  else:
+    _mustalahCache = mkMap(["sections", [], "terms", []])
+  return _mustalahCache!
+
+getMustalahSections() -> List:
+  d = getMustalahData()
+  secs = d["sections"]
+  if secs != null and (secs is List):
+    return secs as List
+  return []
+
+getMustalahTerms() -> List:
+  d = getMustalahData()
+  ts = d["terms"]
+  if ts != null and (ts is List):
+    return ts as List
+  return []
+
+findMustalahTerm(tid: String) -> Map?:
+  for t0 in getMustalahTerms():
+    t = t0 as Map
+    if "{t['id']}" == tid:
+      return t
+  return null
+
+findMustalahSectionTitle(secId: String) -> String:
+  for s0 in getMustalahSections():
+    s = s0 as Map
+    if "{s['id']}" == secId:
+      return "{s['title']}"
+  return "مصطلح الحديث"
+
+matchMustalahTermForRijalGrade(rawGrade: String) -> String:
+  g = rawGrade.trim()
+  if g.isEmpty:
+    return ""
+  if g.contains("صحابي") or g.contains("عدالة الصحابة"):
+    return "adalat_sahabah"
+  # Check Rijal terms first (more specific to narrator cards!)
+  terms = getMustalahTerms()
+  for t0 in terms:
+    t = t0 as Map
+    if "{t['sec']}" != "rijal_terms":
+      continue
+    ks = t["keys"]
+    if ks != null and (ks is List):
+      for k0 in (ks as List):
+        k = "{k0}".trim()
+        if k.isNotEmpty and g.contains(k):
+          return "{t['id']}"
+  for t0 in terms:
+    t = t0 as Map
+    ks = t["keys"]
+    if ks != null and (ks is List):
+      for k0 in (ks as List):
+        k = "{k0}".trim()
+        if k.isNotEmpty and g.contains(k):
+          return "{t['id']}"
+  return ""
+
+addDashedCircleShapes(shapes: List, cx: double, cy: double, r: double, col: String, fillCol: String) -> void:
+  shapes.add(mkMap([
+    "type", "circle", "x", cx, "y", cy, "r", r * 0.84,
+    "fill", fillCol
+  ]))
+  var seg = 0
+  while seg < 8:
+    a1 = (seg * 45.0) * 3.1415926535 / 180.0
+    a2 = (seg * 45.0 + 26.0) * 3.1415926535 / 180.0
+    shapes.add(mkMap([
+      "type", "line",
+      "x1", cx + r * qmath.cos(a1), "y1", cy + r * qmath.sin(a1),
+      "x2", cx + r * qmath.cos(a2), "y2", cy + r * qmath.sin(a2),
+      "color", col, "strokeWidth", 2.0
+    ]))
+    seg += 1
+
+buildSanadMatnCard(pal: Map) -> Map:
+  isDark = pal["isDark"] == true
+  sanadCol = if isDark: "#DDA169" else: "#7C3F12"
+  sanadBg = if isDark: "#241910" else: "#FAF1E6"
+  sanadBd = if isDark: "#6E4321" else: "#DFC3A5"
+  matnBg = if isDark: "#121D1A" else: "#F4F6F5"
+  return ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['gold']}",
+    borderWidth: 1.0,
+    radius: 15,
+    padding: 13,
+    child: ui.column(gap: 9, crossAlign: "stretch", children: [
+      ui.row(mainSize: "max", gap: 6, children: [
+        ui.icon("auto_stories", size: 17, color: "{pal['gold']}"),
+        ui.expanded(child: ui.text("كل حديث جزآن: سند ومتن", size: 13.8, weight: "bold", color: "{pal['text']}", maxLines: 1))
+      ]),
+      ui.box(
+        bg: sanadBg,
+        borderColor: sanadBd,
+        borderWidth: 0.9,
+        radius: 11,
+        padding: 10,
+        child: ui.column(gap: 4, crossAlign: "stretch", children: [
+          ui.row(gap: 5, wrap: true, children: [
+            ui.box(bg: sanadCol, radius: 7, px: 7, py: 2, child: ui.text("١. السند (من نقل الكلام)", size: 10, weight: "bold", color: "#FFFFFF"))
+          ]),
+          ui.text("«حدّثنا فلان، عن فلان، عن فلان، عن الصحابي، أن رسول الله ﷺ قال:»", size: 12.2, weight: "bold", color: sanadCol, align: "right")
+        ])
+      ),
+      ui.box(
+        bg: matnBg,
+        borderColor: "{pal['border']}",
+        borderWidth: 0.9,
+        radius: 11,
+        padding: 10,
+        child: ui.column(gap: 4, crossAlign: "stretch", children: [
+          ui.row(gap: 5, wrap: true, children: [
+            ui.box(bg: "{pal['text']}", radius: 7, px: 7, py: 2, child: ui.text("٢. المتن (الكلام نفسه)", size: 10, weight: "bold", color: "{pal['surface']}"))
+          ]),
+          ui.text("«نص الحديث الشريف...»", size: 12.5, weight: "bold", color: "{pal['text']}", align: "right")
+        ])
+      ),
+      ui.text("البني هو السند (طريق الرواية)، والأسود هو المتن (الكلام نفسه)، وعلم المصطلح يفحص الاثنين معاً.", size: 11, color: "{pal['sub']}", align: "right")
+    ])
+  )
+
+# Visual 6-node Isnad Chain Diagram for Disconnection & Tadlis types (RTL: Prophet ﷺ -> Author)
+# Node indices: 0=النبي ﷺ, 1=الصحابي, 2=التابعي, 3=تابع التابعي, 4=شيخ المؤلف, 5=المؤلف
+buildChainDropDiagram(diagType: String, pal: Map) -> Map:
+  isDark = pal["isDark"] == true
+  canvasBg = if isDark: "#0B1916" else: "#FAF7F0"
+  okCol = if isDark: "#10B981" else: "#0B5D44"
+  okFill = if isDark: "#164E3D" else: "#D8F2E8"
+  prophetFill = if isDark: "#3B2E12" else: "#FEF3C7"
+  goldCol = if isDark: "#F5C451" else: "#B07D18"
+  dropCol = "#DC2626"
+  dropFill = if isDark: "#3A171A" else: "#FEE2E2"
+  lineCol = if isDark: "#2E594C" else: "#A9C4BA"
+
+  var labels = ["النبي ﷺ", "الصحابي", "التابعي", "تابع التابعي", "شيخ المؤلف", "المؤلف"]
+  var dropped = [false, false, false, false, false, false]
+  var legend = "الدائرة المتقطعة الحمراء تمثّل الراوي الساقط من السند."
+  var skipFrom = -1
+  var skipTo = -1
+
+  if diagType == "muallaq":
+    dropped[4] = true
+    legend = "المعلّق: حذف المؤلف أول السند من جهته (شيخ المؤلف مثلاً، أو أكثر)."
+  else if diagType == "mursal":
+    dropped[1] = true
+    legend = "المرسل: أسقط التابعي الصحابي وقال مباشرة: «قال رسول الله ﷺ»."
+  else if diagType == "mudal":
+    dropped[2] = true
+    dropped[3] = true
+    legend = "المعضل: سقط راويان متتاليان (التابعي وتابع التابعي) في موضع واحد."
+  else if diagType == "munqati":
+    dropped[2] = true
+    dropped[4] = true
+    legend = "المنقطع: سقط راوٍ واحد أو راويان غير متواليين في موضعين مختلفين."
+  else if diagType == "mudallas":
+    dropped[3] = true
+    skipFrom = 4
+    skipTo = 2
+    legend = "المدلَّس: أخفى الراوي شيخه الحقيقي وأوهم السماع ممن فوقه بلفظ محتمل (عن / قال)."
+  else if diagType == "taswiyah":
+    labels = ["النبي ﷺ", "الصحابي", "ثقة (فوق)", "ضعيف أُسقط", "ثقة (شيخ)", "المدلِّس"]
+    dropped[3] = true
+    skipFrom = 4
+    skipTo = 2
+    legend = "تدليس التسوية: أسقط المدلّس راوياً ضعيفاً بين ثقتين لقي أحدهما الآخر ليبدو السند كله ثقات!"
+
+  # Draw RTL chain left-to-right coords where index 0 (Prophet ﷺ) is at rightmost x=+10, index 5 (Author) at leftmost x=-10
+  var xs = [10.0, 6.0, 2.0, -2.0, -6.0, -10.0]
+  var shapes = []
+
+  # Connecting horizontal segments between adjacent nodes
+  var ci = 0
+  while ci < 5:
+    isBroken = dropped[ci] == true or dropped[ci + 1] == true
+    segCol = if isBroken: "#E5A0A0" else: lineCol
+    shapes.add(mkMap([
+      "type", "line",
+      "x1", xs[ci] - 1.05, "y1", 0.0,
+      "x2", xs[ci + 1] + 1.05, "y2", 0.0,
+      "color", segCol, "strokeWidth", if isBroken: 1.4 else: 2.2
+    ]))
+    ci += 1
+
+  # Bypass arc for Tadlis / Taswiyah showing misleading direct jump
+  if skipFrom >= 0 and skipTo >= 0:
+    xA = xs[skipFrom]
+    xB = xs[skipTo]
+    midX = (xA + xB) / 2.0
+    shapes.add(mkMap(["type", "line", "x1", xA, "y1", 1.1, "x2", midX, "y2", 2.8, "color", goldCol, "strokeWidth", 2.0]))
+    shapes.add(mkMap(["type", "line", "x1", midX, "y1", 2.8, "x2", xB, "y2", 1.1, "color", goldCol, "strokeWidth", 2.0]))
+    shapes.add(mkMap(["type", "circle", "x", midX, "y", 2.8, "r", 0.28, "fill", goldCol]))
+
+  # Draw all 6 narrator circles
+  var ni = 0
+  while ni < 6:
+    cx = xs[ni]
+    if dropped[ni] == true:
+      addDashedCircleShapes(shapes, cx, 0.0, 1.02, dropCol, dropFill)
+      shapes.add(mkMap(["type", "line", "x1", cx - 0.36, "y1", -0.36, "x2", cx + 0.36, "y2", 0.36, "color", dropCol, "strokeWidth", 1.6]))
+      shapes.add(mkMap(["type", "line", "x1", cx - 0.36, "y1", 0.36, "x2", cx + 0.36, "y2", -0.36, "color", dropCol, "strokeWidth", 1.6]))
+    else if ni == 0:
+      shapes.add(mkMap(["type", "circle", "x", cx, "y", 0.0, "r", 1.12, "fill", prophetFill, "color", goldCol, "strokeWidth", 2.2, "glow", true, "glowRadius", 8.0]))
+    else:
+      shapes.add(mkMap(["type", "circle", "x", cx, "y", 0.0, "r", 0.96, "fill", okFill, "color", okCol, "strokeWidth", 2.0]))
+    ni += 1
+
+  # Crisp Arabic step chips under canvas (zero RTL overlap!)
+  var chips = []
+  var li = 0
+  while li < 6:
+    isDrop = dropped[li] == true
+    cBg = if isDrop: dropFill else if li == 0: prophetFill else: "{pal['surfaceAlt']}"
+    cBd = if isDrop: dropCol else if li == 0: goldCol else: "{pal['border']}"
+    cFg = if isDrop: dropCol else if li == 0: goldCol else: "{pal['text']}"
+    tag = if isDrop: (if diagType == "mudallas" or diagType == "taswiyah": " (أُخفي)" else: " (ساقط)") else: ""
+    chips.add(
+      ui.box(
+        bg: cBg, borderColor: cBd, borderWidth: 0.9, radius: 9, px: 7, py: 3.5,
+        child: ui.text("{toArabicDigits(li + 1)}. {labels[li]}{tag}", size: 10.2, weight: "bold", color: cFg, maxLines: 1)
+      )
+    )
+    li += 1
+
+  return ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['border']}",
+    borderWidth: 0.95,
+    radius: 14,
+    padding: 11,
+    child: ui.column(gap: 8, crossAlign: "stretch", children: [
+      ui.row(mainSize: "max", gap: 5, children: [
+        ui.icon("hub", size: 15, color: "{pal['gold']}"),
+        ui.expanded(child: ui.text("رسم توضيحي لسلسلة الإسناد (من النبي ﷺ ← المؤلف)", size: 11.3, weight: "bold", color: "{pal['gold']}", maxLines: 1))
+      ]),
+      ui.canvas(
+        key: "mustalah_chain_{diagType}",
+        height: 102,
+        bg: canvasBg,
+        xMin: -12.0, xMax: 12.0, yMin: -2.2, yMax: 3.6,
+        showGrid: false, showAxes: false, interactive: false, showControls: false, lockAspect: false,
+        shapes: shapes
+      ),
+      ui.row(gap: 5, wrap: true, children: chips),
+      ui.text(legend, size: 10.8, color: "{pal['sub']}", align: "right")
+    ])
+  )
+
+buildMutabiShahidDiagram(pal: Map) -> Map:
+  isDark = pal["isDark"] == true
+  canvasBg = if isDark: "#0B1916" else: "#FAF7F0"
+  okCol = if isDark: "#10B981" else: "#0B5D44"
+  okFill = if isDark: "#164E3D" else: "#D8F2E8"
+  goldCol = if isDark: "#F5C451" else: "#B07D18"
+  blueCol = if isDark: "#38BDF8" else: "#1D4ED8"
+  blueFill = if isDark: "#12324D" else: "#DBEAFE"
+  var shapes = []
+  # Prophet at top-right (8, 0)
+  shapes.add(mkMap(["type", "circle", "x", 8.5, "y", 0.0, "r", 1.15, "fill", "#FEF3C7", "color", goldCol, "strokeWidth", 2.2]))
+  # Path 1 (Main + Mutabi sharing Sahabi A at x=3, y=2.2)
+  shapes.add(mkMap(["type", "line", "x1", 7.4, "y1", 0.5, "x2", 3.9, "y2", 2.0, "color", okCol, "strokeWidth", 2.0]))
+  shapes.add(mkMap(["type", "circle", "x", 3.0, "y", 2.2, "r", 0.95, "fill", okFill, "color", okCol, "strokeWidth", 2.0]))
+  # Upper branch (original) & middle branch (Mutabi)
+  shapes.add(mkMap(["type", "line", "x1", 2.0, "y1", 2.5, "x2", -3.0, "y2", 3.2, "color", okCol, "strokeWidth", 1.8]))
+  shapes.add(mkMap(["type", "line", "x1", 2.0, "y1", 1.9, "x2", -3.0, "y2", 1.1, "color", goldCol, "strokeWidth", 2.0]))
+  shapes.add(mkMap(["type", "circle", "x", -4.0, "y", 3.2, "r", 0.82, "fill", okFill, "color", okCol, "strokeWidth", 1.8]))
+  shapes.add(mkMap(["type", "circle", "x", -4.0, "y", 1.1, "r", 0.82, "fill", "#FEF3C7", "color", goldCol, "strokeWidth", 2.0]))
+  # Path 2 (Shahid via Sahabi B at x=3, y=-2.4)
+  shapes.add(mkMap(["type", "line", "x1", 7.4, "y1", -0.5, "x2", 3.9, "y2", -2.2, "color", blueCol, "strokeWidth", 2.0]))
+  shapes.add(mkMap(["type", "circle", "x", 3.0, "y", -2.4, "r", 0.95, "fill", blueFill, "color", blueCol, "strokeWidth", 2.0]))
+  shapes.add(mkMap(["type", "line", "x1", 2.0, "y1", -2.4, "x2", -3.0, "y2", -2.4, "color", blueCol, "strokeWidth", 2.0]))
+  shapes.add(mkMap(["type", "circle", "x", -4.0, "y", -2.4, "r", 0.82, "fill", blueFill, "color", blueCol, "strokeWidth", 2.0]))
+
+  return ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['border']}",
+    borderWidth: 0.95,
+    radius: 14,
+    padding: 11,
+    child: ui.column(gap: 8, crossAlign: "stretch", children: [
+      ui.text("رسم مقارن: الفرق بين المتابِع والشاهد", size: 11.5, weight: "bold", color: "{pal['gold']}", align: "right"),
+      ui.canvas(
+        key: "mustalah_mutabi_shahid",
+        height: 115,
+        bg: canvasBg,
+        xMin: -7.5, xMax: 11.0, yMin: -4.2, yMax: 4.5,
+        showGrid: false, showAxes: false, interactive: false, showControls: false, lockAspect: false,
+        shapes: shapes
+      ),
+      ui.row(gap: 6, wrap: true, children: [
+        ui.box(bg: "{pal['goldSoft']}", borderColor: "{pal['gold']}", borderWidth: 0.8, radius: 8, px: 8, py: 3, child: ui.text("المتابِع: يلتقي في الصحابي نفسه", size: 10.3, weight: "bold", color: "{pal['gold']}")),
+        ui.box(bg: blueFill, borderColor: blueCol, borderWidth: 0.8, radius: 8, px: 8, py: 3, child: ui.text("الشاهد: طريق موازٍ عن صحابي آخر", size: 10.3, weight: "bold", color: blueCol))
+      ])
+    ])
+  )
+
+buildPathsCountDiagram(pal: Map) -> Map:
+  return ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['border']}",
+    borderWidth: 0.95,
+    radius: 14,
+    padding: 11,
+    child: ui.column(gap: 7, crossAlign: "stretch", children: [
+      ui.text("سلّم أقسام الخبر حسب عدد الرواة في كل طبقة", size: 11.5, weight: "bold", color: "{pal['gold']}", align: "right"),
+      ui.row(gap: 5, wrap: true, children: [
+        ui.box(bg: "{pal['accentSoft']}", borderColor: "{pal['accent']}", borderWidth: 0.8, radius: 9, px: 8, py: 4, child: ui.text("١. المتواتر (جمع كثير)", size: 10.2, weight: "bold", color: "{pal['accent']}")),
+        ui.box(bg: "{pal['goldSoft']}", borderColor: "{pal['gold']}", borderWidth: 0.8, radius: 9, px: 8, py: 4, child: ui.text("٢. المشهور (٣ فأكثر)", size: 10.2, weight: "bold", color: "{pal['gold']}")),
+        ui.box(bg: "{pal['surfaceAlt']}", borderColor: "{pal['border']}", borderWidth: 0.8, radius: 9, px: 8, py: 4, child: ui.text("٣. العزيز (٢ على الأقل)", size: 10.2, weight: "bold", color: "{pal['text']}")),
+        ui.box(bg: "{pal['surfaceAlt']}", borderColor: "{pal['border']}", borderWidth: 0.8, radius: 9, px: 8, py: 4, child: ui.text("٤. الغريب (١ منفرد)", size: 10.2, weight: "bold", color: "{pal['sub']}"))
+      ])
+    ])
+  )
+
+buildAttributionScaleDiagram(pal: Map) -> Map:
+  return ui.box(
+    bg: "{pal['surface']}",
+    borderColor: "{pal['border']}",
+    borderWidth: 0.95,
+    radius: 14,
+    padding: 11,
+    child: ui.column(gap: 7, crossAlign: "stretch", children: [
+      ui.text("إلى من ينتهي المتن؟", size: 11.5, weight: "bold", color: "{pal['gold']}", align: "right"),
+      ui.row(gap: 6, wrap: true, children: [
+        ui.box(bg: "{pal['accentSoft']}", borderColor: "{pal['accent']}", borderWidth: 0.8, radius: 9, px: 9, py: 4, child: ui.text("النبي ﷺ ← المرفوع", size: 10.5, weight: "bold", color: "{pal['accent']}")),
+        ui.box(bg: "{pal['goldSoft']}", borderColor: "{pal['gold']}", borderWidth: 0.8, radius: 9, px: 9, py: 4, child: ui.text("الصحابي ← الموقوف", size: 10.5, weight: "bold", color: "{pal['gold']}")),
+        ui.box(bg: "{pal['surfaceAlt']}", borderColor: "{pal['border']}", borderWidth: 0.8, radius: 9, px: 9, py: 4, child: ui.text("التابعي ← المقطوع", size: 10.5, weight: "bold", color: "{pal['text']}"))
+      ])
+    ])
+  )
+
+buildMustalahDiagram(diagType: String, pal: Map) -> Map?:
+  if diagType.isEmpty:
+    return null
+  if diagType == "sanad_matn":
+    return buildSanadMatnCard(pal)
+  if diagType == "muallaq" or diagType == "mursal" or diagType == "mudal" or diagType == "munqati" or diagType == "mudallas" or diagType == "taswiyah":
+    return buildChainDropDiagram(diagType, pal)
+  if diagType == "mutabi_shahid":
+    return buildMutabiShahidDiagram(pal)
+  if diagType == "paths_count":
+    return buildPathsCountDiagram(pal)
+  if diagType == "attribution_scale":
+    return buildAttributionScaleDiagram(pal)
+  return null
+
+buildMustalahTermDetailView(term: Map, st: Map, pal: Map) -> Map:
+  tid = "{term['id']}"
+  secTitle = findMustalahSectionTitle("{term['sec']}")
+  terms = getMustalahTerms()
+  var curIdx = -1
+  var ti = 0
+  while ti < terms.length:
+    if "{(terms[ti] as Map)['id']}" == tid:
+      curIdx = ti
+      break
+    ti += 1
+  prevId = if curIdx > 0: "{(terms[curIdx - 1] as Map)['id']}" else: ""
+  nextId = if curIdx >= 0 and curIdx + 1 < terms.length: "{(terms[curIdx + 1] as Map)['id']}" else: ""
+
+  var kids = [
+    ui.row(gap: 6, wrap: true, children: [
+      pillBtn("رجوع", "close_mustalah_term", "{pal['surfaceAlt']}", "{pal['text']}", "back", "{pal['border']}"),
+      pillBtn("نسخ", "copy_mustalah_term", "{pal['surfaceAlt']}", "{pal['text']}", "copy", "{pal['border']}", mkMap(["id", tid])),
+      pillBtn("مشاركة PNG", "share_mustalah_term", "{pal['accent']}", "#FFFFFF", "share", "", mkMap(["id", tid]))
+    ]),
+    illuminatedCard(
+      "assets/images/hadith_hero_banner.jpg",
+      ui.column(gap: 5, crossAlign: "stretch", children: [
+        ui.row(gap: 6, wrap: true, children: [
+          ui.box(bg: "#33F5C451", borderColor: "#80FDE68A", borderWidth: 0.7, radius: 8, px: 8, py: 2.5, child: ui.text(secTitle, size: 10.2, weight: "bold", color: "#FDE68A")),
+          if "{term['sub']}".isNotEmpty and "{term['sub']}" != secTitle:
+            ui.box(bg: "#26FFFFFF", radius: 8, px: 8, py: 2.5, child: ui.text("{term['sub']}", size: 10, color: "#E2F5ED"))
+        ]),
+        ui.text("{term['title']}", size: 20, weight: "bold", color: "#FFFFFF")
+      ]),
+      15
+    ),
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 0.95,
+      radius: 14,
+      padding: 13,
+      child: ui.column(gap: 5, crossAlign: "stretch", children: [
+        ui.text("الشرح المبسّط", size: 11.8, weight: "bold", color: "{pal['accent']}", align: "right"),
+        ui.text("{term['simple']}", size: 13.5, color: "{pal['text']}", align: "right")
+      ])
+    )
+  ]
+
+  diagNode = buildMustalahDiagram("{term['diagram'] ?? ''}", pal)
+  if diagNode != null:
+    kids.add(diagNode as Map)
+
+  kids.add(
+    ui.box(
+      bg: "{pal['goldSoft']}",
+      borderColor: "{pal['gold']}",
+      borderWidth: 1.0,
+      radius: 14,
+      padding: 13,
+      child: ui.column(gap: 6, crossAlign: "stretch", children: [
+        ui.row(mainSize: "max", gap: 5, children: [
+          ui.icon("format_quote", size: 16, color: "{pal['gold']}"),
+          ui.expanded(child: ui.text("نص العالم من كتابه", size: 11.5, weight: "bold", color: "{pal['gold']}", maxLines: 1))
+        ]),
+        ui.text("«{term['quote']}»", size: 13.2, weight: "bold", color: "{pal['text']}", align: "right"),
+        ui.text("المصدر: {term['source']}", size: 11, weight: "bold", color: "{pal['gold']}", align: "right")
+      ])
+    )
+  )
+
+  noteStr = "{term['note'] ?? ''}".trim()
+  if noteStr.isNotEmpty:
+    kids.add(
+      ui.box(
+        bg: "{pal['surfaceAlt']}",
+        borderColor: "{pal['border']}",
+        borderWidth: 0.85,
+        radius: 13,
+        padding: 12,
+        child: ui.column(gap: 4, crossAlign: "stretch", children: [
+          ui.text("فائدة وتدقيق علمي", size: 11.2, weight: "bold", color: "{pal['accent']}", align: "right"),
+          ui.text(noteStr, size: 12, color: "{pal['text']}", align: "right")
+        ])
+      )
+    )
+
+  if prevId.isNotEmpty or nextId.isNotEmpty:
+    kids.add(
+      ui.row(gap: 8, wrap: true, children: [
+        if prevId.isNotEmpty:
+          pillBtn("← المصطلح السابق", "open_mustalah_term", "{pal['surface']}", "{pal['text']}", "", "{pal['border']}", mkMap(["id", prevId])),
+        if nextId.isNotEmpty:
+          pillBtn("المصطلح التالي →", "open_mustalah_term", "{pal['accent']}", "#FFFFFF", "", "", mkMap(["id", nextId]))
+      ])
+    )
+
+  return ui.column(gap: 10, crossAlign: "stretch", children: kids)
+
+buildMustalahEncyclopediaView(st: Map, pal: Map) -> Map:
+  openTermId = "{st['mustalahOpenTerm'] ?? ''}".trim()
+  if openTermId.isNotEmpty:
+    tObj = findMustalahTerm(openTermId)
+    if tObj != null:
+      return buildMustalahTermDetailView(tObj as Map, st, pal)
+
+  secs = getMustalahSections()
+  terms = getMustalahTerms()
+  selSec = "{st['mustalahSec'] ?? 'all'}"
+  q = "{st['mustalahQuery'] ?? ''}".trim().toLowerCase()
+
+  var secOpts = [
+    mkMap(["value", "all", "label", "جميع الأقسام ({toArabicDigits(terms.length)} مصطلحاً)"])
+  ]
+  for s0 in secs:
+    s = s0 as Map
+    sid = "{s['id']}"
+    var cnt = 0
+    for t0 in terms:
+      if "{(t0 as Map)['sec']}" == sid:
+        cnt += 1
+    secOpts.add(mkMap(["value", sid, "label", "{s['num']}. {s['title']} ({toArabicDigits(cnt)})"]))
+
+  var kids = [
+    ui.row(gap: 6, wrap: true, children: [
+      pillBtn("رجوع", "close_mustalah", "{pal['surfaceAlt']}", "{pal['text']}", "back", "{pal['border']}"),
+      pillBtn("دليل الدرجات", "open_grade_guide", "{pal['gold']}", "#FFFFFF", "verified")
+    ]),
+    illuminatedCard(
+      "assets/images/hadith_hero_banner.jpg",
+      ui.column(gap: 5, crossAlign: "stretch", children: [
+        ui.row(mainSize: "max", align: "between", gap: 6, children: [
+          ui.expanded(child: ui.text("مصطلح الحديث من البداية", size: 18, weight: "bold", color: "#FFFFFF", maxLines: 1)),
+          ui.icon("auto_stories", size: 20, color: "#FDE68A")
+        ]),
+        ui.text("شرح مبسّط مع نصوص الأئمة من «نزهة النظر» و«مقدمة ابن الصلاح» و«تقريب التهذيب» ورسوم توضيحية للأسانيد.", size: 11.2, color: "#D6EFE5")
+      ]),
+      14
+    )
+  ]
+
+  if selSec == "all" and q.isEmpty:
+    kids.add(buildSanadMatnCard(pal))
+
+  kids.add(
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['border']}",
+      borderWidth: 0.95,
+      radius: 14,
+      padding: 11,
+      child: ui.column(gap: 8, crossAlign: "stretch", children: [
+        ui.dropdown(
+          key: "mustalah_sec_dd",
+          title: "القسم العلمي",
+          value: selSec,
+          options: secOpts,
+          bg: "{pal['surfaceAlt']}",
+          menuColor: "{pal['surface']}",
+          borderColor: "{pal['border']}",
+          accentColor: "{pal['accent']}",
+          textColor: "{pal['text']}",
+          subColor: "{pal['sub']}",
+          radius: 12,
+          dense: true,
+          onChanged: "set_mustalah_sec"
+        ),
+        ui.textField(
+          hint: "ابحث عن مصطلح أو لفظ جرح وتعديل...",
+          value: "{st['mustalahQuery'] ?? ''}",
+          onChanged: "set_mustalah_query",
+          filled: true
+        )
+      ])
+    )
+  )
+
+  var shownCount = 0
+  for s0 in secs:
+    sec = s0 as Map
+    sid = "{sec['id']}"
+    if selSec != "all" and selSec != sid:
+      continue
+    var secTerms = []
+    for t0 in terms:
+      t = t0 as Map
+      if "{t['sec']}" != sid:
+        continue
+      if q.isNotEmpty:
+        hay = "{t['title']} {t['simple']} {t['quote']} {t['source']} {t['sub']}".toLowerCase()
+        if not hay.contains(q):
+          continue
+      secTerms.add(t)
+    if secTerms.isEmpty:
+      continue
+
+    kids.add(
+      ui.box(
+        bg: "{pal['accentSoft']}",
+        borderColor: "{pal['accent']}",
+        borderWidth: 0.75,
+        radius: 11,
+        px: 11,
+        py: 7,
+        child: ui.row(mainSize: "max", align: "between", gap: 6, children: [
+          ui.expanded(
+            child: ui.column(gap: 1.5, crossAlign: "stretch", children: [
+              ui.text("{sec['num']}. {sec['title']}", size: 13.5, weight: "bold", color: "{pal['accent']}", maxLines: 1),
+              ui.text("{sec['subtitle']}", size: 10.5, color: "{pal['sub']}", maxLines: 1)
+            ])
+          ),
+          ui.text("{toArabicDigits(secTerms.length)}", size: 11.5, weight: "bold", color: "{pal['accent']}")
+        ])
+      )
+    )
+
+    for tm0 in secTerms:
+      tm = tm0 as Map
+      shownCount += 1
+      hasDiag = "{tm['diagram'] ?? ''}".isNotEmpty
+      kids.add(
+        ui.box(
+          bg: "{pal['surface']}",
+          borderColor: "{pal['border']}",
+          borderWidth: 0.9,
+          radius: 13,
+          padding: 12,
+          onTap: "open_mustalah_term",
+          payload: mkMap(["id", "{tm['id']}"]),
+          child: ui.column(gap: 5, crossAlign: "stretch", children: [
+            ui.row(mainSize: "max", align: "between", gap: 6, children: [
+              ui.expanded(child: ui.text("{tm['title']}", size: 14, weight: "bold", color: "{pal['text']}", maxLines: 1)),
+              if hasDiag:
+                ui.box(bg: "{pal['goldSoft']}", borderColor: "{pal['gold']}", borderWidth: 0.65, radius: 7, px: 6.5, py: 2, child: ui.text("رسم", size: 9.8, weight: "bold", color: "{pal['gold']}")),
+              ui.icon("chevron_left", size: 18, color: "{pal['sub']}")
+            ]),
+            ui.text("{tm['simple']}", size: 11.8, color: "{pal['sub']}", align: "right", maxLines: 2),
+            ui.text("{tm['source']}", size: 10.3, weight: "bold", color: "{pal['gold']}", align: "right", maxLines: 1)
+          ])
+        )
+      )
+
+  if shownCount == 0:
+    kids.add(
+      ui.box(
+        bg: "{pal['surface']}",
+        borderColor: "{pal['border']}",
+        borderWidth: 0.9,
+        radius: 13,
+        padding: 16,
+        child: ui.text("لا توجد مصطلحات مطابقة لعبارة البحث.", size: 12.5, color: "{pal['sub']}", align: "right")
+      )
+    )
+
+  return ui.column(gap: 9, crossAlign: "stretch", children: kids)
+
 buildLibraryTab(st: Map, pal: Map) -> Map:
+  if st["mustalahOpen"] == true:
+    return buildMustalahEncyclopediaView(st, pal)
+
   diskBytes = (st["diskBytes"] as num).toInt()
   theme = "{st['theme']}"
   fScale = (st["fontScale"] as num? ?? 1.0).toDouble()
@@ -5005,6 +5638,39 @@ buildLibraryTab(st: Map, pal: Map) -> Map:
         ])
       ]),
       15
+    )
+  )
+
+  # Featured Mustalah from the Beginning Encyclopedia Card (مصطلح الحديث من البداية — ٩ أقسام · ٥٩ مصطلحاً · رسوم توضيحية)
+  kids.add(
+    ui.box(
+      bg: "{pal['surface']}",
+      borderColor: "{pal['accent']}",
+      borderWidth: 1.2,
+      radius: 15,
+      padding: 13,
+      shadow: true,
+      shadowBlur: 7,
+      onTap: "open_mustalah",
+      child: ui.row(mainSize: "max", align: "between", gap: 8, children: [
+        ui.expanded(
+          child: ui.column(gap: 3, crossAlign: "stretch", children: [
+            ui.row(gap: 5, children: [
+              ui.icon("auto_stories", size: 17, color: "{pal['accent']}"),
+              ui.expanded(child: ui.text("مصطلح الحديث من البداية", size: 14, weight: "bold", color: "{pal['text']}", maxLines: 1))
+            ]),
+            ui.text("٩ أقسام و٥٩ مصطلحاً: السند والمتن، انقطاع الأسانيد بالرسوم، وكلام العلماء في الرواة بنصوص ابن حجر وابن الصلاح", size: 11, color: "{pal['sub']}", align: "right")
+          ])
+        ),
+        ui.box(
+          bg: "{pal['accent']}",
+          radius: 10,
+          px: 10,
+          py: 6,
+          onTap: "open_mustalah",
+          child: ui.text("تصفّح", size: 10.8, weight: "bold", color: "#FFFFFF")
+        )
+      ])
     )
   )
 
@@ -5069,7 +5735,7 @@ buildLibraryTab(st: Map, pal: Map) -> Map:
           ])
         ),
         ui.box(
-          bg: "{pal['accent']}",
+          bg: "{pal['gold']}",
           radius: 10,
           px: 10,
           py: 6,
@@ -5188,7 +5854,11 @@ render(rawState: Map) async -> Future<Map>:
   else if tab == 3:
     routeKey = "t3_{st['searchMode']}"
   else:
-    routeKey = "t4_lib"
+    if st["mustalahOpen"] == true:
+      mTermNow = "{st['mustalahOpenTerm'] ?? ''}"
+      routeKey = if mTermNow.isNotEmpty: "t4_mt_{mTermNow}" else: "t4_mustalah_{st['mustalahSec']}"
+    else:
+      routeKey = "t4_lib"
 
   navDir = "{st['navDir'] ?? 'tab'}"
   transPreset = if navDir == "fwd": "slideLeft" else: (if navDir == "back": "slideRight" else: "fadeThrough")
@@ -5365,6 +6035,97 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
     st["gradeDialogFromGuide"] = false
     return st
 
+  if action == "open_mustalah":
+    st["gradeDialogOpen"] = false
+    st["gradeDialogFromGuide"] = false
+    curT = (st["tab"] as num? ?? 4).toInt()
+    if curT != 4:
+      st["mustalahReturnTab"] = curT
+    else:
+      st["mustalahReturnTab"] = -1
+    st["tab"] = 4
+    st["navDir"] = "fwd"
+    st["mustalahOpen"] = true
+    if payload.containsKey("sec"):
+      st["mustalahSec"] = "{payload['sec'] ?? 'all'}"
+    if payload.containsKey("termId"):
+      st["mustalahOpenTerm"] = "{payload['termId'] ?? ''}"
+    else:
+      st["mustalahOpenTerm"] = ""
+    return st
+
+  if action == "open_mustalah_for_rijal_term":
+    rawTerm = "{payload['term'] ?? ''}"
+    matchedId = matchMustalahTermForRijalGrade(rawTerm)
+    curT = (st["tab"] as num? ?? 2).toInt()
+    st["mustalahReturnTab"] = curT
+    st["tab"] = 4
+    st["navDir"] = "fwd"
+    st["mustalahOpen"] = true
+    st["mustalahSec"] = "rijal_terms"
+    st["mustalahQuery"] = ""
+    st["mustalahOpenTerm"] = matchedId
+    if matchedId.isEmpty:
+      st["toast"] = "تصفّح معاني ألفاظ العلماء في الرواة أدناه"
+    return st
+
+  if action == "close_mustalah":
+    st["navDir"] = "back"
+    st["mustalahOpen"] = false
+    st["mustalahOpenTerm"] = ""
+    retT = (st["mustalahReturnTab"] as num? ?? -1).toInt()
+    if retT >= 0 and retT != 4:
+      st["tab"] = retT
+      st["mustalahReturnTab"] = -1
+    return st
+
+  if action == "set_mustalah_sec":
+    st["mustalahSec"] = "{payload['value'] ?? payload['sec'] ?? 'all'}"
+    return st
+
+  if action == "set_mustalah_query":
+    st["mustalahQuery"] = "{payload['value'] ?? ''}"
+    return st
+
+  if action == "open_mustalah_term":
+    st["navDir"] = "fwd"
+    st["mustalahOpen"] = true
+    st["mustalahOpenTerm"] = "{payload['id'] ?? ''}"
+    return st
+
+  if action == "close_mustalah_term":
+    st["navDir"] = "back"
+    st["mustalahOpenTerm"] = ""
+    retT = (st["mustalahReturnTab"] as num? ?? -1).toInt()
+    if retT >= 0 and retT != 4:
+      st["mustalahOpen"] = false
+      st["tab"] = retT
+      st["mustalahReturnTab"] = -1
+    return st
+
+  if action == "copy_mustalah_term":
+    tObj = findMustalahTerm("{payload['id'] ?? st['mustalahOpenTerm'] ?? ''}")
+    if tObj != null:
+      tm = tObj as Map
+      txt = "{tm['title']}\n\n{tm['simple']}\n\n«{tm['quote']}»\n— {tm['source']}"
+      await rt.clipboardWrite(txt)
+      st["toast"] = "تم نسخ بطاقة المصطلح ✓"
+    return st
+
+  if action == "share_mustalah_term":
+    tObj = findMustalahTerm("{payload['id'] ?? st['mustalahOpenTerm'] ?? ''}")
+    if tObj != null:
+      tm = tObj as Map
+      await rt.shareImageCard(mkMap([
+        "title", "{tm['title']} — مصطلح الحديث",
+        "subtitle", findMustalahSectionTitle("{tm['sec']}"),
+        "body", "{tm['simple']}\n\n«{tm['quote']}»\n— {tm['source']}",
+        "footer", "موسوعة الكتب التسعة والأسانيد · قدس",
+        "accent", "#0B5D44"
+      ]))
+      st["toast"] = "تم تجهيز بطاقة المصطلح PNG للمشاركة ✓"
+    return st
+
   if action == "system_back":
     if st["gradeDialogOpen"] == true:
       if "{st['gradeDialogMode']}" == "detail" and st["gradeDialogFromGuide"] == true:
@@ -5463,6 +6224,24 @@ onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:
         return st
       st["navDir"] = "tab"
       st["tab"] = 0
+      return st
+    if curTab == 4 and st["mustalahOpen"] == true:
+      if "{st['mustalahOpenTerm'] ?? ''}".isNotEmpty:
+        st["mustalahOpenTerm"] = ""
+        retT = (st["mustalahReturnTab"] as num? ?? -1).toInt()
+        if retT >= 0 and retT != 4:
+          st["mustalahOpen"] = false
+          st["tab"] = retT
+          st["mustalahReturnTab"] = -1
+        return st
+      if "{st['mustalahQuery'] ?? ''}".trim().isNotEmpty:
+        st["mustalahQuery"] = ""
+        return st
+      st["mustalahOpen"] = false
+      retT = (st["mustalahReturnTab"] as num? ?? -1).toInt()
+      if retT >= 0 and retT != 4:
+        st["tab"] = retT
+        st["mustalahReturnTab"] = -1
       return st
     st["navDir"] = "tab"
     st["tab"] = 0

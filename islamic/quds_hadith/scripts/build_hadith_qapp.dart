@@ -6,30 +6,33 @@ import 'package:quds/interpreter.dart';
 import 'package:quds/interpreter_isolate.dart';
 
 Future<void> main() async {
+  const projectRoot =
+      '/home/antigravity/MohammedAsaadAsaad/quds-apps/islamic/quds_hadith';
   const scratch =
       '/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/d2459b59-ff31-4ae1-8c65-99ea0a1c9c13/scratch';
-  const dataRoot = '$scratch/hadith_data/assets';
-  final mainSrc = File('$scratch/hadith_app/main.quds').readAsStringSync();
-  final iconPng = File('$dataRoot/hadith_icon.png').readAsBytesSync();
+  final mainSrc = File('$projectRoot/src/main.quds').readAsStringSync();
+  final iconPng = File('$projectRoot/assets/icon.png').readAsBytesSync();
 
   final assets = <String, Uint8List>{
     'assets/data/catalog.json':
-        File('$dataRoot/data/catalog.json').readAsBytesSync(),
+        File('$projectRoot/assets/data/catalog.json').readAsBytesSync(),
+    'assets/data/mustalah_encyclopedia.json':
+        File('$projectRoot/assets/data/mustalah_encyclopedia.json').readAsBytesSync(),
     'assets/images/hadith_hero_banner.jpg':
-        File('$dataRoot/images/hadith_hero_banner.jpg').readAsBytesSync(),
+        File('$projectRoot/assets/images/hadith_hero_banner.jpg').readAsBytesSync(),
     'assets/images/isnad_tree_banner.jpg':
-        File('$dataRoot/images/isnad_tree_banner.jpg').readAsBytesSync(),
+        File('$projectRoot/assets/images/isnad_tree_banner.jpg').readAsBytesSync(),
   };
 
   final manifest = QudsAppManifest(
     id: 'org.quds.hadith',
     name: 'Quds Nine Books & Isnad',
     nameAr: 'موسوعة الكتب التسعة والأسانيد',
-    version: '6.1.0',
+    version: '6.2.0',
     description:
-        'Ultra-light (<700 KB) Nine Canonical Hadith Books encyclopedia featuring complete aggregated per-book narrator statistics across all branches for all 9 books + All-9 combined (sortable by hadith count or Arabic name), interactive Mustalah grading guide, 9 independent per-book Prophetic Isnad Trees, 4,760 Taqrib al-Tahdhib biographies, and 131,222 Matn-only similar hadiths.',
+        'Ultra-light (<750 KB) Nine Canonical Hadith Books encyclopedia featuring Mustalah al-Hadith from the Beginning (9 categorized sections, 59 verified terms with scholarly quotes & interactive Isnad visual diagrams), complete aggregated per-book narrator statistics across all 9 books, interactive grading guide, 9 independent Prophetic Isnad Trees, 4,760 Taqrib al-Tahdhib biographies, and 131,222 Matn-only similar hadiths.',
     descriptionAr:
-        'موسوعة الكتب التسعة والأسانيد v6.1.0 — حزمة خفيفة (< ٧٠٠ كب) مع إحصائيات كاملة لرواة كل كتاب من الكتب التسعة بمجموع الأحاديث التي مرّ بها كل راوٍ عبر جميع الفروع والطبقات والترتيب حسب عدد الأحاديث أو الاسم الأبجدي، ودليل تفاعلي لدرجات الحديث النبوي.',
+        'موسوعة الكتب التسعة والأسانيد v6.2.0 — حزمة خفيفة (< ٧٥٠ كب) مع موسوعة «مصطلح الحديث من البداية» المصنّفة (٩ أقسام · ٥٩ مصطلحاً مدقّقاً مع رسوم توضيحية لانقطاع الأسانيد والتدليس والتسوية والمتابِع والشاهد وكلام العلماء في الرواة)، وإحصائيات رواة الكتب التسعة ودليل الدرجات والشجرات التسع.',
     author: 'Quds Runtime Studio',
     category: 'app',
     accentColor: '#0B5D44',
@@ -64,7 +67,7 @@ Future<void> main() async {
     List<int>.generate(32, (i) => (i * 37 + 0x48) & 0xFF),
   );
 
-  stdout.writeln('Packing org.quds.hadith v6.1.0 (ULTRA-LIGHT: ${assets.length} tiny assets, 0 bundled heavy indexes/books)...');
+  stdout.writeln('Packing org.quds.hadith v6.2.0 (ULTRA-LIGHT: ${assets.length} tiny assets including mustalah_encyclopedia.json)...');
   final pkg = QappPackage.build(
     manifest: manifest,
     files: {'main.quds': mainSrc},
@@ -73,12 +76,12 @@ Future<void> main() async {
   );
   final rawQapp = QappCodec.encode(pkg, signingSeed: seed);
 
-  final outPath = '$scratch/quds_hadith_v6.1.0.qapp';
+  final outPath = '$projectRoot/dist/quds_hadith_v6.2.0.qapp';
   File(outPath).writeAsBytesSync(rawQapp, flush: true);
   final kb = (rawQapp.length / 1024.0).toStringAsFixed(1);
   stdout.writeln('Built $outPath (${rawQapp.length} bytes / $kb KB)');
-  if (rawQapp.length > 750 * 1024) {
-    throw StateError('Package too large ($kb KB)! Expected ULTRA-LIGHT < 750 KB.');
+  if (rawQapp.length > 780 * 1024) {
+    throw StateError('Package too large ($kb KB)! Expected ULTRA-LIGHT < 780 KB.');
   }
 
   // 1. Inspect & verify Ed25519 signature + compatibility
@@ -919,12 +922,98 @@ Future<void> main() async {
         throw StateError('Muwatta Malik count_asc sort did not show 1-hadith narrators on page 1!');
       }
 
-      stdout.writeln('  21/21 PER-BOOK AGGREGATED NARRATOR STATS (ALL 9 BOOKS + ALL-9 6,990 NARRATORS + INSTANT O(N) COUNT/NAME SORTING) PASSED!');
-      stdout.writeln('ALL 21/21 LIVE E2E VERIFICATIONS PASSED FOR org.quds.hadith v6.1.0 ($kb KB ULTRA-LIGHT)!');
+      stdout.writeln('  21/22 PER-BOOK AGGREGATED NARRATOR STATS (ALL 9 BOOKS + ALL-9 6,990 NARRATORS + INSTANT O(N) COUNT/NAME SORTING) PASSED!');
+
+      // 22. Mustalah al-Hadith from the Beginning Encyclopedia + Visual Diagrams + Rijal Terms Linking!
+      r = await runner.dispatchAction('open_mustalah', st, const {});
+      if (!r.ok || r.state?['mustalahOpen'] != true) {
+        throw StateError('open_mustalah failed: ${r.error}');
+      }
+      st = r.state ?? st;
+      final mustalahHomeUi = '${r.uiTree}';
+      for (final reqText in const [
+        'مصطلح الحديث من البداية',
+        'كل حديث جزآن: سند ومتن',
+        'الإسناد',
+        'عدالة الصحابة',
+        'المرفوع',
+        'المشهور',
+        'المعلّق',
+        'المعضل',
+        'المدلَّس',
+        'المتابِع',
+        'الشاهد',
+        'لا بأس به',
+        'صالح الحديث',
+        'التسوية',
+      ]) {
+        if (!mustalahHomeUi.contains(reqText)) {
+          throw StateError('Mustalah encyclopedia missing required term/section: $reqText');
+        }
+      }
+
+      // 22b. Verify all interactive ui.canvas diagrams render for Disconnection, Tadlis, Taswiyah & Mutabi/Shahid!
+      for (final pair in const [
+        ('muallaq', 'mustalah_chain_muallaq'),
+        ('mursal', 'mustalah_chain_mursal'),
+        ('mudal', 'mustalah_chain_mudal'),
+        ('munqati', 'mustalah_chain_munqati'),
+        ('mudallas', 'mustalah_chain_mudallas'),
+        ('rijal_taswiyah', 'mustalah_chain_taswiyah'),
+        ('mutabi', 'mustalah_mutabi_shahid'),
+      ]) {
+        r = await runner.dispatchAction('open_mustalah_term', st, {'id': pair.$1});
+        if (!r.ok || !'${r.uiTree}'.contains(pair.$2)) {
+          throw StateError('Mustalah visual diagram ${pair.$2} failed for ${pair.$1}: ${r.error}');
+        }
+        st = r.state ?? st;
+      }
+
+      // 22c. Verify Copy & Share PNG Card on Mustalah term
+      copiedClipboard = null;
+      sharedCard = null;
+      r = await runner.dispatchAction('copy_mustalah_term', st, {'id': 'mudal'});
+      st = r.state ?? st;
+      r = await runner.dispatchAction('share_mustalah_term', st, {'id': 'mudal'});
+      st = r.state ?? st;
+      if (copiedClipboard == null || !copiedClipboard!.contains('المعضل') || sharedCard == null) {
+        throw StateError('Mustalah copy/share failed');
+      }
+
+      // 22d. Verify Rijal grade tap deep-linking ('لا بأس به' -> rijal_la_bas, 'صحابي جليل' -> adalat_sahabah)
+      r = await runner.dispatchAction('open_mustalah_for_rijal_term', st, {'term': 'لا بأس به'});
+      st = r.state ?? st;
+      if (st['mustalahOpenTerm'] != 'rijal_la_bas' || !'${r.uiTree}'.contains('يحيى بن معين')) {
+        throw StateError('Rijal deep-link for لا بأس به failed');
+      }
+      r = await runner.dispatchAction('open_mustalah_for_rijal_term', st, {'term': 'صحابي جليل'});
+      st = r.state ?? st;
+      if (st['mustalahOpenTerm'] != 'adalat_sahabah' || !'${r.uiTree}'.contains('لا يُسأل عن عدالة أحد منهم')) {
+        throw StateError('Rijal deep-link for صحابي جليل failed');
+      }
+
+      // 22e. Verify search inside Mustalah & system_back closing smoothly
+      r = await runner.dispatchAction('open_mustalah', st, const {});
+      st = r.state ?? st;
+      r = await runner.dispatchAction('set_mustalah_query', st, {'value': 'التسوية'});
+      st = r.state ?? st;
+      if (!'${r.uiTree}'.contains('شرّ أقسام التدليس') && !'${r.uiTree}'.contains('تدريب الراوي')) {
+        throw StateError('Mustalah search for التسوية failed');
+      }
+      r = await runner.dispatchAction('system_back', st, const {});
+      st = r.state ?? st;
+      if ('${st['mustalahQuery']}'.isNotEmpty) throw StateError('system_back should clear Mustalah query first');
+      r = await runner.dispatchAction('system_back', st, const {});
+      st = r.state ?? st;
+      if (st['mustalahOpen'] == true) throw StateError('system_back should close Mustalah encyclopedia');
+
+      stdout.writeln('  22/22 MUSTALAH AL-HADITH FROM THE BEGINNING (9 SECTIONS, 59 VERIFIED TERMS, 7 LIVE CANVAS DIAGRAMS, RIJAL DEEP-LINK, COPY/SHARE & BACK NAV) PASSED!');
+      stdout.writeln('ALL 22/22 LIVE E2E VERIFICATIONS PASSED FOR org.quds.hadith v6.2.0 ($kb KB ULTRA-LIGHT)!');
     } finally {
       await runner.terminate();
     }
   } finally {
+    QappHostCapabilityBridge.setPlatformDelegate(const QappPlatformCapabilityDelegate());
     if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
   }
 }

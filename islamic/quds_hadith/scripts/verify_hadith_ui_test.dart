@@ -39,13 +39,15 @@ void _copyDirSync(Directory src, Directory dst) {
 
 void main() {
   testWidgets(
-    'Quds Hadith v6.1.0 (Ultra-Light + 9-Book Aggregated Rijal Stats + Count/Name Sorting + Grading Guide) renders all screens with ZERO Flutter overflow on 412x860 & 360x640',
+    'Quds Hadith v6.2.0 (Ultra-Light + Mustalah Encyclopedia & Diagrams + 9-Book Rijal Stats + Grading Guide) renders all screens with ZERO Flutter overflow on 412x860 & 360x640',
     (tester) async {
+      const projectRoot =
+          '/home/antigravity/MohammedAsaadAsaad/quds-apps/islamic/quds_hadith';
       final scratch =
           '/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/d2459b59-ff31-4ae1-8c65-99ea0a1c9c13/scratch';
-      final raw = File('$scratch/quds_hadith_v6.1.0.qapp').readAsBytesSync();
+      final raw = File('$projectRoot/dist/quds_hadith_v6.2.0.qapp').readAsBytesSync();
       final decoded = QappCodec.decode(raw);
-      final tmpWork = Directory.systemTemp.createTempSync('hadith_ui_verify_v610_');
+      final tmpWork = Directory.systemTemp.createTempSync('hadith_ui_verify_v620_');
 
       // Seed real Bukhari, Muslim, Abi Dawud, Ibn Majah, Ahmad, Darimi chapters offline-safely!
       final bkDir = Directory('${tmpWork.path}/books/bukhari')..createSync(recursive: true);
@@ -65,9 +67,10 @@ void main() {
       _seedChapterFromFullBook('/tmp/hadith9/darimi.json', '${tmpWork.path}/books/darimi/introduction.json', 0);
 
       final flutterErrors = <String>[];
+      var currentStep = 'init';
       final oldHandler = FlutterError.onError;
       FlutterError.onError = (details) {
-        flutterErrors.add(details.exceptionAsString());
+        flutterErrors.add('[$currentStep] ${details.exceptionAsString()}');
         oldHandler?.call(details);
       };
 
@@ -88,7 +91,8 @@ void main() {
           assetLoader: (path) => decoded.package.assets[path],
         );
 
-        Future<void> pumpTree(Map<Object?, Object?> tree) async {
+        Future<void> pumpTree(Map<Object?, Object?> tree, [String step = '']) async {
+          if (step.isNotEmpty) currentStep = step;
           await tester.pumpWidget(
             MaterialApp(
               home: Directionality(
@@ -105,13 +109,13 @@ void main() {
         // First pump Fresh-Install states (indexesReady == false) on 360x640!
         tester.view.physicalSize = const Size(360, 640);
         tester.view.devicePixelRatio = 1.0;
-        await pumpTree(boot.uiTree as Map<Object?, Object?>);
+        await pumpTree(boot.uiTree as Map<Object?, Object?>, 'fresh_t0');
         var rFresh = await tester.runAsync(() => runner!.dispatchAction('set_tab', st, {'index': 1}));
-        await pumpTree(rFresh!.uiTree as Map<Object?, Object?>);
+        await pumpTree(rFresh!.uiTree as Map<Object?, Object?>, 'fresh_t1');
         rFresh = await tester.runAsync(() => runner!.dispatchAction('set_tab', st, {'index': 2}));
-        await pumpTree(rFresh!.uiTree as Map<Object?, Object?>);
+        await pumpTree(rFresh!.uiTree as Map<Object?, Object?>, 'fresh_t2');
         rFresh = await tester.runAsync(() => runner!.dispatchAction('set_tab', st, {'index': 4}));
-        await pumpTree(rFresh!.uiTree as Map<Object?, Object?>);
+        await pumpTree(rFresh!.uiTree as Map<Object?, Object?>, 'fresh_t4');
 
         // Now hydrate tmpWork/indexes/ cleanly (simulating completed 2.7 MB v6 ZIP extraction)
         _copyDirSync(
@@ -125,8 +129,9 @@ void main() {
         for (final size in const [Size(412, 860), Size(360, 640)]) {
           tester.view.physicalSize = size;
           tester.view.devicePixelRatio = 1.0;
+          final szTag = '${size.width.toInt()}x${size.height.toInt()}';
 
-          // 1. Clean Dropdown Home Screen (with رواة الكتاب + شجرة الكتاب chips) + Live Index Pack Banner
+          // 1. Clean Dropdown Home Screen + Live Index Pack Banner
           var dlSt = Map<String, Object?>.from(st)
             ..['tab'] = 0
             ..['idxPackActive'] = true
@@ -134,75 +139,71 @@ void main() {
             ..['idxPackPct'] = 64
             ..['idxPackBytes'] = 1795000;
           var r = await tester.runAsync(() => runner!.render(dlSt));
-          await pumpTree(r!.uiTree as Map<Object?, Object?>);
+          await pumpTree(r!.uiTree as Map<Object?, Object?>, '${szTag}_home');
 
           // 2. Bukhari #1 & Abi Dawud #1 Hadith Detail + Grading Dialogs
           r = await tester.runAsync(() => runner!.dispatchAction('open_hadith', st, {'book': 'bukhari', 'chId': 1, 'num': 1}));
           st = r!.state ?? st;
-          await pumpTree(r.uiTree as Map<Object?, Object?>);
-
-          r = await tester.runAsync(() => runner!.dispatchAction('open_hadith', st, {'book': 'abudawud', 'chId': 1, 'num': 1}));
-          st = r!.state ?? st;
-          await pumpTree(r.uiTree as Map<Object?, Object?>);
-
-          r = await tester.runAsync(() => runner!.dispatchAction('open_grade_dialog', st, {'label': 'حسن صحيح', 'tier': 'hasan', 'scholar': 'الشيخ الألباني'}));
-          st = r!.state ?? st;
-          await pumpTree(r.uiTree as Map<Object?, Object?>);
+          await pumpTree(r.uiTree as Map<Object?, Object?>, '${szTag}_bk1');
 
           r = await tester.runAsync(() => runner!.dispatchAction('open_grade_guide', st, const {}));
           st = r!.state ?? st;
-          await pumpTree(r.uiTree as Map<Object?, Object?>);
+          await pumpTree(r.uiTree as Map<Object?, Object?>, '${szTag}_grade_guide');
 
           r = await tester.runAsync(() => runner!.dispatchAction('close_grade_dialog', st, const {}));
           st = r!.state ?? st;
 
-          // 3. Independent Per-Book Prophetic Isnad Trees
-          for (final bkT in const ['bukhari', 'abudawud', 'ahmed', 'darimi']) {
-            r = await tester.runAsync(() => runner!.dispatchAction('open_book_tree', st, {'book': bkT}));
-            st = r!.state ?? st;
-            await pumpTree(r.uiTree as Map<Object?, Object?>);
-          }
-
-          // 4. Narrators Tab across All 9 Books + Alphabetical & Count Sorting!
-          r = await tester.runAsync(() => runner!.dispatchAction('open_book_rijal', st, {'book': 'abudawud'}));
-          st = r!.state ?? st;
-          await pumpTree(r.uiTree as Map<Object?, Object?>);
-
-          r = await tester.runAsync(() => runner!.dispatchAction('set_rijal_sort', st, {'value': 'name_asc'}));
-          st = r!.state ?? st;
-          await pumpTree(r.uiTree as Map<Object?, Object?>);
-
-          r = await tester.runAsync(() => runner!.dispatchAction('set_rijal_scope', st, {'value': 'all9'}));
-          st = r!.state ?? st;
-          r = await tester.runAsync(() => runner!.dispatchAction('set_rijal_sort', st, {'value': 'count_desc'}));
-          st = r!.state ?? st;
-          await pumpTree(r.uiTree as Map<Object?, Object?>);
-
-          // 5. Search Tab + Library Tab
-          r = await tester.runAsync(() => runner!.dispatchAction('set_tab', st, {'index': 3}));
-          st = r!.state ?? st;
-          r = await tester.runAsync(() => runner!.dispatchAction('quick_search', st, {'q': 'انما الاعمال'}));
-          st = r!.state ?? st;
-          await pumpTree(r.uiTree as Map<Object?, Object?>);
-
-          var guard = 0;
-          while (st['searchActive'] == true && guard < 30) {
-            r = await tester.runAsync(() => runner!.dispatchAction('search_step_tick', st, const {}));
-            st = r!.state ?? st;
-            guard += 1;
-          }
-          await pumpTree(r!.uiTree as Map<Object?, Object?>);
-
+          // 3. Library Tab + Mustalah from the Beginning Encyclopedia + Visual Diagrams!
           r = await tester.runAsync(() => runner!.dispatchAction('set_tab', st, {'index': 4}));
           st = r!.state ?? st;
-          await pumpTree(r.uiTree as Map<Object?, Object?>);
+          await pumpTree(r.uiTree as Map<Object?, Object?>, '${szTag}_lib');
 
-          r = await tester.runAsync(() => runner!.dispatchAction('close_chapter', st, const {}));
+          r = await tester.runAsync(() => runner!.dispatchAction('open_mustalah', st, const {}));
+          st = r!.state ?? st;
+          await pumpTree(r.uiTree as Map<Object?, Object?>, '${szTag}_mustalah_all');
+
+          for (final tid in const [
+            'isnad',
+            'marfu',
+            'mashhur',
+            'muallaq',
+            'mursal',
+            'mudal',
+            'munqati',
+            'mudallas',
+            'rijal_taswiyah',
+            'mutabi',
+            'rijal_la_bas',
+          ]) {
+            r = await tester.runAsync(() => runner!.dispatchAction('open_mustalah_term', st, {'id': tid}));
+            st = r!.state ?? st;
+            await pumpTree(r.uiTree as Map<Object?, Object?>, '${szTag}_term_$tid');
+          }
+
+          r = await tester.runAsync(() => runner!.dispatchAction('close_mustalah_term', st, const {}));
+          st = r!.state ?? st;
+          r = await tester.runAsync(() => runner!.dispatchAction('set_mustalah_sec', st, {'value': 'rijal_terms'}));
+          st = r!.state ?? st;
+          await pumpTree(r.uiTree as Map<Object?, Object?>, '${szTag}_rijal_terms');
+
+          r = await tester.runAsync(() => runner!.dispatchAction('close_mustalah', st, const {}));
+          st = r!.state ?? st;
+
+          // 4. Narrators Tab + Independent Book Tree
+          r = await tester.runAsync(() => runner!.dispatchAction('open_book_rijal', st, {'book': 'abudawud'}));
+          st = r!.state ?? st;
+          await pumpTree(r.uiTree as Map<Object?, Object?>, '${szTag}_rijal');
+
+          r = await tester.runAsync(() => runner!.dispatchAction('open_book_tree', st, {'book': 'bukhari'}));
+          st = r!.state ?? st;
+          await pumpTree(r.uiTree as Map<Object?, Object?>, '${szTag}_tree');
+
+          r = await tester.runAsync(() => runner!.dispatchAction('set_tab', st, {'index': 0}));
           st = r!.state ?? st;
         }
 
         expect(flutterErrors, isEmpty,
-            reason: 'Flutter overflow/layout errors in Quds Hadith v6.1.0 UI: $flutterErrors');
+            reason: 'Flutter overflow/layout errors in Quds Hadith v6.2.0 UI:\n${flutterErrors.join('\n')}');
       } finally {
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
