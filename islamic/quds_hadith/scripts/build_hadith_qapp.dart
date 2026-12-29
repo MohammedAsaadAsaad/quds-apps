@@ -28,11 +28,11 @@ Future<void> main() async {
     id: 'org.quds.hadith',
     name: 'Quds Nine Books & Isnad',
     nameAr: 'موسوعة الكتب التسعة والأسانيد',
-    version: '6.2.0',
+    version: '6.3.0',
     description:
-        'Ultra-light (<750 KB) Nine Canonical Hadith Books encyclopedia featuring Mustalah al-Hadith from the Beginning (9 categorized sections, 59 verified terms with scholarly quotes & interactive Isnad visual diagrams), complete aggregated per-book narrator statistics across all 9 books, interactive grading guide, 9 independent Prophetic Isnad Trees, 4,760 Taqrib al-Tahdhib biographies, and 131,222 Matn-only similar hadiths.',
+        'Ultra-light (<750 KB) Frosted Glassmorphic Nine Canonical Hadith Books encyclopedia featuring audited RTL navigation arrows, Mustalah al-Hadith from the Beginning (9 categorized sections, 59 verified terms with scholarly quotes & interactive Isnad visual diagrams), complete aggregated per-book narrator statistics across all 9 books, interactive grading guide, 9 independent Prophetic Isnad Trees, 4,760 Taqrib al-Tahdhib biographies, and 131,222 Matn-only similar hadiths.',
     descriptionAr:
-        'موسوعة الكتب التسعة والأسانيد v6.2.0 — حزمة خفيفة (< ٧٥٠ كب) مع موسوعة «مصطلح الحديث من البداية» المصنّفة (٩ أقسام · ٥٩ مصطلحاً مدقّقاً مع رسوم توضيحية لانقطاع الأسانيد والتدليس والتسوية والمتابِع والشاهد وكلام العلماء في الرواة)، وإحصائيات رواة الكتب التسعة ودليل الدرجات والشجرات التسع.',
+        'موسوعة الكتب التسعة والأسانيد v6.3.0 — واجهة زجاجية فاخرة (Glassmorphism) عبر ٣ ثيمات مع تدقيق كامل لأسهم الانتقال العربية (RTL)، وحزمة خفيفة (< ٧٥٠ كب) مع موسوعة «مصطلح الحديث من البداية» المصنّفة (٩ أقسام · ٥٩ مصطلحاً مدقّقاً مع رسوم توضيحية)، وإحصائيات رواة الكتب التسعة ودليل الدرجات والشجرات التسع.',
     author: 'Quds Runtime Studio',
     category: 'app',
     accentColor: '#0B5D44',
@@ -67,7 +67,7 @@ Future<void> main() async {
     List<int>.generate(32, (i) => (i * 37 + 0x48) & 0xFF),
   );
 
-  stdout.writeln('Packing org.quds.hadith v6.2.0 (ULTRA-LIGHT: ${assets.length} tiny assets including mustalah_encyclopedia.json)...');
+  stdout.writeln('Packing org.quds.hadith v6.3.0 (FROSTED GLASSMORPHIC UI + RTL ARROWS + ULTRA-LIGHT)...');
   final pkg = QappPackage.build(
     manifest: manifest,
     files: {'main.quds': mainSrc},
@@ -76,7 +76,7 @@ Future<void> main() async {
   );
   final rawQapp = QappCodec.encode(pkg, signingSeed: seed);
 
-  final outPath = '$projectRoot/dist/quds_hadith_v6.2.0.qapp';
+  final outPath = '$projectRoot/dist/quds_hadith_v6.3.0.qapp';
   File(outPath).writeAsBytesSync(rawQapp, flush: true);
   final kb = (rawQapp.length / 1024.0).toStringAsFixed(1);
   stdout.writeln('Built $outPath (${rawQapp.length} bytes / $kb KB)');
@@ -1007,8 +1007,59 @@ Future<void> main() async {
       st = r.state ?? st;
       if (st['mustalahOpen'] == true) throw StateError('system_back should close Mustalah encyclopedia');
 
-      stdout.writeln('  22/22 MUSTALAH AL-HADITH FROM THE BEGINNING (9 SECTIONS, 59 VERIFIED TERMS, 7 LIVE CANVAS DIAGRAMS, RIJAL DEEP-LINK, COPY/SHARE & BACK NAV) PASSED!');
-      stdout.writeln('ALL 22/22 LIVE E2E VERIFICATIONS PASSED FOR org.quds.hadith v6.2.0 ($kb KB ULTRA-LIGHT)!');
+      stdout.writeln('  22/23 MUSTALAH AL-HADITH FROM THE BEGINNING (9 SECTIONS, 59 VERIFIED TERMS, 7 LIVE CANVAS DIAGRAMS, RIJAL DEEP-LINK, COPY/SHARE & BACK NAV) PASSED!');
+
+      // 23. RTL ARROW AUDIT + FROSTED GLASSMORPHIC LUXURY UI VERIFICATION (all 3 themes)!
+      for (final bad in const [
+        'ui.icon("chevron_left"',
+        '← كل الدرجات',
+        '← المصطلح السابق',
+        'المصطلح التالي →',
+      ]) {
+        if (mainSrc.contains(bad)) {
+          throw StateError('RTL arrow audit failed: found reversed arrow token `$bad` in main.quds');
+        }
+      }
+      // Verify live Glassmorphic UI + floating dock + ambient gradient across all 3 themes
+      for (final th in const ['parchment', 'light', 'night']) {
+        r = await runner.dispatchAction('set_theme', st, {'theme': th});
+        if (!r.ok) throw StateError('set_theme($th) failed in step 23: ${r.error}');
+        st = r.state ?? st;
+        final uiStr = jsonEncode(r.uiTree);
+        if (!uiStr.contains('"glass":true') ||
+            !uiStr.contains('"gradientDir":"vertical"') ||
+            !uiStr.contains('"type":"positioned"')) {
+          throw StateError('Glassmorphic UI check failed for theme=$th (missing glass/gradient/positioned)');
+        }
+      }
+      // Verify Mustalah list & detail arrows are RTL-correct
+      r = await runner.dispatchAction('open_mustalah', st, const {});
+      st = r.state ?? st;
+      final mustListJson = jsonEncode(r.uiTree);
+      if (!mustListJson.contains('"chevron_right"')) {
+        throw StateError('Mustalah term list missing RTL-correct chevron_right enter icon!');
+      }
+      r = await runner.dispatchAction('open_mustalah_term', st, {'id': 'matn'});
+      st = r.state ?? st;
+      final mustDetJson = jsonEncode(r.uiTree);
+      if (!mustDetJson.contains('"chevron_left"') || !mustDetJson.contains('"chevron_right"')) {
+        throw StateError('Mustalah term detail missing RTL-correct prev(chevron_left)/next(chevron_right) icons!');
+      }
+      // Verify Grade Guide dialog arrows are RTL-correct
+      r = await runner.dispatchAction('open_grade_guide', st, const {});
+      st = r.state ?? st;
+      final gradeListJson = jsonEncode(r.uiTree);
+      if (!gradeListJson.contains('"chevron_right"')) {
+        throw StateError('Grade guide list missing RTL-correct chevron_right enter icon!');
+      }
+      r = await runner.dispatchAction('open_grade_dialog', st, {'label': 'صحيح', 'tier': 'sahih', 'scholar': '', 'fromGuide': true});
+      st = r.state ?? st;
+      final gradeDetJson = jsonEncode(r.uiTree);
+      if (!gradeDetJson.contains('"كل الدرجات"') || gradeDetJson.contains('← كل الدرجات')) {
+        throw StateError('Grade detail back-to-all button has reversed text arrow!');
+      }
+      stdout.writeln('  23/23 RTL NAVIGATION ARROWS AUDIT + FROSTED GLASSMORPHIC UI (ALL 3 THEMES) PASSED!');
+      stdout.writeln('ALL 23/23 LIVE E2E VERIFICATIONS PASSED FOR org.quds.hadith v6.3.0 ($kb KB ULTRA-LIGHT)!');
     } finally {
       await runner.terminate();
     }

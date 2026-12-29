@@ -1,6 +1,6 @@
-# موسوعة الكتب التسعة والأسانيد — Quds Hadith v6.2.0 (Ultra-Light + Mustalah Encyclopedia & Visual Diagrams)
+# موسوعة الكتب التسعة والأسانيد — Quds Hadith v6.3.0 (Glassmorphic Luxury UI + RTL Arrows + Mustalah Encyclopedia)
 # الكتب الستة + موطأ مالك + مسند الإمام أحمد + سنن الدارمي (٤٠٬٩٤٣ حديثاً · ٤٢٩ باباً)
-# حزمة خفيفة جداً (< ٧٥٠ كب) مع موسوعة «مصطلح الحديث من البداية» بالرسوم التوضيحية ونصوص الأئمة
+# واجهة زجاجية احترافية (Frosted Glassmorphism) + أسهم RTL موحّدة + موسوعة «مصطلح الحديث من البداية» بالرسوم التوضيحية
 use quds:ui as ui
 use quds:assets as assets
 use quds:storage as storage
@@ -677,7 +677,7 @@ buildGradeDialog(st: Map, pal: Map) -> Map?:
                   ])
                 )
               ),
-              ui.icon("chevron_left", size: 17, color: "{pal['sub']}")
+              ui.icon("chevron_right", size: 17, color: "{pal['sub']}")
             ]),
             ui.text("{gm['ruling']}", size: 10.8, weight: "bold", color: "{gc['fg']}", align: "right", maxLines: 1),
             ui.text("{gm['meaning']}", size: 11, color: "{pal['sub']}", align: "right", maxLines: 2)
@@ -787,7 +787,7 @@ buildGradeDialog(st: Map, pal: Map) -> Map?:
     content: ui.column(gap: 8, crossAlign: "stretch", children: detailKids),
     actions: [
       if fromGuide:
-        pillBtn("← كل الدرجات", "open_grade_guide", "{pal['accent']}", "#FFFFFF", "menu_book")
+        pillBtn("كل الدرجات", "open_grade_guide", "{pal['accent']}", "#FFFFFF", "back")
       else:
         pillBtn("دليل جميع الدرجات", "open_grade_guide", "{pal['accent']}", "#FFFFFF", "menu_book"),
       pillBtn("إغلاق", "close_grade_dialog", "{pal['surfaceAlt']}", "{pal['text']}", "close", "{pal['border']}")
@@ -1879,53 +1879,77 @@ getPalette(theme: String) -> Map:
   if theme == "night":
     return mkMap([
       "isDark", true,
-      "bg", "#081412",
-      "surface", "#0F211D",
-      "surfaceAlt", "#162E28",
-      "card", "#0F211D",
-      "border", "#1F3B34",
-      "text", "#F2F6F4",
-      "sub", "#95B0A6",
+      "bg", "#051210",
+      "pageGrad", ["#04110F", "#09211D", "#06161D"],
+      "orbA", "#2E10B981",
+      "orbB", "#26F5C451",
+      "orbC", "#240EA5E9",
+      "surface", "#B80F2621",
+      "glassBg", "#AA112B25",
+      "surfaceAlt", "#9E17362F",
+      "card", "#B80F2621",
+      "border", "#4534D399",
+      "glassBorder", "#5C5EEAD4",
+      "glassShadow", "#45000000",
+      "navGlassBg", "#CC0B1E1A",
+      "text", "#F3F8F6",
+      "sub", "#9BBAB0",
       "accent", "#10B981",
-      "accentSoft", "#163B30",
+      "accentSoft", "#3010B981",
       "gold", "#F5C451",
-      "goldSoft", "#2B2818",
-      "heroGrad", ["#07271F", "#0D4737", "#14634D"],
-      "matnBg", "#0B1B17"
+      "goldSoft", "#2BF5C451",
+      "heroGrad", ["#E0062920", "#D60B4435", "#CC135E49"],
+      "matnBg", "#C60B1E1A"
     ])
   if theme == "light":
     return mkMap([
       "isDark", false,
-      "bg", "#F4F7F6",
-      "surface", "#FFFFFF",
-      "surfaceAlt", "#EAF2EF",
-      "card", "#FFFFFF",
-      "border", "#DFE8E4",
-      "text", "#12211C",
-      "sub", "#5A6F67",
-      "accent", "#0B5D44",
-      "accentSoft", "#E6F3EE",
+      "bg", "#EBF4F1",
+      "pageGrad", ["#E6F3EE", "#F3F9F7", "#E8F1F6"],
+      "orbA", "#3810B981",
+      "orbB", "#30F5C451",
+      "orbC", "#2838BDF8",
+      "surface", "#D6FFFFFF",
+      "glassBg", "#C4FFFFFF",
+      "surfaceAlt", "#B8E6F2ED",
+      "card", "#D6FFFFFF",
+      "border", "#D8FFFFFF",
+      "glassBorder", "#EBFFFFFF",
+      "glassShadow", "#1A0B5D44",
+      "navGlassBg", "#DCFFFFFF",
+      "text", "#0F221C",
+      "sub", "#4D6960",
+      "accent", "#0B664B",
+      "accentSoft", "#220B664B",
       "gold", "#B07D18",
-      "goldSoft", "#FBF3DC",
-      "heroGrad", ["#073B2C", "#0B5640", "#117054"],
-      "matnBg", "#F9FCFB"
+      "goldSoft", "#28D99B26",
+      "heroGrad", ["#E0063729", "#D60B543E", "#CC116E52"],
+      "matnBg", "#E2FFFFFF"
     ])
-  # Default: Serene Alabaster Parchment (تراثي هادئ ومتقن)
+  # Default: Serene Frosted Parchment & Gold Glassmorphism (زجاجي تراثي مذهّب)
   return mkMap([
     "isDark", false,
-    "bg", "#F8F5EE",
-    "surface", "#FFFFFF",
-    "surfaceAlt", "#F2ECE0",
-    "card", "#FFFFFF",
-    "border", "#E8E1D3",
-    "text", "#18211C",
-    "sub", "#67726A",
+    "bg", "#F2ECE0",
+    "pageGrad", ["#F6F0E4", "#F2F5F1", "#EAE4D6"],
+    "orbA", "#32D4A024",
+    "orbB", "#2C0B5D44",
+    "orbC", "#24E6B85C",
+    "surface", "#D8FFFFFF",
+    "glassBg", "#C6FFFFFF",
+    "surfaceAlt", "#B8EFE8DA",
+    "card", "#D8FFFFFF",
+    "border", "#DEFFFFFF",
+    "glassBorder", "#EEFFFFFF",
+    "glassShadow", "#1C241B08",
+    "navGlassBg", "#E0FFFFFF",
+    "text", "#16201B",
+    "sub", "#5E6B63",
     "accent", "#0B5D44",
-    "accentSoft", "#E8F3EE",
-    "gold", "#B07D18",
-    "goldSoft", "#FBF3DC",
-    "heroGrad", ["#07382A", "#0B513C", "#10684D"],
-    "matnBg", "#FBF8F1"
+    "accentSoft", "#200B5D44",
+    "gold", "#AD7A16",
+    "goldSoft", "#26D4A024",
+    "heroGrad", ["#E2063628", "#D60B503B", "#CC10684D"],
+    "matnBg", "#E4FCF9F3"
   ])
 
 pillBtn(txt: String, action: String, bg: String, fg: String, iconName: String = "", borderCol: String = "", pay: Map? = null, iconAfter: bool = false) -> Map:
@@ -1935,13 +1959,17 @@ pillBtn(txt: String, action: String, bg: String, fg: String, iconName: String = 
   kids.add(ui.text(txt, size: 11.5, weight: "bold", color: fg, maxLines: 1))
   if iconName.isNotEmpty and iconAfter:
     kids.add(ui.icon(iconName, size: 14, color: fg))
+  isLightFg = fg == "#FFFFFF" or fg == "#062B20"
   return ui.box(
     bg: bg,
-    borderColor: if borderCol.isNotEmpty: borderCol else: bg,
-    borderWidth: if borderCol.isNotEmpty: 0.9 else: 0.0,
-    radius: 11,
-    px: 10,
+    borderColor: if borderCol.isNotEmpty: borderCol else: (if isLightFg: "#45FFFFFF" else: bg),
+    borderWidth: if borderCol.isNotEmpty: 0.95 else: (if isLightFg: 0.8 else: 0.0),
+    radius: 13,
+    px: 10.5,
     py: 6.5,
+    shadow: isLightFg,
+    shadowBlur: 10,
+    shadowColor: "#2407382A",
     onTap: action,
     payload: pay,
     child: ui.row(gap: 5, mainSize: "min", align: "center", children: kids)
@@ -1949,12 +1977,15 @@ pillBtn(txt: String, action: String, bg: String, fg: String, iconName: String = 
 
 chipTab(txt: String, active: bool, action: String, pay: Map, pal: Map) -> Map:
   return ui.box(
-    bg: if active: "{pal['accent']}" else: "{pal['surfaceAlt']}",
-    borderColor: if active: "{pal['accent']}" else: "{pal['border']}",
-    borderWidth: 0.8,
-    radius: 10,
-    px: 10,
+    bg: if active: "{pal['accent']}" else: "{pal['glassBg']}",
+    borderColor: if active: "#55FFFFFF" else: "{pal['glassBorder']}",
+    borderWidth: 0.9,
+    radius: 12,
+    px: 10.5,
     py: 6,
+    shadow: active,
+    shadowBlur: 10,
+    shadowColor: "{pal['glassShadow']}",
     onTap: action,
     payload: pay,
     child: ui.text(txt, size: 11.5, weight: "bold", color: if active: "#FFFFFF" else: "{pal['text']}", maxLines: 1)
@@ -1968,9 +1999,11 @@ navTabItem(txt: String, iconName: String, idx: int, activeTab: int, pal: Map) ->
       durationMs: 220,
       curve: "easeOutCubic",
       bg: if isAct: "{pal['accentSoft']}" else: "transparent",
-      radius: 13,
+      borderColor: if isAct: "{pal['glassBorder']}" else: "transparent",
+      borderWidth: if isAct: 0.85 else: 0.0,
+      radius: 16,
       px: 2,
-      py: 5,
+      py: 5.5,
       onTap: "set_tab",
       payload: mkMap(["index", idx]),
       child: ui.column(gap: 2, crossAlign: "center", children: [
@@ -1982,13 +2015,14 @@ navTabItem(txt: String, iconName: String, idx: int, activeTab: int, pal: Map) ->
 
 illuminatedCard(bannerAsset: String, inner: Map, pad: num = 16) -> Map:
   return ui.box(
-    radius: 20,
+    radius: 22,
     clip: true,
-    borderColor: "#55D4A024",
-    borderWidth: 1.0,
+    borderColor: "#78F5C451",
+    borderWidth: 1.15,
     shadow: true,
-    shadowBlur: 10,
-    bg: "#073426",
+    shadowBlur: 20,
+    shadowColor: "#3D04241A",
+    bg: "#062F22",
     child: ui.stack(children: [
       ui.positioned(
         top: 0,
@@ -1998,7 +2032,9 @@ illuminatedCard(bannerAsset: String, inner: Map, pad: num = 16) -> Map:
         child: ui.image(asset: bannerAsset, fit: "cover")
       ),
       ui.box(
-        bg: "#C405291E",
+        glass: true,
+        gradient: ["#CC05281E", "#B80B4435", "#C406241B"],
+        gradientDir: "vertical",
         padding: pad,
         child: inner
       )
@@ -2554,19 +2590,26 @@ buildHadithDetailView(st: Map, pal: Map) async -> Future<Map>:
 
   return ui.column(gap: 10, crossAlign: "stretch", children: [
     ui.row(gap: 6, wrap: true, children: navKids),
-    # Header Banner
+    # Header Banner (Frosted Emerald Glass)
     ui.box(
+      glass: true,
       gradient: pal["heroGrad"],
-      radius: 16,
-      padding: 14,
+      gradientDir: "vertical",
+      borderColor: "#66F5C451",
+      borderWidth: 1.05,
+      radius: 20,
+      padding: 15,
+      shadow: true,
+      shadowBlur: 18,
+      shadowColor: "#3305291E",
       child: ui.column(gap: 6, crossAlign: "stretch", children: [
         ui.row(mainSize: "max", align: "between", gap: 8, children: [
           ui.expanded(child: ui.text("{bookFullName(bookId)} · حديث {toArabicDigits(hNum)}", size: 13.5, weight: "bold", color: "#FDE68A", maxLines: 1)),
           ui.box(
             bg: if gTier == "mawdu": "#D97F1D1D" else if gTier == "very_daif": "#D9B91C1C" else if gTier == "daif": "#D9B45309" else if gTier == "hasan": "#D90369A1" else if gTier == "athar": "#D96D28D9" else: "#2EFFFFFF",
-            borderColor: "#55FFFFFF",
-            borderWidth: 0.8,
-            radius: 9,
+            borderColor: "#66FFFFFF",
+            borderWidth: 0.85,
+            radius: 10,
             px: 9,
             py: 3.5,
             onTap: "open_grade_dialog",
@@ -2581,16 +2624,20 @@ buildHadithDetailView(st: Map, pal: Map) async -> Future<Map>:
         if maxLayers > 0:
           ui.row(gap: 6, wrap: true, children: [
             ui.box(
-              bg: "#20FFFFFF",
-              radius: 8,
+              bg: "#24FFFFFF",
+              borderColor: "#40FFFFFF",
+              borderWidth: 0.7,
+              radius: 9,
               px: 8,
               py: 3,
               child: ui.text("{toArabicDigits(chains.length)} طريق · {toArabicDigits(maxLayers)} طبقات", size: 10, weight: "bold", color: "#FFFFFF")
             ),
             if detectedSahabi.isNotEmpty:
               ui.box(
-                bg: "#2AFDE68A",
-                radius: 8,
+                bg: "#30FDE68A",
+                borderColor: "#66FDE68A",
+                borderWidth: 0.7,
+                radius: 9,
                 px: 8,
                 py: 3,
                 onTap: "open_narrator",
@@ -2600,13 +2647,17 @@ buildHadithDetailView(st: Map, pal: Map) async -> Future<Map>:
           ])
       ])
     ),
-    # Dedicated Scholarly Ruling Card (درجة الحديث وحكم المحقّقين — اضغط للشرح المفصّل)
+    # Dedicated Scholarly Ruling Card (درجة الحديث وحكم المحقّقين — زجاجي)
     ui.box(
-      bg: "{pal['surface']}",
+      glass: true,
+      bg: "{pal['glassBg']}",
       borderColor: "{gCols['bd']}",
-      borderWidth: 1.2,
-      radius: 15,
-      padding: 13,
+      borderWidth: 1.15,
+      radius: 18,
+      padding: 13.5,
+      shadow: true,
+      shadowBlur: 16,
+      shadowColor: "{pal['glassShadow']}",
       onTap: "open_grade_dialog",
       payload: mkMap(["label", gLabel, "tier", gTier, "scholar", gScholar]),
       child: ui.column(gap: 7, crossAlign: "stretch", children: [
@@ -2626,9 +2677,9 @@ buildHadithDetailView(st: Map, pal: Map) async -> Future<Map>:
           ),
           ui.box(
             bg: "{pal['surfaceAlt']}",
-            borderColor: "{pal['border']}",
-            borderWidth: 0.7,
-            radius: 8,
+            borderColor: "{pal['glassBorder']}",
+            borderWidth: 0.8,
+            radius: 9,
             px: 8,
             py: 3,
             onTap: "open_grade_guide",
@@ -2639,20 +2690,24 @@ buildHadithDetailView(st: Map, pal: Map) async -> Future<Map>:
     ),
     # Action Row + Inline Font Controls
     ui.row(gap: 6, wrap: true, children: [
-      pillBtn(if showFullRaw: "فصل السند" else: "النص الكامل", "toggle_full_raw", "{pal['surfaceAlt']}", "{pal['text']}", "list", "{pal['border']}"),
-      pillBtn(if isBm: "محفوظ" else: "حفظ", "toggle_bookmark", if isBm: "{pal['goldSoft']}" else: "{pal['surfaceAlt']}", if isBm: "{pal['gold']}" else: "{pal['text']}", if isBm: "bookmark" else: "bookmark_border", "{pal['border']}"),
-      pillBtn("نسخ", "copy_hadith", "{pal['surfaceAlt']}", "{pal['text']}", "copy", "{pal['border']}"),
+      pillBtn(if showFullRaw: "فصل السند" else: "النص الكامل", "toggle_full_raw", "{pal['glassBg']}", "{pal['text']}", "list", "{pal['glassBorder']}"),
+      pillBtn(if isBm: "محفوظ" else: "حفظ", "toggle_bookmark", if isBm: "{pal['goldSoft']}" else: "{pal['glassBg']}", if isBm: "{pal['gold']}" else: "{pal['text']}", if isBm: "bookmark" else: "bookmark_border", "{pal['glassBorder']}"),
+      pillBtn("نسخ", "copy_hadith", "{pal['glassBg']}", "{pal['text']}", "copy", "{pal['glassBorder']}"),
       pillBtn("مشاركة", "share_hadith_card", "{pal['accent']}", "#FFFFFF", "share"),
-      pillBtn("أ+", "bump_font", "{pal['surfaceAlt']}", "{pal['text']}", "", "{pal['border']}", mkMap(["delta", 0.1])),
-      pillBtn("أ-", "bump_font", "{pal['surfaceAlt']}", "{pal['text']}", "", "{pal['border']}", mkMap(["delta", -0.1]))
+      pillBtn("أ+", "bump_font", "{pal['glassBg']}", "{pal['text']}", "", "{pal['glassBorder']}", mkMap(["delta", 0.1])),
+      pillBtn("أ-", "bump_font", "{pal['glassBg']}", "{pal['text']}", "", "{pal['glassBorder']}", mkMap(["delta", -0.1]))
     ]),
-    # Matn / Full Hadith Card
+    # Matn / Full Hadith Glass Card
     ui.box(
+      glass: true,
       bg: "{pal['matnBg']}",
       borderColor: "{pal['gold']}",
-      borderWidth: 1.2,
-      radius: 16,
-      padding: 16,
+      borderWidth: 1.25,
+      radius: 20,
+      padding: 17,
+      shadow: true,
+      shadowBlur: 18,
+      shadowColor: "{pal['glassShadow']}",
       child: ui.column(gap: 9, crossAlign: "stretch", children: [
         ui.row(mainSize: "max", align: "between", gap: 6, children: [
           ui.expanded(child: ui.text(if showFullRaw: "نص الحديث الشريف كاملاً" else: "المتن الشريف", size: 12, weight: "bold", color: "{pal['gold']}", maxLines: 1)),
@@ -2663,11 +2718,12 @@ buildHadithDetailView(st: Map, pal: Map) async -> Future<Map>:
     ),
     if not showFullRaw and sanadStr.isNotEmpty:
       ui.box(
+        glass: true,
         bg: "{pal['surfaceAlt']}",
-        borderColor: "{pal['border']}",
-        borderWidth: 1,
-        radius: 14,
-        padding: 12,
+        borderColor: "{pal['glassBorder']}",
+        borderWidth: 1.0,
+        radius: 16,
+        padding: 13,
         child: ui.column(gap: 5, crossAlign: "stretch", children: [
           ui.row(gap: 5, children: [
             ui.icon("link", size: 14, color: "{pal['gold']}"),
@@ -3271,14 +3327,16 @@ buildBooksTab(st: Map, pal: Map) async -> Future<Map>:
 
   topKids.add(
     ui.box(
-      bg: "{pal['surface']}",
-      borderColor: "{pal['border']}",
-      borderWidth: 0.9,
-      radius: 14,
-      px: 12,
-      py: 9.5,
+      glass: true,
+      bg: "{pal['glassBg']}",
+      borderColor: "{pal['glassBorder']}",
+      borderWidth: 1.05,
+      radius: 18,
+      px: 13,
+      py: 10.5,
       shadow: true,
-      shadowBlur: 5,
+      shadowBlur: 16,
+      shadowColor: "{pal['glassShadow']}",
       child: ui.column(gap: 6.5, crossAlign: "stretch", children: stripKids)
     )
   )
@@ -3729,9 +3787,10 @@ buildPropheticTreeTab(st: Map, pal: Map) -> Map:
         headerRows.add(ui.text("لم يُعثر على راوٍ مطابق في شجرة {bookShortName(treeBook)}.", size: 11, color: "{pal['sub']}"))
 
   topBar = ui.box(
-    bg: "{pal['surface']}",
-    borderColor: "{pal['border']}",
-    borderWidth: 0.8,
+    glass: true,
+    bg: "{pal['glassBg']}",
+    borderColor: "{pal['glassBorder']}",
+    borderWidth: 1.0,
     px: 12,
     py: 8,
     child: ui.column(gap: 7, crossAlign: "stretch", children: headerRows)
@@ -3793,9 +3852,10 @@ buildPropheticTreeTab(st: Map, pal: Map) -> Map:
         )
 
   bottomDock = ui.box(
-    bg: "{pal['surface']}",
-    borderColor: "{pal['border']}",
-    borderWidth: 0.9,
+    glass: true,
+    bg: "{pal['glassBg']}",
+    borderColor: "{pal['glassBorder']}",
+    borderWidth: 1.0,
     px: 12,
     py: 9,
     child: ui.column(gap: 5, crossAlign: "stretch", children: [
@@ -4566,12 +4626,13 @@ buildRijalTab(st: Map, pal: Map) -> Map:
       podItems.add(
         ui.expanded(
           child: ui.box(
-            bg: if pi == 0: "{pal['goldSoft']}" else: "{pal['surface']}",
-            borderColor: if pi == 0: "{pal['gold']}" else: "{pal['border']}",
+            glass: true,
+            bg: if pi == 0: "{pal['goldSoft']}" else: "{pal['glassBg']}",
+            borderColor: if pi == 0: "{pal['gold']}" else: "{pal['glassBorder']}",
             borderWidth: if pi == 0: 1.3 else: 1.0,
-            radius: 13,
+            radius: 16,
             px: 6,
-            py: 8,
+            py: 9,
             onTap: "open_narrator",
             payload: mkMap(["name", pNm]),
             child: ui.column(gap: 3, crossAlign: "center", children: [
@@ -4772,13 +4833,15 @@ buildSearchTab(st: Map, pal: Map) -> Map:
     sScopeLbl = if sCurBk.isNotEmpty: "يفحص الآن: {sCurBk}" else: "جارٍ تهيئة البحث..."
     kids.add(
       ui.box(
-        bg: "{pal['surface']}",
+        glass: true,
+        bg: "{pal['glassBg']}",
         borderColor: "{pal['accent']}",
         borderWidth: 1.2,
-        radius: 15,
+        radius: 17,
         padding: 13,
         shadow: true,
-        shadowBlur: 6,
+        shadowBlur: 14,
+        shadowColor: "{pal['glassShadow']}",
         child: ui.column(gap: 7, crossAlign: "stretch", children: [
           ui.row(mainSize: "max", align: "between", gap: 8, children: [
             ui.expanded(
@@ -5094,11 +5157,12 @@ buildSanadMatnCard(pal: Map) -> Map:
   sanadBd = if isDark: "#6E4321" else: "#DFC3A5"
   matnBg = if isDark: "#121D1A" else: "#F4F6F5"
   return ui.box(
-    bg: "{pal['surface']}",
+    glass: true,
+    bg: "{pal['glassBg']}",
     borderColor: "{pal['gold']}",
-    borderWidth: 1.0,
-    radius: 15,
-    padding: 13,
+    borderWidth: 1.05,
+    radius: 17,
+    padding: 13.5,
     child: ui.column(gap: 9, crossAlign: "stretch", children: [
       ui.row(mainSize: "max", gap: 6, children: [
         ui.icon("auto_stories", size: 17, color: "{pal['gold']}"),
@@ -5237,11 +5301,12 @@ buildChainDropDiagram(diagType: String, pal: Map) -> Map:
     li += 1
 
   return ui.box(
-    bg: "{pal['surface']}",
-    borderColor: "{pal['border']}",
-    borderWidth: 0.95,
-    radius: 14,
-    padding: 11,
+    glass: true,
+    bg: "{pal['glassBg']}",
+    borderColor: "{pal['glassBorder']}",
+    borderWidth: 1.0,
+    radius: 17,
+    padding: 12,
     child: ui.column(gap: 8, crossAlign: "stretch", children: [
       ui.row(mainSize: "max", gap: 5, children: [
         ui.icon("hub", size: 15, color: "{pal['gold']}"),
@@ -5286,11 +5351,12 @@ buildMutabiShahidDiagram(pal: Map) -> Map:
   shapes.add(mkMap(["type", "circle", "x", -4.0, "y", -2.4, "r", 0.82, "fill", blueFill, "color", blueCol, "strokeWidth", 2.0]))
 
   return ui.box(
-    bg: "{pal['surface']}",
-    borderColor: "{pal['border']}",
-    borderWidth: 0.95,
-    radius: 14,
-    padding: 11,
+    glass: true,
+    bg: "{pal['glassBg']}",
+    borderColor: "{pal['glassBorder']}",
+    borderWidth: 1.0,
+    radius: 17,
+    padding: 12,
     child: ui.column(gap: 8, crossAlign: "stretch", children: [
       ui.text("رسم مقارن: الفرق بين المتابِع والشاهد", size: 11.5, weight: "bold", color: "{pal['gold']}", align: "right"),
       ui.canvas(
@@ -5310,11 +5376,12 @@ buildMutabiShahidDiagram(pal: Map) -> Map:
 
 buildPathsCountDiagram(pal: Map) -> Map:
   return ui.box(
-    bg: "{pal['surface']}",
-    borderColor: "{pal['border']}",
-    borderWidth: 0.95,
-    radius: 14,
-    padding: 11,
+    glass: true,
+    bg: "{pal['glassBg']}",
+    borderColor: "{pal['glassBorder']}",
+    borderWidth: 1.0,
+    radius: 17,
+    padding: 12,
     child: ui.column(gap: 7, crossAlign: "stretch", children: [
       ui.text("سلّم أقسام الخبر حسب عدد الرواة في كل طبقة", size: 11.5, weight: "bold", color: "{pal['gold']}", align: "right"),
       ui.row(gap: 5, wrap: true, children: [
@@ -5328,11 +5395,12 @@ buildPathsCountDiagram(pal: Map) -> Map:
 
 buildAttributionScaleDiagram(pal: Map) -> Map:
   return ui.box(
-    bg: "{pal['surface']}",
-    borderColor: "{pal['border']}",
-    borderWidth: 0.95,
-    radius: 14,
-    padding: 11,
+    glass: true,
+    bg: "{pal['glassBg']}",
+    borderColor: "{pal['glassBorder']}",
+    borderWidth: 1.0,
+    radius: 17,
+    padding: 12,
     child: ui.column(gap: 7, crossAlign: "stretch", children: [
       ui.text("إلى من ينتهي المتن؟", size: 11.5, weight: "bold", color: "{pal['gold']}", align: "right"),
       ui.row(gap: 6, wrap: true, children: [
@@ -5391,11 +5459,15 @@ buildMustalahTermDetailView(term: Map, st: Map, pal: Map) -> Map:
       15
     ),
     ui.box(
-      bg: "{pal['surface']}",
-      borderColor: "{pal['border']}",
-      borderWidth: 0.95,
-      radius: 14,
-      padding: 13,
+      glass: true,
+      bg: "{pal['glassBg']}",
+      borderColor: "{pal['glassBorder']}",
+      borderWidth: 1.05,
+      radius: 17,
+      padding: 14,
+      shadow: true,
+      shadowBlur: 16,
+      shadowColor: "{pal['glassShadow']}",
       child: ui.column(gap: 5, crossAlign: "stretch", children: [
         ui.text("الشرح المبسّط", size: 11.8, weight: "bold", color: "{pal['accent']}", align: "right"),
         ui.text("{term['simple']}", size: 13.5, color: "{pal['text']}", align: "right")
@@ -5409,11 +5481,15 @@ buildMustalahTermDetailView(term: Map, st: Map, pal: Map) -> Map:
 
   kids.add(
     ui.box(
+      glass: true,
       bg: "{pal['goldSoft']}",
       borderColor: "{pal['gold']}",
-      borderWidth: 1.0,
-      radius: 14,
-      padding: 13,
+      borderWidth: 1.05,
+      radius: 17,
+      padding: 14,
+      shadow: true,
+      shadowBlur: 14,
+      shadowColor: "{pal['glassShadow']}",
       child: ui.column(gap: 6, crossAlign: "stretch", children: [
         ui.row(mainSize: "max", gap: 5, children: [
           ui.icon("format_quote", size: 16, color: "{pal['gold']}"),
@@ -5429,11 +5505,12 @@ buildMustalahTermDetailView(term: Map, st: Map, pal: Map) -> Map:
   if noteStr.isNotEmpty:
     kids.add(
       ui.box(
+        glass: true,
         bg: "{pal['surfaceAlt']}",
-        borderColor: "{pal['border']}",
-        borderWidth: 0.85,
-        radius: 13,
-        padding: 12,
+        borderColor: "{pal['glassBorder']}",
+        borderWidth: 0.95,
+        radius: 15,
+        padding: 12.5,
         child: ui.column(gap: 4, crossAlign: "stretch", children: [
           ui.text("فائدة وتدقيق علمي", size: 11.2, weight: "bold", color: "{pal['accent']}", align: "right"),
           ui.text(noteStr, size: 12, color: "{pal['text']}", align: "right")
@@ -5445,9 +5522,9 @@ buildMustalahTermDetailView(term: Map, st: Map, pal: Map) -> Map:
     kids.add(
       ui.row(gap: 8, wrap: true, children: [
         if prevId.isNotEmpty:
-          pillBtn("← المصطلح السابق", "open_mustalah_term", "{pal['surface']}", "{pal['text']}", "", "{pal['border']}", mkMap(["id", prevId])),
+          pillBtn("المصطلح السابق", "open_mustalah_term", "{pal['glassBg']}", "{pal['text']}", "chevron_left", "{pal['glassBorder']}", mkMap(["id", prevId])),
         if nextId.isNotEmpty:
-          pillBtn("المصطلح التالي →", "open_mustalah_term", "{pal['accent']}", "#FFFFFF", "", "", mkMap(["id", nextId]))
+          pillBtn("المصطلح التالي", "open_mustalah_term", "{pal['accent']}", "#FFFFFF", "chevron_right", "", mkMap(["id", nextId]), true)
       ])
     )
 
@@ -5500,11 +5577,12 @@ buildMustalahEncyclopediaView(st: Map, pal: Map) -> Map:
 
   kids.add(
     ui.box(
-      bg: "{pal['surface']}",
-      borderColor: "{pal['border']}",
-      borderWidth: 0.95,
-      radius: 14,
-      padding: 11,
+      glass: true,
+      bg: "{pal['glassBg']}",
+      borderColor: "{pal['glassBorder']}",
+      borderWidth: 1.0,
+      radius: 17,
+      padding: 12,
       child: ui.column(gap: 8, crossAlign: "stretch", children: [
         ui.dropdown(
           key: "mustalah_sec_dd",
@@ -5577,10 +5655,13 @@ buildMustalahEncyclopediaView(st: Map, pal: Map) -> Map:
       kids.add(
         ui.box(
           bg: "{pal['surface']}",
-          borderColor: "{pal['border']}",
-          borderWidth: 0.9,
-          radius: 13,
-          padding: 12,
+          borderColor: "{pal['glassBorder']}",
+          borderWidth: 0.95,
+          radius: 15,
+          padding: 12.5,
+          shadow: true,
+          shadowBlur: 10,
+          shadowColor: "{pal['glassShadow']}",
           onTap: "open_mustalah_term",
           payload: mkMap(["id", "{tm['id']}"]),
           child: ui.column(gap: 5, crossAlign: "stretch", children: [
@@ -5588,7 +5669,7 @@ buildMustalahEncyclopediaView(st: Map, pal: Map) -> Map:
               ui.expanded(child: ui.text("{tm['title']}", size: 14, weight: "bold", color: "{pal['text']}", maxLines: 1)),
               if hasDiag:
                 ui.box(bg: "{pal['goldSoft']}", borderColor: "{pal['gold']}", borderWidth: 0.65, radius: 7, px: 6.5, py: 2, child: ui.text("رسم", size: 9.8, weight: "bold", color: "{pal['gold']}")),
-              ui.icon("chevron_left", size: 18, color: "{pal['sub']}")
+              ui.icon("chevron_right", size: 18, color: "{pal['gold']}")
             ]),
             ui.text("{tm['simple']}", size: 11.8, color: "{pal['sub']}", align: "right", maxLines: 2),
             ui.text("{tm['source']}", size: 10.3, weight: "bold", color: "{pal['gold']}", align: "right", maxLines: 1)
@@ -5599,10 +5680,11 @@ buildMustalahEncyclopediaView(st: Map, pal: Map) -> Map:
   if shownCount == 0:
     kids.add(
       ui.box(
-        bg: "{pal['surface']}",
-        borderColor: "{pal['border']}",
-        borderWidth: 0.9,
-        radius: 13,
+        glass: true,
+        bg: "{pal['glassBg']}",
+        borderColor: "{pal['glassBorder']}",
+        borderWidth: 0.95,
+        radius: 15,
         padding: 16,
         child: ui.text("لا توجد مصطلحات مطابقة لعبارة البحث.", size: 12.5, color: "{pal['sub']}", align: "right")
       )
@@ -5641,16 +5723,18 @@ buildLibraryTab(st: Map, pal: Map) -> Map:
     )
   )
 
-  # Featured Mustalah from the Beginning Encyclopedia Card (مصطلح الحديث من البداية — ٩ أقسام · ٥٩ مصطلحاً · رسوم توضيحية)
+  # Featured Mustalah from the Beginning Encyclopedia Card (زجاجي)
   kids.add(
     ui.box(
-      bg: "{pal['surface']}",
+      glass: true,
+      bg: "{pal['glassBg']}",
       borderColor: "{pal['accent']}",
       borderWidth: 1.2,
-      radius: 15,
-      padding: 13,
+      radius: 18,
+      padding: 14,
       shadow: true,
-      shadowBlur: 7,
+      shadowBlur: 16,
+      shadowColor: "{pal['glassShadow']}",
       onTap: "open_mustalah",
       child: ui.row(mainSize: "max", align: "between", gap: 8, children: [
         ui.expanded(
@@ -5664,7 +5748,7 @@ buildLibraryTab(st: Map, pal: Map) -> Map:
         ),
         ui.box(
           bg: "{pal['accent']}",
-          radius: 10,
+          radius: 11,
           px: 10,
           py: 6,
           onTap: "open_mustalah",
@@ -5674,17 +5758,19 @@ buildLibraryTab(st: Map, pal: Map) -> Map:
     )
   )
 
-  # Scholarly Index Pack Management Card (1.6 MB compressed -> 9 Trees + Grades + 4,760 Bios + Matn Similarity)
+  # Scholarly Index Pack Management Card (زجاجي)
   idxReady = st["indexesReady"] == true
   kids.add(
     ui.box(
-      bg: "{pal['surface']}",
-      borderColor: if idxReady: "{pal['accent']}" else: "{pal['gold']}",
+      glass: true,
+      bg: "{pal['glassBg']}",
+      borderColor: if idxReady: "{pal['glassBorder']}" else: "{pal['gold']}",
       borderWidth: 1.1,
-      radius: 15,
-      padding: 13,
+      radius: 18,
+      padding: 14,
       shadow: true,
-      shadowBlur: 6,
+      shadowBlur: 16,
+      shadowColor: "{pal['glassShadow']}",
       child: ui.column(gap: 8, crossAlign: "stretch", children: [
         ui.row(mainSize: "max", align: "between", gap: 6, children: [
           ui.expanded(
@@ -5705,24 +5791,26 @@ buildLibraryTab(st: Map, pal: Map) -> Map:
           if not idxReady:
             pillBtn("تحميل الفهارس", "start_download_index_pack", "{pal['accent']}", "#FFFFFF", "download")
           else:
-            pillBtn("تحديث الفهارس", "start_download_index_pack", "{pal['surfaceAlt']}", "{pal['text']}", "cloud", "{pal['border']}"),
+            pillBtn("تحديث الفهارس", "start_download_index_pack", "{pal['surfaceAlt']}", "{pal['text']}", "cloud", "{pal['glassBorder']}"),
           if idxReady:
-            pillBtn("حذف الفهارس", "delete_index_pack", "{pal['surfaceAlt']}", "{pal['sub']}", "delete", "{pal['border']}")
+            pillBtn("حذف الفهارس", "delete_index_pack", "{pal['surfaceAlt']}", "{pal['sub']}", "delete", "{pal['glassBorder']}")
         ])
       ])
     )
   )
 
-  # Dedicated Mustalah Grading Guide Card (دليل درجات الحديث النبوي)
+  # Dedicated Mustalah Grading Guide Card (زجاجي)
   kids.add(
     ui.box(
-      bg: "{pal['surface']}",
+      glass: true,
+      bg: "{pal['glassBg']}",
       borderColor: "{pal['gold']}",
-      borderWidth: 1.1,
-      radius: 15,
-      padding: 13,
+      borderWidth: 1.15,
+      radius: 18,
+      padding: 14,
       shadow: true,
-      shadowBlur: 6,
+      shadowBlur: 16,
+      shadowColor: "{pal['glassShadow']}",
       onTap: "open_grade_guide",
       child: ui.row(mainSize: "max", align: "between", gap: 8, children: [
         ui.expanded(
@@ -5736,7 +5824,7 @@ buildLibraryTab(st: Map, pal: Map) -> Map:
         ),
         ui.box(
           bg: "{pal['gold']}",
-          radius: 10,
+          radius: 11,
           px: 10,
           py: 6,
           onTap: "open_grade_guide",
@@ -5754,20 +5842,22 @@ buildLibraryTab(st: Map, pal: Map) -> Map:
   for b3 in EXTRA_BOOK_IDS:
     kids.add(buildLibraryBookCard("{b3}", st, pal))
 
-  # Theme & Font Settings
+  # Theme & Font Settings (زجاجي)
   kids.add(
     ui.box(
-      bg: "{pal['surface']}",
-      borderColor: "{pal['border']}",
-      borderWidth: 1,
-      radius: 15,
-      padding: 13,
+      glass: true,
+      bg: "{pal['glassBg']}",
+      borderColor: "{pal['glassBorder']}",
+      borderWidth: 1.05,
+      radius: 18,
+      padding: 14,
       shadow: true,
-      shadowBlur: 6,
+      shadowBlur: 16,
+      shadowColor: "{pal['glassShadow']}",
       child: ui.column(gap: 10, crossAlign: "stretch", children: [
         ui.row(mainSize: "max", gap: 6, children: [
           ui.icon("palette", size: 17, color: "{pal['gold']}"),
-          ui.expanded(child: ui.text("مظهر القراءة", size: 13.5, weight: "bold", color: "{pal['text']}", maxLines: 1))
+          ui.expanded(child: ui.text("مظهر القراءة الزجاجي", size: 13.5, weight: "bold", color: "{pal['text']}", maxLines: 1))
         ]),
         ui.row(gap: 6, wrap: true, children: [
           chipTab("تراثي مذهّب", theme == "parchment", "set_theme", mkMap(["theme", "parchment"]), pal),
@@ -5802,14 +5892,16 @@ render(rawState: Map) async -> Future<Map>:
   isBoardFullScreen = tab == 1 and "{st['treeNarratorPaths']}".isEmpty and st["indexesReady"] == true
 
   navBar = ui.box(
-    bg: "{pal['surface']}",
-    borderColor: "{pal['border']}",
-    borderWidth: 0.8,
-    radius: 18,
+    glass: true,
+    bg: "{pal['navGlassBg']}",
+    borderColor: "{pal['glassBorder']}",
+    borderWidth: 1.15,
+    radius: 24,
     px: 6,
-    py: 5,
+    py: 6,
     shadow: true,
-    shadowBlur: 10,
+    shadowBlur: 22,
+    shadowColor: "{pal['glassShadow']}",
     child: ui.row(mainSize: "max", align: "around", children: [
       navTabItem("الأبواب", "menu_book", 0, tab, pal),
       navTabItem("الشجرة", "layers", 1, tab, pal),
@@ -5869,7 +5961,7 @@ render(rawState: Map) async -> Future<Map>:
   else:
     ui.column(scroll: true, padding: 12, gap: 10, crossAlign: "stretch", children: [
       bodyWidget,
-      ui.box(height: 18)
+      ui.box(height: 84)
     ])
 
   animatedSlot = ui.transition(
@@ -5887,12 +5979,13 @@ render(rawState: Map) async -> Future<Map>:
         horizontal: 12,
         vertical: 6,
         child: ui.box(
-          bg: "{pal['accentSoft']}",
+          glass: true,
+          bg: "{pal['glassBg']}",
           borderColor: "{pal['accent']}",
-          borderWidth: 0.9,
-          radius: 12,
+          borderWidth: 1.05,
+          radius: 15,
           px: 12,
-          py: 8,
+          py: 8.5,
           child: ui.row(mainSize: "max", align: "between", gap: 6, children: [
             ui.expanded(child: ui.text(toast, size: 12, weight: "bold", color: "{pal['accent']}", maxLines: 2)),
             ui.box(
@@ -5906,6 +5999,9 @@ render(rawState: Map) async -> Future<Map>:
 
   pageChildren.add(ui.expanded(child: animatedSlot))
 
+  if isBoardFullScreen:
+    pageChildren.add(ui.pad(horizontal: 10, vertical: 6, child: navBar))
+
   if st["idxPackActive"] == true:
     pageChildren.add(ui.ticker(key: "hadith_idx_pack_ticker", intervalMs: 300, running: true, onTick: "idx_pack_poll_tick"))
   if st["dlActive"] == true:
@@ -5916,6 +6012,41 @@ render(rawState: Map) async -> Future<Map>:
     pageChildren.add(ui.ticker(key: "hadith_search_ticker", intervalMs: 35, running: true, onTick: "search_step_tick"))
 
   pageBody = ui.column(mainSize: "max", gap: 0, crossAlign: "stretch", children: pageChildren)
+
+  # Ambient Frosted Glass Backdrop (gradient + soft glowing orbs) + Floating Glass Dock
+  var stageLayers = [
+    ui.box(
+      gradient: pal["pageGrad"],
+      gradientDir: "vertical"
+    ),
+    ui.positioned(
+      top: -65,
+      right: -55,
+      child: ui.box(width: 240, height: 240, circle: true, bg: "{pal['orbA']}")
+    ),
+    ui.positioned(
+      top: 230,
+      left: -80,
+      child: ui.box(width: 220, height: 220, circle: true, bg: "{pal['orbB']}")
+    ),
+    ui.positioned(
+      bottom: -40,
+      right: 40,
+      child: ui.box(width: 250, height: 250, circle: true, bg: "{pal['orbC']}")
+    ),
+    pageBody
+  ]
+  if not isBoardFullScreen:
+    stageLayers.add(
+      ui.positioned(
+        left: 10,
+        right: 10,
+        bottom: 8,
+        child: navBar
+      )
+    )
+
+  glassStage = ui.stack(fit: "expand", children: stageLayers)
   gradeDialogNode = buildGradeDialog(st, pal)
 
   return ui.page(
@@ -5925,9 +6056,8 @@ render(rawState: Map) async -> Future<Map>:
     theme: if isDark: "dark" else: "light",
     canPop: canExitApp,
     onBack: "system_back",
-    body: pageBody,
-    dialog: gradeDialogNode,
-    bottomBar: ui.box(px: 10, py: 6, bg: "{pal['bg']}", child: navBar)
+    body: glassStage,
+    dialog: gradeDialogNode
   )
 
 onAction(action: String, rawState: Map, payload: Map) async -> Future<Map>:

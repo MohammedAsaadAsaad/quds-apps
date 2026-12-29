@@ -39,15 +39,15 @@ void _copyDirSync(Directory src, Directory dst) {
 
 void main() {
   testWidgets(
-    'Quds Hadith v6.2.0 (Ultra-Light + Mustalah Encyclopedia & Diagrams + 9-Book Rijal Stats + Grading Guide) renders all screens with ZERO Flutter overflow on 412x860 & 360x640',
+    'Quds Hadith v6.3.0 (Frosted Glassmorphic UI + Audited RTL Arrows + Mustalah Encyclopedia & Diagrams + 9-Book Rijal Stats) renders all screens & 3 themes with ZERO Flutter overflow on 412x860 & 360x640',
     (tester) async {
       const projectRoot =
           '/home/antigravity/MohammedAsaadAsaad/quds-apps/islamic/quds_hadith';
       final scratch =
           '/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/d2459b59-ff31-4ae1-8c65-99ea0a1c9c13/scratch';
-      final raw = File('$projectRoot/dist/quds_hadith_v6.2.0.qapp').readAsBytesSync();
+      final raw = File('$projectRoot/dist/quds_hadith_v6.3.0.qapp').readAsBytesSync();
       final decoded = QappCodec.decode(raw);
-      final tmpWork = Directory.systemTemp.createTempSync('hadith_ui_verify_v620_');
+      final tmpWork = Directory.systemTemp.createTempSync('hadith_ui_verify_v630_');
 
       // Seed real Bukhari, Muslim, Abi Dawud, Ibn Majah, Ahmad, Darimi chapters offline-safely!
       final bkDir = Directory('${tmpWork.path}/books/bukhari')..createSync(recursive: true);
@@ -198,12 +198,21 @@ void main() {
           st = r!.state ?? st;
           await pumpTree(r.uiTree as Map<Object?, Object?>, '${szTag}_tree');
 
+          // 5. Verify all 3 Frosted Glassmorphic Themes (night, light, parchment) with zero overflow!
+          r = await tester.runAsync(() => runner!.dispatchAction('set_tab', st, {'index': 4}));
+          st = r!.state ?? st;
+          for (final th in const ['night', 'light', 'parchment']) {
+            r = await tester.runAsync(() => runner!.dispatchAction('set_theme', st, {'theme': th}));
+            st = r!.state ?? st;
+            await pumpTree(r.uiTree as Map<Object?, Object?>, '${szTag}_theme_${th}_lib');
+          }
+
           r = await tester.runAsync(() => runner!.dispatchAction('set_tab', st, {'index': 0}));
           st = r!.state ?? st;
         }
 
         expect(flutterErrors, isEmpty,
-            reason: 'Flutter overflow/layout errors in Quds Hadith v6.2.0 UI:\n${flutterErrors.join('\n')}');
+            reason: 'Flutter overflow/layout errors in Quds Hadith v6.3.0 UI:\n${flutterErrors.join('\n')}');
       } finally {
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();

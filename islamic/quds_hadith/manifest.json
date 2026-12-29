@@ -3,10 +3,10 @@
   "id": "org.quds.hadith",
   "name": "Quds Nine Books & Isnad",
   "nameAr": "موسوعة الكتب التسعة والأسانيد",
-  "version": "6.2.0",
+  "version": "6.3.0",
   "author": "Quds Runtime Studio",
-  "description": "Ultra-light (<750 KB) Nine Canonical Hadith Books encyclopedia featuring Mustalah al-Hadith from the Beginning (9 categorized sections, 59 verified terms with scholarly quotes & interactive Isnad visual diagrams), complete per-book narrator statistics across all 9 books, interactive grading guide, 9 independent Prophetic Isnad Trees, 4,760 Taqrib al-Tahdhib biographies, and 131,222 Matn-only similar hadiths.",
-  "descriptionAr": "موسوعة الكتب التسعة والأسانيد v6.2.0 — حزمة خفيفة (< ٧٥٠ كب) مع موسوعة «مصطلح الحديث من البداية» المصنّفة (٩ أقسام · ٥٩ مصطلحاً مدقّقاً بنصوص ابن حجر وابن الصلاح مع رسوم توضيحية لانقطاع الأسانيد والتدليس والتسوية والمتابِع والشاهد وكلام العلماء في الرواة)، وإحصائيات رواة الكتب التسعة، ودليل الدرجات، والشجرات التسع.",
+  "description": "Ultra-light (<750 KB) Frosted Glassmorphic Nine Canonical Hadith Books encyclopedia featuring audited RTL navigation arrows, Mustalah al-Hadith from the Beginning (9 categorized sections, 59 verified terms with scholarly quotes & interactive Isnad visual diagrams), complete per-book narrator statistics across all 9 books, interactive grading guide, 9 independent Prophetic Isnad Trees, 4,760 Taqrib al-Tahdhib biographies, and 131,222 Matn-only similar hadiths.",
+  "descriptionAr": "موسوعة الكتب التسعة والأسانيد v6.3.0 — واجهة زجاجية فاخرة (Glassmorphism) عبر ٣ ثيمات مع تدقيق كامل لأسهم الانتقال العربية (RTL)، وحزمة خفيفة (< ٧٥٠ كب) مع موسوعة «مصطلح الحديث من البداية» المصنّفة (٩ أقسام · ٥٩ مصطلحاً مدقّقاً مع رسوم توضيحية)، وإحصائيات رواة الكتب التسعة، ودليل الدرجات، والشجرات التسع.",
   "category": "app",
   "tags": [
     "hadith",
